@@ -168,6 +168,129 @@ const SvgDonutChart = ({ data = [], totalLabel = 'Cəmi', totalValue = '0', size
   );
 };
 
+// Helper: Interactive Vertical Column Bar Chart for Payment & Channels
+const ColumnsBarWidget = ({ data = [], totalLabel = 'Cəmi', totalValue = '0', valueColorClass = 'text-emerald-600' }) => {
+  const [hoveredIdx, setHoveredIdx] = useState(null);
+  const maxVal = useMemo(() => Math.max(...data.map(d => d.value || 0), 1), [data]);
+
+  if (!data || data.length === 0) {
+    return (
+      <div className="h-44 w-full flex items-center justify-center text-xs font-bold text-gray-400">
+        Məlumat yoxdur
+      </div>
+    );
+  }
+
+  return (
+    <div className="w-full flex flex-col">
+      {/* Top Header Badge */}
+      <div className="flex items-center justify-between mb-4 pb-2 border-b border-gray-100">
+        <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">{totalLabel}</span>
+        <span className="text-sm font-black text-gray-900 bg-gray-100/90 px-3 py-1 rounded-xl shadow-xs">
+          {totalValue}
+        </span>
+      </div>
+
+      {/* Vertical Columns Area */}
+      <div className="relative w-full h-48 flex items-end justify-around gap-2 pt-8 pb-1 px-1">
+        {/* Background Subtle Dashed Gridlines */}
+        <div className="absolute inset-0 flex flex-col justify-between pointer-events-none opacity-30 pt-8 pb-8">
+          <div className="border-b border-dashed border-gray-300 w-full" />
+          <div className="border-b border-dashed border-gray-300 w-full" />
+          <div className="border-b border-dashed border-gray-300 w-full" />
+        </div>
+
+        {data.map((item, idx) => {
+          const heightPercent = Math.max((item.value / maxVal) * 100, 6);
+          const isHovered = hoveredIdx === idx;
+
+          return (
+            <div
+              key={item.label || idx}
+              onMouseEnter={() => setHoveredIdx(idx)}
+              onMouseLeave={() => setHoveredIdx(null)}
+              className="flex-1 min-w-[34px] max-w-[76px] h-full flex flex-col items-center justify-end relative group cursor-pointer z-10"
+            >
+              {/* Tooltip on hover */}
+              {isHovered && (
+                <div className="absolute -top-12 left-1/2 -translate-x-1/2 z-30 bg-gray-900/95 backdrop-blur-md text-white text-[11px] py-1.5 px-2.5 rounded-xl whitespace-nowrap shadow-xl pointer-events-none border border-gray-700 animate-in fade-in zoom-in-95 duration-100">
+                  <p className="font-bold text-gray-300 text-[10px]">{item.label}</p>
+                  <p className="font-black text-emerald-400">{item.displayValue}</p>
+                  <p className="text-[10px] text-gray-400 font-bold">{item.percent.toFixed(1)}%</p>
+                </div>
+              )}
+
+              {/* Percentage / Value Pill above Column */}
+              <span className={`text-[10px] font-black mb-1.5 transition-all ${
+                isHovered ? 'text-gray-900 scale-110 font-black' : 'text-gray-400'
+              }`}>
+                {item.percent >= 1 ? `${item.percent.toFixed(0)}%` : `${item.percent.toFixed(1)}%`}
+              </span>
+
+              {/* Column Track & Animated Bar (Столбик) */}
+              <div className="w-full bg-gray-100/80 rounded-t-xl overflow-hidden flex items-end h-32 relative group-hover:bg-gray-200/60 transition-colors">
+                <div
+                  className="w-full rounded-t-xl transition-all duration-600 ease-out shadow-sm"
+                  style={{
+                    height: `${heightPercent}%`,
+                    backgroundColor: item.color,
+                    filter: isHovered ? 'brightness(1.15) saturate(1.1)' : 'none'
+                  }}
+                />
+              </div>
+
+              {/* Label underneath column */}
+              <span 
+                title={item.label}
+                className={`text-[10px] font-bold mt-2 truncate w-full text-center transition-colors ${
+                  isHovered ? 'text-gray-900 font-black' : 'text-gray-500'
+                }`}
+              >
+                {item.label}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Detailed Breakdown Rows with mini-progress lines */}
+      <div className="w-full space-y-2.5 mt-5 pt-4 border-t border-gray-100">
+        {data.map((item, idx) => (
+          <div 
+            key={item.label || idx}
+            onMouseEnter={() => setHoveredIdx(idx)}
+            onMouseLeave={() => setHoveredIdx(null)}
+            className={`p-2.5 rounded-xl transition-all ${
+              hoveredIdx === idx ? 'bg-gray-100/90 shadow-xs' : 'hover:bg-gray-50'
+            }`}
+          >
+            <div className="flex items-center justify-between text-xs font-bold mb-1.5">
+              <div className="flex items-center gap-2 min-w-0 pr-2">
+                <span className="w-3 h-3 rounded-full shrink-0 shadow-xs" style={{ backgroundColor: item.color }} />
+                <span className="text-gray-900 truncate" title={item.label}>{item.label}</span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className={`font-black ${valueColorClass}`}>{item.displayValue}</span>
+                <span className="text-[10px] text-gray-400 font-bold">({item.percent.toFixed(1)}%)</span>
+              </div>
+            </div>
+            {/* Visual Progress Bar */}
+            <div className="w-full bg-gray-100 rounded-full h-1.5 overflow-hidden">
+              <div 
+                className="h-full rounded-full transition-all duration-600"
+                style={{ 
+                  width: `${Math.max(item.percent, 2)}%`, 
+                  backgroundColor: item.color 
+                }}
+              />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
 // Helper: Real Vertical Column Chart with grid lines and value badges
 const VerticalColumnChart = ({ 
   items = [], 
@@ -1543,7 +1666,7 @@ const WarehouseEfficiencyCharts = ({
               </div>
             )}
 
-            {/* TAB 5: PAYMENT METHODS & CHANNELS - DUAL SVG DONUT CHARTS */}
+            {/* TAB 5: PAYMENT METHODS & CHANNELS - DUAL COLUMN BAR CHARTS */}
             {activeTab === 'channels' && (
               <div className="space-y-6">
                 <div>
@@ -1551,71 +1674,39 @@ const WarehouseEfficiencyCharts = ({
                     {i18n.language === 'az' ? 'Ödəniş Üsulları və Satış Kanalları Qrafiki' : 'Графики: Способы оплаты и каналы'}
                   </h4>
                   <p className="text-xs text-gray-400 font-medium">
-                    {i18n.language === 'az' ? 'Dairəvi diaqramlarla ödəniş metodları və satış mənbələri' : 'Круговые диаграммы способов оплаты и каналов сбыта'}
+                    {i18n.language === 'az' ? 'Sütunlu diaqramlarla ödəniş metodları və satış mənbələri' : 'Столбчатые диаграммы способов оплаты и каналов сбыта'}
                   </p>
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  {/* Donut 1: Payment Methods */}
-                  <div className="border border-gray-100 rounded-2xl p-5 bg-gradient-to-b from-gray-50/50 to-white shadow-sm flex flex-col items-center">
+                  {/* Column Chart 1: Payment Methods */}
+                  <div className="border border-gray-100 rounded-2xl p-5 bg-gradient-to-b from-gray-50/50 to-white shadow-sm flex flex-col">
                     <h5 className="text-xs font-black uppercase text-purple-700 tracking-wider mb-4 flex items-center gap-1.5 self-start">
                       <CreditCard className="w-4 h-4 text-purple-600" />
                       {i18n.language === 'az' ? 'Ödəniş Üsulları Qrafiki' : 'Диаграмма способов оплаты'}
                     </h5>
 
-                    <SvgDonutChart 
+                    <ColumnsBarWidget 
                       data={paymentAndChannels.payments}
                       totalLabel={i18n.language === 'az' ? 'Cəmi Ödəniş' : 'Всего'}
                       totalValue={`₼${summary.totalRevenue.toFixed(2)}`}
-                      size={200}
+                      valueColorClass="text-emerald-600"
                     />
-
-                    {/* Legend */}
-                    <div className="w-full space-y-2 mt-4 pt-4 border-t border-gray-100">
-                      {paymentAndChannels.payments.map((p, i) => (
-                        <div key={p.label || i} className="flex items-center justify-between text-xs font-bold p-2 rounded-lg hover:bg-gray-50 transition-colors">
-                          <div className="flex items-center gap-2">
-                            <span className="w-3 h-3 rounded-full" style={{ backgroundColor: p.color }} />
-                            <span className="text-gray-900">{p.label}</span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <span className="text-emerald-600 font-black">{p.displayValue}</span>
-                            <span className="text-[10px] text-gray-400 font-bold">({p.percent.toFixed(1)}%)</span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
                   </div>
 
-                  {/* Donut 2: Channels */}
-                  <div className="border border-gray-100 rounded-2xl p-5 bg-gradient-to-b from-gray-50/50 to-white shadow-sm flex flex-col items-center">
+                  {/* Column Chart 2: Channels */}
+                  <div className="border border-gray-100 rounded-2xl p-5 bg-gradient-to-b from-gray-50/50 to-white shadow-sm flex flex-col">
                     <h5 className="text-xs font-black uppercase text-blue-700 tracking-wider mb-4 flex items-center gap-1.5 self-start">
                       <Store className="w-4 h-4 text-blue-600" />
                       {i18n.language === 'az' ? 'Satış Kanalları Qrafiki' : 'Диаграмма каналов продаж'}
                     </h5>
 
-                    <SvgDonutChart 
+                    <ColumnsBarWidget 
                       data={paymentAndChannels.channels}
                       totalLabel={i18n.language === 'az' ? 'Cəmi Satış' : 'Всего'}
                       totalValue={`₼${summary.totalRevenue.toFixed(2)}`}
-                      size={200}
+                      valueColorClass="text-blue-600"
                     />
-
-                    {/* Legend */}
-                    <div className="w-full space-y-2 mt-4 pt-4 border-t border-gray-100">
-                      {paymentAndChannels.channels.map((c, i) => (
-                        <div key={c.label || i} className="flex items-center justify-between text-xs font-bold p-2 rounded-lg hover:bg-gray-50 transition-colors">
-                          <div className="flex items-center gap-2">
-                            <span className="w-3 h-3 rounded-full" style={{ backgroundColor: c.color }} />
-                            <span className="text-gray-900">{c.label}</span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <span className="text-blue-600 font-black">{c.displayValue}</span>
-                            <span className="text-[10px] text-gray-400 font-bold">({c.percent.toFixed(1)}%)</span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
                   </div>
                 </div>
               </div>
