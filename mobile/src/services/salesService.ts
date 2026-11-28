@@ -156,8 +156,8 @@ export const salesService = {
     let saleDetailsNote = '';
 
     if (paymentMethod === 'CREDIT' && creditDetails) {
-      channelPrefix = `[Kanal: Kredit - ${creditDetails.bank}] `;
-      saleDetailsNote = `Kredit Satışı (${creditDetails.months} ay): Müqavilə: ₼${creditDetails.contractTotal.toFixed(2)}, Aylıq: ₼${creditDetails.monthlyPayment.toFixed(2)}, Faiz: ${creditDetails.markupPercent.toFixed(1)}%`;
+      channelPrefix = `[Kanal: ${salesChannel || 'Mağaza'}] [Bank: ${creditDetails.bank}] `;
+      saleDetailsNote = `Kredit Satışı (${creditDetails.bank} - ${creditDetails.months} ay): Müqavilə: ₼${creditDetails.contractTotal.toFixed(2)}, Aylıq: ₼${creditDetails.monthlyPayment.toFixed(2)}, Faiz: ${creditDetails.markupPercent.toFixed(1)}%`;
     } else if (paymentMethod === 'BIRMARKET') {
       channelPrefix = '[Kanal: Birmarket] ';
       const cat = birmarketDetails?.category || 'Alətlər';
@@ -171,7 +171,7 @@ export const salesService = {
         : '';
       saleDetailsNote = `POS Satış #${saleId} [Qarışıq: Nağd: ₼${splitDetails.cash.toFixed(2)}, Kartdan karta: ₼${splitDetails.card.toFixed(2)}, POS Terminal: ₼${splitDetails.terminal.toFixed(2)}${spCredit}]`;
       if (splitDetails.credit > 0 && splitDetails.creditBank) {
-        channelPrefix = `[Kanal: Kredit - ${splitDetails.creditBank}] `;
+        channelPrefix = `[Kanal: ${salesChannel || 'Mağaza'}] [Bank: ${splitDetails.creditBank}] `;
       } else {
         channelPrefix = `[Kanal: ${salesChannel}] `;
       }

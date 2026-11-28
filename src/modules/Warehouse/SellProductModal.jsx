@@ -1027,7 +1027,7 @@ const SellProductModal = ({ isOpen, onClose, onSaleComplete, warehouseId, active
         if (paymentMethod === 'birmarket') {
           channelPrefix = '[Kanal: Birmarket] ';
         } else if (paymentMethod === 'credit') {
-          channelPrefix = `[Kanal: Kredit - ${selectedBank}] `;
+          channelPrefix = `[Kanal: ${salesChannel || 'Mağaza'}] [Bank: ${selectedBank}] `;
         } else {
           channelPrefix = `[Kanal: ${salesChannel}] `;
         }
@@ -1047,8 +1047,8 @@ const SellProductModal = ({ isOpen, onClose, onSaleComplete, warehouseId, active
             dispatchNote = `Satış (${catLabel}): Kassaya/Saytda: ₼${grossAmount.toFixed(2)}, Mənfəət: ₼${pureProfit.toFixed(2)}`;
           } else if (paymentMethod === 'credit') {
             let crNote = isFerrum 
-              ? `Kredit Satışı (${installmentMonths} ay): Müqavilə: ₼${contractTotal.toFixed(2)}, Aylıq: ₼${monthlyPayment.toFixed(2)}, Kassaya: ₼${grossAmount.toFixed(2)}, Mənfəət: ₼${pureProfit.toFixed(2)}`
-              : `Kredit Satışı (${installmentMonths} ay): Müqavilə: ₼${contractTotal.toFixed(2)}, Aylıq: ₼${monthlyPayment.toFixed(2)}, Mənfəət: ₼${pureProfit.toFixed(2)}`;
+              ? `Kredit Satışı (${selectedBank} - ${installmentMonths} ay): Müqavilə: ₼${contractTotal.toFixed(2)}, Aylıq: ₼${monthlyPayment.toFixed(2)}, Kassaya: ₼${grossAmount.toFixed(2)}, Mənfəət: ₼${pureProfit.toFixed(2)}`
+              : `Kredit Satışı (${selectedBank} - ${installmentMonths} ay): Müqavilə: ₼${contractTotal.toFixed(2)}, Aylıq: ₼${monthlyPayment.toFixed(2)}, Mənfəət: ₼${pureProfit.toFixed(2)}`;
             if (numDownpayment > 0) {
               const downLabel = downpaymentMethod === 'card' ? 'Kartdan karta' : downpaymentMethod === 'terminal' ? 'POS Terminal' : 'Nağd';
               crNote += ` [İlkin ödəniş: ₼${numDownpayment.toFixed(2)} (${downLabel})] [Kreditə qalan: ₼${netAmount.toFixed(2)}]`;
@@ -1242,7 +1242,7 @@ const SellProductModal = ({ isOpen, onClose, onSaleComplete, warehouseId, active
         customerName: custObj?.name || (finalCustomerId ? 'Müştəri' : ''),
         customerPhone: custObj?.phone || '',
         paymentMethod,
-        channel: paymentMethod === 'credit' ? `Kredit - ${selectedBank}` : paymentMethod === 'birmarket' ? 'Birmarket' : salesChannel,
+        channel: paymentMethod === 'credit' ? `${salesChannel || 'Mağaza'} (Kredit - ${selectedBank})` : paymentMethod === 'birmarket' ? 'Birmarket' : salesChannel,
         items: cart.map(item => {
           const itemPrice = Number(item.price) || 0;
           const itemGross = itemPrice * Number(item.quantity || 1);
@@ -1312,7 +1312,7 @@ const SellProductModal = ({ isOpen, onClose, onSaleComplete, warehouseId, active
               unit: item.unit || 'əd',
               price: itemPrice,
               total: item.isGift ? 0 : itemFinal,
-              channel: paymentMethod === 'credit' ? `Kredit - ${selectedBank}` : paymentMethod === 'birmarket' ? 'Birmarket' : salesChannel,
+              channel: paymentMethod === 'credit' ? `${salesChannel || 'Mağaza'} (Kredit - ${selectedBank})` : paymentMethod === 'birmarket' ? 'Birmarket' : salesChannel,
               saleRef: createdSaleId ? `#SALE-${createdSaleId}` : '',
               sellerName: currentStaff?.name || currentStaff?.username || profile?.full_name || 'Kassir',
               date: new Date()
@@ -1433,7 +1433,7 @@ const SellProductModal = ({ isOpen, onClose, onSaleComplete, warehouseId, active
                     />
                   </div>
 
-                  {(paymentMethod === 'cash' || paymentMethod === 'card' || paymentMethod === 'terminal' || paymentMethod === 'debt' || paymentMethod === 'split') && (
+                  {paymentMethod !== 'birmarket' && (
                     <div>
                       <div className="flex items-center justify-between mb-2 px-1">
                         <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest">

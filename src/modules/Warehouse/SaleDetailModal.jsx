@@ -149,6 +149,12 @@ export const parseSaleNote = (note = '', product = null, quantity = 1, isAdmin =
     }
   }
 
+  // 1.1. Bank
+  const bankMatch = note.match(/\[Bank:\s*([^\]]+)\]/i) || note.match(/(?:Kredit Satışı|Kredit)\s*\(([^-\)]+)(?:\s*-\s*\d+\s*ay)?\)/i);
+  if (bankMatch) {
+    info.bank = bankMatch[1].trim();
+  }
+
   // 1.5. Seller / Cashier
   const sellerMatch = note.match(/\[(?:Satıcı|Kassir|Seller):\s*([^\]]+)\]/i);
   if (sellerMatch) {
