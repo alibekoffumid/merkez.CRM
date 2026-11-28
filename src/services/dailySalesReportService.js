@@ -2794,17 +2794,17 @@ export const downloadDailySalesReportExcel = async (data, businessInfo = {}, opt
       }
     };
 
-    // 10 Columns: №, MALIN ADI, NAĞD, terminal, KREDİT, kart, BORC USTA, ÇIXILAN, SATICI, SAAT
+    // 10 Columns: №, MALIN ADI, NAĞD, POS Terminal, KREDİT, Kartdan - karta, BORC USTA, ÇIXILAN, SATICI, SAAT
     wsLedger.columns = [
       { key: 'no', width: 6 },
       { key: 'name', width: 75 }, // Large width so long item names are completely visible!
       { key: 'nagd', width: 14 },
-      { key: 'terminal', width: 14 },
+      { key: 'terminal', width: 16 },
       { key: 'kredit', width: 14 },
-      { key: 'kart', width: 14 },
+      { key: 'kart', width: 18 },
       { key: 'borc', width: 14 },
       { key: 'cixilan', width: 14 },
-      { key: 'satici', width: 22 }, // Column for seller name
+      { key: 'satici', width: 34 }, // Generous width so full seller names & positions fit without truncation
       { key: 'saat', width: 13 } // Column for exact sale/expense time
     ];
 
@@ -2841,7 +2841,7 @@ export const downloadDailySalesReportExcel = async (data, businessInfo = {}, opt
     cellA4.alignment = { horizontal: 'left', vertical: 'middle' };
 
     // Header Row 5: Blue fill, bold white text
-    const headerRow = wsLedger.addRow(['№', 'MALIN ADI', 'NAĞD', 'terminal', 'KREDİT', 'kart', 'BORC USTA', 'ÇIXILAN', 'SATICI', 'SAAT']);
+    const headerRow = wsLedger.addRow(['№', 'MALIN ADI', 'NAĞD', 'POS Terminal', 'KREDİT', 'Kartdan - karta', 'BORC USTA', 'ÇIXILAN', 'SATICI', 'SAAT']);
     headerRow.height = 26;
     headerRow.eachCell((cell, colNum) => {
       cell.fill = {
@@ -2936,8 +2936,10 @@ export const downloadDailySalesReportExcel = async (data, businessInfo = {}, opt
         if (isOdd) {
           cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
         }
-        if (colNum === 1 || colNum === 9 || colNum === 10) {
+        if (colNum === 1 || colNum === 10) {
           cell.alignment = { horizontal: 'center', vertical: 'middle' };
+        } else if (colNum === 9) {
+          cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
         } else if (colNum === 2) {
           cell.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
         } else {
@@ -2981,8 +2983,10 @@ export const downloadDailySalesReportExcel = async (data, businessInfo = {}, opt
         cell.border = borderThin;
         cell.font = { name: 'Arial', size: 9.5 };
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF1F2' } }; // Soft rose highlight for expenses
-        if (colNum === 1 || colNum === 9 || colNum === 10) {
+        if (colNum === 1 || colNum === 10) {
           cell.alignment = { horizontal: 'center', vertical: 'middle' };
+        } else if (colNum === 9) {
+          cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
         } else if (colNum === 2) {
           cell.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
           cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF991B1B' } };
