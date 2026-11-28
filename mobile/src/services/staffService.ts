@@ -45,6 +45,7 @@ export const staffService = {
         canViewHistory: true,
         canViewSupplier: true,
         canViewStockStats: true,
+        canViewReports: true,
         isOwnerOrAdmin: true,
         isManager: true,
         isStoreman: false,
@@ -71,6 +72,7 @@ export const staffService = {
     const isCashier = role === 'Cashier' || role === 'Kreditor';
     const isMaster = role === 'Master';
     const canViewHistory = !isMaster && (!isCashier || isHeadCashier);
+    const canViewReports = isOwnerOrAdmin || isManager;
 
     return {
       canViewCostPrices: isOwnerOrAdmin, // Maya and Zavod prices strictly for Owner/Admin/Manager
@@ -80,6 +82,7 @@ export const staffService = {
       canViewHistory,
       canViewSupplier: isOwnerOrAdmin, // Təchizatçı only visible to Admin/Owner/Manager
       canViewStockStats: isOwnerOrAdmin, // Total goods and low stock items only visible to Admin/Owner/Manager
+      canViewReports, // Reports (Hesabatlar) for Owner, Admin, Manager, Mağaza müdiri, etc.
       isOwnerOrAdmin,
       isManager,
       isStoreman,

@@ -220,6 +220,7 @@ export interface StaffPermissions {
   canViewHistory: boolean;
   canViewSupplier: boolean;
   canViewStockStats: boolean;
+  canViewReports: boolean;
   isOwnerOrAdmin: boolean;
   isManager: boolean;
   isStoreman: boolean;

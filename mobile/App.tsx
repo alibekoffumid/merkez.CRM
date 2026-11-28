@@ -81,10 +81,10 @@ function MainApp() {
       handleTabPress('repairs');
     } else if (!permissions.canViewHistory && (currentTab === 'operations' || currentTab === 'reports')) {
       handleTabPress('pos');
-    } else if (currentStaff !== 'owner' && currentTab === 'reports') {
+    } else if (currentStaff !== 'owner' && !permissions.canViewReports && currentTab === 'reports') {
       handleTabPress('warehouse');
     }
-  }, [permissions.isMaster, permissions.canViewHistory, currentStaff, currentTab]);
+  }, [permissions.isMaster, permissions.canViewHistory, permissions.canViewReports, currentStaff, currentTab]);
 
   // Global POS Cart
   const [cart, setCart] = useState<POSCartItem[]>([]);
@@ -244,7 +244,7 @@ function MainApp() {
           </View>
         )}
 
-        {currentStaff === 'owner' && loadedTabs.has('reports') && (
+        {(currentStaff === 'owner' || permissions.canViewReports) && loadedTabs.has('reports') && (
           <View style={[styles.screenTab, currentTab !== 'reports' && styles.screenHidden]}>
             <ReportsScreen />
           </View>
@@ -373,8 +373,8 @@ function MainApp() {
           </TouchableOpacity>
         )}
 
-        {/* Tab: Reports (Hesabatlar) - Strictly only for Owner/Admin (Sahib) */}
-        {currentStaff === 'owner' && (
+        {/* Tab: Reports (Hesabatlar) - For Owner, Manager, Mağaza müdiri */}
+        {(currentStaff === 'owner' || permissions.canViewReports) && (
           <TouchableOpacity
             style={styles.navItem}
             onPress={() => handleTabPress('reports')}

@@ -38,6 +38,7 @@ const defaultPermissions: StaffPermissions = {
   canViewHistory: true,
   canViewSupplier: true,
   canViewStockStats: true,
+  canViewReports: true,
   isOwnerOrAdmin: true,
   isManager: true,
   isStoreman: false,
