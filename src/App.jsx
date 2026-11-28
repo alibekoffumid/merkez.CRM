@@ -1,34 +1,42 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import CoreLayout from './core/CoreLayout';
 import { UserProvider, useUser } from './core/UserContext';
-import ETaxesModule from './modules/ETaxes';
-import CRMModule from './modules/CRM';
-import WarehouseModule from './modules/Warehouse';
-import RestaurantModule from './modules/Restaurant';
-import PublicMenu from './modules/Restaurant/PublicMenu';
-import CallCenterModule from './modules/CallCenter';
 import Auth from './modules/Auth/Auth';
 import AuthGuard from './components/Auth/AuthGuard';
 import PinGuard from './components/PinGuard';
-import Profile from './modules/Profile';
-import FinanceModule from './modules/Finance';
-import DentalModule from './modules/Dental';
-import EducationModule from './modules/Education';
-import IntegrationsModule from './modules/Integrations';
-import RetailModule from './modules/Retail';
-import FleetModule from './modules/Fleet';
-import ScannerModule from './modules/Scanner';
-import HotelsModule from './modules/Hotels';
-import CyberCafeModule from './modules/CyberCafe';
-import RepairReceipt from './modules/Warehouse/RepairReceipt';
-import SaleReceipt from './modules/Warehouse/SaleReceipt';
-import ModuleStore from './pages/ModuleStore';
-import Landing from './pages/Landing';
 import { MODULE_REGISTRY } from './config/moduleRegistry';
 import { Toaster, toast } from 'react-hot-toast';
 import { useClapDetector } from './components/AirMouse/useClapDetector';
 import AirMouseReceiver from './components/AirMouse/AirMouseReceiver';
+
+// Lazy-loaded modules for bundle code-splitting and faster initial page loads
+const ETaxesModule = lazy(() => import('./modules/ETaxes'));
+const CRMModule = lazy(() => import('./modules/CRM'));
+const WarehouseModule = lazy(() => import('./modules/Warehouse'));
+const RestaurantModule = lazy(() => import('./modules/Restaurant'));
+const PublicMenu = lazy(() => import('./modules/Restaurant/PublicMenu'));
+const CallCenterModule = lazy(() => import('./modules/CallCenter'));
+const Profile = lazy(() => import('./modules/Profile'));
+const FinanceModule = lazy(() => import('./modules/Finance'));
+const DentalModule = lazy(() => import('./modules/Dental'));
+const EducationModule = lazy(() => import('./modules/Education'));
+const IntegrationsModule = lazy(() => import('./modules/Integrations'));
+const RetailModule = lazy(() => import('./modules/Retail'));
+const FleetModule = lazy(() => import('./modules/Fleet'));
+const ScannerModule = lazy(() => import('./modules/Scanner'));
+const HotelsModule = lazy(() => import('./modules/Hotels'));
+const CyberCafeModule = lazy(() => import('./modules/CyberCafe'));
+const RepairReceipt = lazy(() => import('./modules/Warehouse/RepairReceipt'));
+const SaleReceipt = lazy(() => import('./modules/Warehouse/SaleReceipt'));
+const ModuleStore = lazy(() => import('./pages/ModuleStore'));
+const Landing = lazy(() => import('./pages/Landing'));
+
+const PageLoader = () => (
+  <div className="flex items-center justify-center h-full min-h-[300px] w-full">
+    <div className="w-8 h-8 border-4 border-gray-200 border-t-blue-600 rounded-full animate-spin"></div>
+  </div>
+);
 
 const isAppDomain = window.location.hostname.startsWith('saas.');
 
@@ -203,8 +211,9 @@ function App() {
   return (
     <UserProvider>
       <BrowserRouter>
-      <Routes>
-        {/* Digital Receipt Routes */}
+        <Suspense fallback={<PageLoader />}>
+          <Routes>
+            {/* Digital Receipt Routes */}
         <Route path="/repair-receipt/:id" element={<RepairReceipt />} />
         <Route path="/receipt/:id" element={<SaleReceipt />} />
         
@@ -308,8 +317,9 @@ function App() {
             </div>
           } />
         </Route>
-      </Routes>
-      <Toaster position="top-right" containerStyle={{ zIndex: 9999999 }} />
+          </Routes>
+        </Suspense>
+        <Toaster position="top-right" containerStyle={{ zIndex: 9999999 }} />
       <ConditionalAirMouse 
         sessionCode={localStorage.getItem('merkez_airmouse_session')}
         enabled={airMouseEnabled}
