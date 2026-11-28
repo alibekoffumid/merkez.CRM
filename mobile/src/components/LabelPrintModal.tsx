@@ -19,11 +19,20 @@ import {
   Check,
   RotateCcw,
   Sparkles,
+  Maximize2,
 } from 'lucide-react-native';
 import { Product } from '../types';
 import { labelPrintService, LabelPrintItem } from '../services/labelPrintService';
 import { receiptService, PrinterConfig } from '../services/receiptService';
 import { PrinterSettingsModal } from './PrinterSettingsModal';
+
+export const LABEL_SIZE_PRESETS = [
+  { id: '40x20', label: '40 × 20 mm', width: 40, height: 20 },
+  { id: '40x25', label: '40 × 25 mm', width: 40, height: 25 },
+  { id: '50x30', label: '50 × 30 mm', width: 50, height: 30 },
+  { id: '58x40', label: '58 × 40 mm', width: 58, height: 40 },
+  { id: '58x60', label: '58 × 60 mm', width: 58, height: 60 },
+];
 
 interface LabelPrintModalProps {
   visible: boolean;
@@ -91,6 +100,17 @@ export const LabelPrintModal: React.FC<LabelPrintModalProps> = ({
     return items.reduce((sum, item) => sum + (item.printQty || 0), 0);
   }, [items]);
 
+  const handleSelectSize = async (width: number, height: number) => {
+    const base = printerConfig || (await receiptService.getConfig());
+    const updated: PrinterConfig = {
+      ...base,
+      labelWidthMm: width,
+      labelHeightMm: height,
+    };
+    setPrinterConfig(updated);
+    await receiptService.saveConfig(updated);
+  };
+
   const handlePrint = async () => {
     const validItems = items.filter((i) => (i.printQty || 0) > 0);
     if (validItems.length === 0) {
@@ -100,9 +120,13 @@ export const LabelPrintModal: React.FC<LabelPrintModalProps> = ({
 
     try {
       setPrinting(true);
-      const success = await labelPrintService.printLabels(validItems);
+      const cfg = printerConfig || (await receiptService.getConfig());
+      const success = await labelPrintService.printLabels(validItems, cfg);
       if (success) {
-        Alert.alert('Uğurlu', `${totalLabels} ədəd etiket printerə göndərildi!`);
+        Alert.alert(
+          'Uğurlu', 
+          `${totalLabels} ədəd etiket (${cfg.labelWidthMm || 40}×${cfg.labelHeightMm || 20} mm) printerə göndərildi!`
+        );
         onClose();
       }
     } catch (e: any) {
@@ -171,6 +195,47 @@ export const LabelPrintModal: React.FC<LabelPrintModalProps> = ({
               <RotateCcw size={12} color="#64748B" />
               <Text style={[styles.batchBtnText, { color: '#64748B' }]}>Sıfırla</Text>
             </TouchableOpacity>
+          </View>
+
+          {/* Quick Size Presets Selector */}
+          <View style={styles.sizeSection}>
+            <View style={styles.sizeHeaderRow}>
+              <View style={styles.sizeHeaderLeft}>
+                <Maximize2 size={13} color="#2563EB" />
+                <Text style={styles.sizeSectionLabel}>Etiket ölçüsü:</Text>
+              </View>
+              <Text style={styles.sizeActiveBadge}>
+                {printerConfig?.labelWidthMm || 40} × {printerConfig?.labelHeightMm || 20} mm
+              </Text>
+            </View>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.sizeChipsRow}
+            >
+              {LABEL_SIZE_PRESETS.map((preset) => {
+                const isSelected =
+                  (printerConfig?.labelWidthMm === preset.width &&
+                    printerConfig?.labelHeightMm === preset.height) ||
+                  (!printerConfig?.labelWidthMm && preset.id === '40x20');
+
+                return (
+                  <TouchableOpacity
+                    key={preset.id}
+                    style={[styles.sizeChip, isSelected && styles.sizeChipActive]}
+                    onPress={() => handleSelectSize(preset.width, preset.height)}
+                    activeOpacity={0.75}
+                  >
+                    {isSelected && <Check size={11} color="#FFFFFF" style={{ marginRight: 4 }} />}
+                    <Text
+                      style={[styles.sizeChipText, isSelected && styles.sizeChipTextActive]}
+                    >
+                      {preset.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
           </View>
 
           {/* Items List */}
@@ -364,6 +429,73 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     color: '#2563EB',
+  },
+  sizeSection: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+  },
+  sizeHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  sizeHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  sizeSectionLabel: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#334155',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  sizeActiveBadge: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#2563EB',
+    backgroundColor: '#EFF6FF',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+    overflow: 'hidden',
+  },
+  sizeChipsRow: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  sizeChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  sizeChipActive: {
+    backgroundColor: '#2563EB',
+    borderColor: '#1D4ED8',
+    shadowColor: '#2563EB',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  sizeChipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  sizeChipTextActive: {
+    color: '#FFFFFF',
+    fontWeight: '800',
   },
   list: {
     flex: 1,

@@ -284,14 +284,17 @@ export const labelPrintService = {
   /**
    * Generates HTML layout for label stickers (for RawBT app and visual preview)
    */
-  formatLabelsHtml(items: LabelPrintItem[]): string {
+  formatLabelsHtml(items: LabelPrintItem[], config?: PrinterConfig): string {
+    const widthMm = config?.labelWidthMm || 40;
+    const heightMm = config?.labelHeightMm || 20;
+    const isCompact = heightMm <= 25;
     const stickerBlocks: string[] = [];
 
     items.forEach((item) => {
       const qty = Math.max(1, item.printQty || 1);
       const barcodeStr = (item.barcode || item.id.replace(/-/g, '').slice(0, 10)).trim();
       const priceStr = `${Number(item.price || 0).toFixed(2)} ₼`;
-      const svgBarcode = generateCode128Svg(barcodeStr, 32, 1.1);
+      const svgBarcode = generateCode128Svg(barcodeStr, isCompact ? 32 : 46, isCompact ? 1.1 : 1.3);
 
       for (let q = 0; q < qty; q++) {
         stickerBlocks.push(`
@@ -323,9 +326,9 @@ export const labelPrintService = {
             color: #000;
           }
           .sticker-page {
-            width: 40mm;
-            height: 20mm;
-            padding: 1mm 1.5mm;
+            width: ${widthMm}mm;
+            height: ${heightMm}mm;
+            padding: ${isCompact ? '1mm 1.5mm' : '2mm 2.5mm'};
             page-break-after: always;
             display: flex;
             align-items: center;
@@ -341,10 +344,10 @@ export const labelPrintService = {
             text-align: center;
           }
           .sticker-title {
-            font-size: 8px;
+            font-size: ${isCompact ? '8px' : '11px'};
             font-weight: 800;
             line-height: 1.1;
-            max-height: 18px;
+            max-height: ${isCompact ? '18px' : '36px'};
             overflow: hidden;
             text-overflow: ellipsis;
             display: -webkit-box;
@@ -359,23 +362,23 @@ export const labelPrintService = {
           }
           .sticker-barcode-text {
             font-family: monospace;
-            font-size: 8px;
+            font-size: ${isCompact ? '8px' : '10px'};
             font-weight: 700;
             letter-spacing: 1px;
             margin-top: 1px;
           }
           .sticker-price {
-            font-size: 11px;
+            font-size: ${isCompact ? '11px' : '15px'};
             font-weight: 900;
           }
           @media print {
             @page {
-              size: 40mm 20mm;
+              size: ${widthMm}mm ${heightMm}mm;
               margin: 0;
             }
             .sticker-page {
-              width: 40mm;
-              height: 20mm;
+              width: ${widthMm}mm;
+              height: ${heightMm}mm;
             }
           }
         </style>
@@ -436,7 +439,7 @@ export const labelPrintService = {
               {
                 text: 'RawBT ilə Çap',
                 onPress: async () => {
-                  const res = await this.printViaRawbt(validItems);
+                  const res = await this.printViaRawbt(validItems, config);
                   resolve(res);
                 },
               },
@@ -447,7 +450,7 @@ export const labelPrintService = {
     }
 
     // Fallback or explicit RawBT
-    return this.printViaRawbt(validItems);
+    return this.printViaRawbt(validItems, config);
   },
 
   /**
@@ -489,15 +492,16 @@ export const labelPrintService = {
       await DirectPrinter.printRaw(config.ipAddress, port, b64, 5000);
       return true;
     } else {
-      return this.printViaRawbt(testItems);
+      return this.printViaRawbt(testItems, config);
     }
   },
 
   /**
    * Prints via RawBT print service app on Android
    */
-  async printViaRawbt(items: LabelPrintItem[]): Promise<boolean> {
-    const html = this.formatLabelsHtml(items);
+  async printViaRawbt(items: LabelPrintItem[], customConfig?: PrinterConfig): Promise<boolean> {
+    const config = customConfig || (await receiptService.getConfig());
+    const html = this.formatLabelsHtml(items, config);
     const b64 = utf8ToBase64(html);
     const rawbtUrl = `rawbt:data:text/html;base64,${b64}`;
 
