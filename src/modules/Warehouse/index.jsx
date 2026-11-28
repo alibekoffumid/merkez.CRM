@@ -5070,7 +5070,11 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
       />
 
       {printingItems && (
-        <ProductStickerTemplate items={printingItems} onPrintComplete={() => setPrintingItems(null)} />
+        <ProductStickerTemplate 
+          items={printingItems} 
+          defaultStoreName={warehouses.find(w => w.id === currentWarehouseId)?.name || 'MƏRKƏZ'}
+          onPrintComplete={() => setPrintingItems(null)} 
+        />
       )}
 
       <CameraScannerModal

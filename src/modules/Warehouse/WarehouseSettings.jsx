@@ -35,6 +35,32 @@ const WarehouseSettings = ({ onOpenImport }) => {
   const [editingWarehouseId, setEditingWarehouseId] = useState(null);
   const [showAddCustomUnit, setShowAddCustomUnit] = useState(false);
   const [customUnitName, setCustomUnitName] = useState('');
+  const [defaultStickerSize, setDefaultStickerSize] = useState(() => {
+    try {
+      const saved = localStorage.getItem('merkez_sticker_label_config_v2');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed.presetId) return parsed.presetId;
+      }
+    } catch {}
+    return '40x20';
+  });
+
+  const handleStickerSizeChange = (val) => {
+    setDefaultStickerSize(val);
+    try {
+      let cfg = {};
+      const saved = localStorage.getItem('merkez_sticker_label_config_v2');
+      if (saved) cfg = JSON.parse(saved);
+      cfg.presetId = val;
+      localStorage.setItem('merkez_sticker_label_config_v2', JSON.stringify(cfg));
+      toast.success(
+        i18n.language === 'az'
+          ? 'Termo-etiket ölçüsü yadda saxlanıldı'
+          : 'Размер термоэтикеток сохранён'
+      );
+    } catch {}
+  };
 
   useEffect(() => {
     if (profile?.admin_pin !== undefined) {
@@ -808,6 +834,34 @@ const WarehouseSettings = ({ onOpenImport }) => {
                   )}
                   {i18n.language === 'az' ? 'CSV İxrac et' : i18n.language === 'ru' ? 'Экспорт CSV' : 'Export CSV'}
                 </button>
+              </div>
+
+              {/* Thermal Label Default Size */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 bg-white rounded-lg border border-gray-100 shadow-sm">
+                <div>
+                  <h4 className="text-sm font-bold text-gray-900 flex items-center gap-2">
+                    <Printer className="w-4 h-4 text-blue-600" />
+                    {i18n.language === 'az' ? 'Standart Termo-etiket Ölçüsü' : i18n.language === 'ru' ? 'Стандартный размер термоэтикеток' : 'Default Thermal Label Size'}
+                  </h4>
+                  <p className="text-xs text-gray-500 mt-1">
+                    {i18n.language === 'az'
+                      ? 'Barkod və məhsul etiketi çap edilərkən avtomatik seçilən ilkin ölçü'
+                      : i18n.language === 'ru'
+                      ? 'Размер этикеток по умолчанию при открытии окна печати штрихкодов'
+                      : 'Default sticker size when printing product barcodes'}
+                  </p>
+                </div>
+                <select
+                  value={defaultStickerSize}
+                  onChange={(e) => handleStickerSizeChange(e.target.value)}
+                  className="bg-gray-50 border border-gray-200 rounded-lg px-3.5 py-2.5 text-xs font-bold text-gray-800 outline-none focus:ring-1 focus:ring-merkez-blue cursor-pointer"
+                >
+                  <option value="40x20">40 × 20 mm (Standart Mini)</option>
+                  <option value="40x25">40 × 25 mm (Kompakt)</option>
+                  <option value="50x30">50 × 30 mm (Orta Universal)</option>
+                  <option value="58x40">58 × 40 mm (Standart Böyük)</option>
+                  <option value="58x60">58 × 60 mm (Geniş / Uzun)</option>
+                </select>
               </div>
             </div>
           </div>
