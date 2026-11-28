@@ -241,6 +241,18 @@ export const CreditCalculatorModal: React.FC<CreditCalculatorModalProps> = ({
                   <Text style={styles.detailLabel}>Şöbəyə gedən</Text>
                   <Text style={styles.detailValue}>₼{currentResult.bankSentAmount.toFixed(2)}</Text>
                 </View>
+                <View style={styles.detailItem}>
+                  <Text style={styles.detailLabel}>Kassaya vurulan</Text>
+                  <Text style={[styles.detailValue, { color: '#A7F3D0' }]}>
+                    ₼{currentResult.grossAmount.toFixed(2)}
+                  </Text>
+                </View>
+                <View style={styles.detailItem}>
+                  <Text style={styles.detailLabel}>Alver cədvəlinə</Text>
+                  <Text style={[styles.detailValue, { color: '#A7F3D0' }]}>
+                    ₼{currentResult.alverAmount.toFixed(2)}
+                  </Text>
+                </View>
               </View>
             </View>
 
@@ -566,9 +578,12 @@ const styles = StyleSheet.create({
   },
   detailsGrid: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
+    rowGap: 10,
   },
   detailItem: {
+    width: '31%',
     gap: 2,
   },
   detailLabel: {

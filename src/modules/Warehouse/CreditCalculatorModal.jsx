@@ -87,9 +87,13 @@ export function computeCreditDetails({
 
   const grossAmount = isZeroInterest
     ? netAmount
-    : (isFeeDeductedFromGross
-      ? (denominator > 0 ? (netAmount / denominator) : netAmount)
-      : (exactMarkup !== undefined ? (netAmount * (1 + exactMarkup)) : rawGross));
+    : (bank === 'Kapital Kredit 35'
+      ? Math.ceil(netAmount * 1.0575)
+      : (bank.toLowerCase() === 'birkart' || bank.toLowerCase() === 'tamkart'
+        ? Math.ceil(contractTotal)
+        : Math.ceil(contractTotal) * (1 - dBank)));
+
+  const alverAmount = netAmount;
 
   const monthlyPayment = months > 0
     ? (isZeroInterest
@@ -110,6 +114,7 @@ export function computeCreditDetails({
     netAmount,
     contractTotal,
     grossAmount,
+    alverAmount,
     monthlyPayment,
     interestAmount,
     commissionRateDisplay,
@@ -394,7 +399,7 @@ const CreditCalculatorModal = ({ isOpen, onClose, initialPrice = 500 }) => {
               </div>
 
               {/* Key Breakdown Details */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4 text-xs">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 pt-4 text-xs">
                 <div>
                   <span className="text-blue-200 text-[11px] font-medium block">
                     {i18n.language === 'az' ? 'Kreditə verilən:' : 'Сумма в кредит:'}
@@ -428,6 +433,24 @@ const CreditCalculatorModal = ({ isOpen, onClose, initialPrice = 500 }) => {
                   </span>
                   <span className="font-bold text-sm text-white">
                     ₼{currentResult.sentToCreditDept.toFixed(2)}
+                  </span>
+                </div>
+
+                <div>
+                  <span className="text-blue-200 text-[11px] font-medium block">
+                    {i18n.language === 'az' ? 'Kassaya vurulan:' : 'Сумма в кассу:'}
+                  </span>
+                  <span className="font-bold text-sm text-emerald-300">
+                    ₼{currentResult.grossAmount.toFixed(2)}
+                  </span>
+                </div>
+
+                <div>
+                  <span className="text-blue-200 text-[11px] font-medium block">
+                    {i18n.language === 'az' ? 'Alver cədvəlinə:' : 'В торговлю:'}
+                  </span>
+                  <span className="font-bold text-sm text-emerald-300">
+                    ₼{currentResult.alverAmount.toFixed(2)}
                   </span>
                 </div>
               </div>
