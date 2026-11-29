@@ -156,9 +156,14 @@ export const parseSaleNote = (note = '', product = null, quantity = 1, isAdmin =
   const giftBlockMatch = (note || '').match(/\[🎁\s*HƏDİYYƏ[^\]]*\]/i) || (note || '').match(/\[Hədiyyə[^\]]*\]/i);
   if (giftBlockMatch) {
     const giftContent = giftBlockMatch[0].toLowerCase();
-    // Multi-item gift list: [🎁 HƏDİYYƏ: GITARA MIZRAB TURK (x2, Dəyəri: ₼0.50), ...]
-    if (giftContent.includes(':')) {
-      if (prodNameLower && (giftContent.includes(prodNameLower) || prodNameLower.split(' ').some(w => w.length > 3 && giftContent.includes(w)))) {
+    // Multi-item gift list: [🎁 HƏDİYYƏ: KAMANCA CANTASI-10M (x1, Dəyəri: ₼10.00), ...]
+    if (/hədiyyə\s*:/i.test(giftContent)) {
+      const rawAfterColon = giftContent.replace(/^\[?(?:🎁\s*)?hədiyyə\s*:/i, '').replace(/\]$/, '');
+      const giftNames = rawAfterColon
+        .split(/\),\s*/)
+        .map(entry => entry.replace(/\s*\(x[\d.,]+.*$/i, '').trim())
+        .filter(Boolean);
+      if (prodNameLower && giftNames.some(gn => gn === prodNameLower)) {
         isGift = true;
       }
     } else {

@@ -243,8 +243,13 @@ export const parseSaleNote = (note = '', product = null, quantity = 1, isAdmin =
   const giftBlockMatch = (note || '').match(/\[🎁\s*HƏDİYYƏ[^\]]*\]/i) || (note || '').match(/\[Hədiyyə[^\]]*\]/i);
   if (giftBlockMatch) {
     const giftContent = giftBlockMatch[0].toLowerCase();
-    if (giftContent.includes(':')) {
-      if (prodNameLower && (giftContent.includes(prodNameLower) || prodNameLower.split(' ').some(w => w.length > 3 && giftContent.includes(w)))) {
+    if (/hədiyyə\s*:/i.test(giftContent)) {
+      const rawAfterColon = giftContent.replace(/^\[?(?:🎁\s*)?hədiyyə\s*:/i, '').replace(/\]$/, '');
+      const giftNames = rawAfterColon
+        .split(/\),\s*/)
+        .map(entry => entry.replace(/\s*\(x[\d.,]+.*$/i, '').trim())
+        .filter(Boolean);
+      if (prodNameLower && giftNames.some(gn => gn === prodNameLower)) {
         isGift = true;
       }
     } else {
