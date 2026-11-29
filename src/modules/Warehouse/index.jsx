@@ -1435,21 +1435,60 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
     const pId = profileRef.current?.id || profile?.id;
     if (!pId || !wId) return;
     try {
-      const { data, error } = await supabase
-        .from('stock_dispatches')
-        .select('*, products(id, name, barcode, category_id, price, purchase_price, unit, image_url, stock_quantity)')
-        .eq('user_id', pId)
-        .eq('warehouse_id', wId)
-        .order('issued_at', { ascending: false });
+      let data = [];
+      let error = null;
+      let dFrom = 0;
+      const dStep = 1000;
+      let dHasMore = true;
+
+      while (dHasMore) {
+        const { data: chunk, error: chunkErr } = await supabase
+          .from('stock_dispatches')
+          .select('*, products(id, name, barcode, category_id, price, purchase_price, unit, image_url, stock_quantity)')
+          .eq('user_id', pId)
+          .eq('warehouse_id', wId)
+          .order('created_at', { ascending: false })
+          .range(dFrom, dFrom + dStep - 1);
+
+        if (chunkErr) {
+          error = chunkErr;
+          break;
+        }
+        if (chunk && chunk.length > 0) {
+          data.push(...chunk);
+          if (chunk.length < dStep) dHasMore = false;
+          else dFrom += dStep;
+        } else {
+          dHasMore = false;
+        }
+      }
 
       if (error) {
         console.error('fetchDispatches join error, falling back to raw select:', error);
-        const { data: rawData, error: rawError } = await supabase
-          .from('stock_dispatches')
-          .select('*')
-          .eq('user_id', pId)
-          .eq('warehouse_id', wId)
-          .order('issued_at', { ascending: false });
+        let rawData = [];
+        let rawError = null;
+        let rFrom = 0;
+        let rHasMore = true;
+        while (rHasMore) {
+          const { data: rChunk, error: rErr } = await supabase
+            .from('stock_dispatches')
+            .select('*')
+            .eq('user_id', pId)
+            .eq('warehouse_id', wId)
+            .order('created_at', { ascending: false })
+            .range(rFrom, rFrom + dStep - 1);
+          if (rErr) {
+            rawError = rErr;
+            break;
+          }
+          if (rChunk && rChunk.length > 0) {
+            rawData.push(...rChunk);
+            if (rChunk.length < dStep) rHasMore = false;
+            else rFrom += dStep;
+          } else {
+            rHasMore = false;
+          }
+        }
 
         if (!rawError && rawData) {
           const enriched = rawData.map(d => {

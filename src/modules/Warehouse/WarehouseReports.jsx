@@ -130,17 +130,33 @@ const WarehouseReports = ({
       }
       setProducts(allProducts);
 
-      // Fetch stock dispatches (sales and movements)
-      const { data: dispatchesData, error: dispErr } = await supabase
-        .from('stock_dispatches')
-        .select('id, product_id, quantity, reason, notes, issued_at, created_at')
-        .eq('user_id', profile.id)
-        .eq('warehouse_id', warehouseId)
-        .order('issued_at', { ascending: false });
+      // Fetch stock dispatches (sales and movements) with full pagination
+      let allDispatches = [];
+      let dFrom = 0;
+      const dStep = 1000;
+      let dHasMore = true;
+      while (dHasMore) {
+        const { data: dChunk, error: dispErr } = await supabase
+          .from('stock_dispatches')
+          .select('id, product_id, quantity, reason, notes, issued_at, created_at')
+          .eq('user_id', profile.id)
+          .eq('warehouse_id', warehouseId)
+          .order('created_at', { ascending: false })
+          .range(dFrom, dFrom + dStep - 1);
 
-      if (!dispErr && dispatchesData) {
-        setDispatches(dispatchesData);
+        if (dispErr) {
+          console.warn('WarehouseReports fetch dispatches error:', dispErr);
+          break;
+        }
+        if (dChunk && dChunk.length > 0) {
+          allDispatches.push(...dChunk);
+          if (dChunk.length < dStep) dHasMore = false;
+          else dFrom += dStep;
+        } else {
+          dHasMore = false;
+        }
       }
+      setDispatches(allDispatches);
 
       // Fetch ingredients
       const { data: ings } = await supabase

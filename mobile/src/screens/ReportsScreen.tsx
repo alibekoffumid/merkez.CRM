@@ -362,23 +362,41 @@ export const ReportsScreen: React.FC = () => {
       }
       setProducts(allProducts);
 
-      // 2. Fetch Stock Dispatches (exact match with web WarehouseReports.jsx)
-      let dispQuery = supabase
-        .from('stock_dispatches')
-        .select('id, product_id, quantity, reason, notes, issued_at, created_at')
-        .eq('user_id', userId)
-        .order('issued_at', { ascending: false });
+      // 2. Fetch Stock Dispatches with full pagination (exact match with web WarehouseReports.jsx)
+      let allDisps: DispatchItem[] = [];
+      let dFrom = 0;
+      const dStep = 1000;
+      let dHasMore = true;
 
-      if (targetWId && targetWId !== 'ALL') {
-        dispQuery = dispQuery.eq('warehouse_id', targetWId);
-      }
+      while (dHasMore) {
+        let dispQuery = supabase
+          .from('stock_dispatches')
+          .select('id, product_id, quantity, reason, notes, issued_at, created_at')
+          .eq('user_id', userId)
+          .order('created_at', { ascending: false })
+          .range(dFrom, dFrom + dStep - 1);
 
-      const { data: dispData, error: dispErr } = await dispQuery;
-      if (dispErr) {
-        console.warn('stock_dispatches fetch error in ReportsScreen:', dispErr);
-      } else if (dispData) {
-        setDispatches(dispData as DispatchItem[]);
+        if (targetWId && targetWId !== 'ALL') {
+          dispQuery = dispQuery.eq('warehouse_id', targetWId);
+        }
+
+        const { data: dispData, error: dispErr } = await dispQuery;
+        if (dispErr) {
+          console.warn('stock_dispatches fetch error in ReportsScreen:', dispErr);
+          break;
+        }
+        if (dispData && dispData.length > 0) {
+          allDisps = allDisps.concat(dispData as DispatchItem[]);
+          if (dispData.length < dStep) {
+            dHasMore = false;
+          } else {
+            dFrom += dStep;
+          }
+        } else {
+          dHasMore = false;
+        }
       }
+      setDispatches(allDisps);
     } catch (err) {
       console.warn('fetchReportsData error:', err);
     }

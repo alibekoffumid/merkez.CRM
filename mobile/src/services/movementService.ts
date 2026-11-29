@@ -164,7 +164,8 @@ export const movementService = {
           .from('stock_dispatches')
           .insert([basePayload]);
         if (retry.error) {
-          console.warn('Could not write to stock_dispatches:', retry.error);
+          console.error('Could not write to stock_dispatches:', retry.error);
+          throw new Error(retry.error.message || 'Satış verilənlər bazasına yazıla bilmədi. İnternet bağlantısını yoxlayın.');
         }
       }
 
@@ -247,40 +248,79 @@ export const movementService = {
       const userId = await getActiveUserId();
       let records: any[] = [];
 
-      // 1. Try join with products table filtered by warehouse
-      let joinQuery = supabase
-        .from('stock_dispatches')
-        .select('*, products(id, name, barcode, category_id, price, purchase_price, unit, image_url, stock_quantity)')
-        .eq('user_id', userId)
-        .order('issued_at', { ascending: false });
+      // 1. Try join with products table filtered by warehouse with full pagination
+      let data: any[] = [];
+      let error: any = null;
+      let dFrom = 0;
+      const dStep = 1000;
+      let dHasMore = true;
 
-      if (wId && wId !== 'ALL') {
-        joinQuery = joinQuery.eq('warehouse_id', wId);
+      while (dHasMore) {
+        let joinQuery = supabase
+          .from('stock_dispatches')
+          .select('*, products(id, name, barcode, category_id, price, purchase_price, unit, image_url, stock_quantity)')
+          .eq('user_id', userId)
+          .order('created_at', { ascending: false })
+          .range(dFrom, dFrom + dStep - 1);
+
+        if (wId && wId !== 'ALL') {
+          joinQuery = joinQuery.eq('warehouse_id', wId);
+        }
+
+        const { data: chunk, error: chunkErr } = await joinQuery;
+        if (chunkErr) {
+          error = chunkErr;
+          break;
+        }
+        if (chunk && chunk.length > 0) {
+          data.push(...chunk);
+          if (chunk.length < dStep) dHasMore = false;
+          else dFrom += dStep;
+        } else {
+          dHasMore = false;
+        }
       }
-
-      const { data, error } = await joinQuery;
 
       if (error) {
         console.warn('getDispatchesAndSales join error, falling back to raw select:', error);
-        let rawQuery = supabase
-          .from('stock_dispatches')
-          .select('*')
-          .eq('user_id', userId)
-          .order('issued_at', { ascending: false });
+        let rawData: any[] = [];
+        let rawError: any = null;
+        let rFrom = 0;
+        let rHasMore = true;
 
-        if (wId && wId !== 'ALL') {
-          rawQuery = rawQuery.eq('warehouse_id', wId);
+        while (rHasMore) {
+          let rawQuery = supabase
+            .from('stock_dispatches')
+            .select('*')
+            .eq('user_id', userId)
+            .order('created_at', { ascending: false })
+            .range(rFrom, rFrom + dStep - 1);
+
+          if (wId && wId !== 'ALL') {
+            rawQuery = rawQuery.eq('warehouse_id', wId);
+          }
+
+          const { data: rChunk, error: rErr } = await rawQuery;
+          if (rErr) {
+            rawError = rErr;
+            break;
+          }
+          if (rChunk && rChunk.length > 0) {
+            rawData.push(...rChunk);
+            if (rChunk.length < dStep) rHasMore = false;
+            else rFrom += dStep;
+          } else {
+            rHasMore = false;
+          }
         }
-
-        const { data: rawData, error: rawError } = await rawQuery;
 
         if (rawError) {
           console.error('getDispatchesAndSales raw error:', rawError);
           return cachedDispatchesSales || { sales: [], dispatches: [] };
         }
-        records = rawData || [];
+        records = rawData;
       } else {
-        records = data || [];
+        records = data;
       }
 
       // Sort by actual transaction timestamp (newest first)
@@ -324,8 +364,8 @@ export const movementService = {
 
         if (
           d.reason === 'sale' ||
-          (typeof d.reason === 'string' && d.reason.toLowerCase().includes('satış')) ||
-          (typeof d.notes === 'string' && d.notes.toLowerCase().includes('satış'))
+          (typeof d.reason === 'string' && d.reason.toLowerCase().includes('sat')) ||
+          (typeof d.notes === 'string' && (d.notes.toLowerCase().includes('satış') || /#SALE-|\[SaleID:|Ödəniş:/i.test(d.notes)))
         ) {
           sales.push(item);
         } else {
