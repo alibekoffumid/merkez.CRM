@@ -984,8 +984,6 @@ const SellProductModal = ({ isOpen, onClose, onSaleComplete, warehouseId, active
               payment_method: paymentMethod,
               discount_amount: discountAmount,
               discount_type: discountType,
-              status: 'completed',
-              is_deleted: false,
               is_hidden: false,
               created_at: new Date().toISOString(),
             }])
@@ -1008,8 +1006,6 @@ const SellProductModal = ({ isOpen, onClose, onSaleComplete, warehouseId, active
                 discount_amount: it.isGift ? Number(it.originalPrice || 0) * Number(it.quantity || 1) : itDisc,
                 discount_type: it.isGift ? 'gift' : discountType,
                 total: it.isGift ? 0 : Math.max(0, itGross - itDisc),
-                status: 'completed',
-                is_deleted: false,
                 created_at: new Date().toISOString(),
               };
             });
@@ -1072,11 +1068,12 @@ const SellProductModal = ({ isOpen, onClose, onSaleComplete, warehouseId, active
           dispatchNote += ` [Avans: ₼${advNum.toFixed(2)}] [Avans Alan: ${advanceRecipient}]`;
         }
 
-        // Append seller info if authenticated staff
-        if (currentStaff?.name) {
-          dispatchNote += ` [Satıcı: ${currentStaff.name}]`;
-        } else if (currentStaff?.username) {
-          dispatchNote += ` [Satıcı: ${currentStaff.username}]`;
+        // Append seller info (authenticated staff or owner fallback)
+        const sellerLabel = (currentStaff && currentStaff !== 'owner')
+          ? (currentStaff.name || currentStaff.username)
+          : (profile?.full_name || profile?.name || 'Sahib / İdarəçi');
+        if (sellerLabel) {
+          dispatchNote += ` [Satıcı: ${sellerLabel}]`;
         }
 
         // Append customer info if selected

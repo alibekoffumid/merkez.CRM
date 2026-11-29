@@ -634,8 +634,8 @@ export const POSScreen: React.FC<POSScreenProps> = ({
         discountValue: discountVal,
         total: res.total,
         paymentMethod: methodLabel,
-        cashierName: 'Kassir',
-        warehouseName: (cart[0]?.product as any)?.warehouse_name || 'DÜKKAN - ƏHMƏDLİ',
+        cashierName: currentSeller,
+        warehouseName: currentWarehouseName || (cart[0]?.product as any)?.warehouse_name || 'DÜKKAN - ƏHMƏDLİ',
         notes: `POS Satış #${res.receiptNumber || res.saleId} (Ödəniş: ${methodLabel})`,
         creditDetails:
           paymentMethod === 'CREDIT'

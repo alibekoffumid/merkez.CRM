@@ -3015,7 +3015,7 @@ export const downloadDailySalesReportExcel = async (data, businessInfo = {}, opt
       runningBorcUsta += nBorcUsta;
       runningCixilan += nCixilan;
 
-      const sellerText = t.sellerName || cashierName || '-';
+      const sellerText = t.sellerName || '-';
       const saleTimeText = t.time || (t.createdAt ? formatTimeAz(t.createdAt) : (t.created_at ? formatTimeAz(t.created_at) : ''));
 
       const row = wsLedger.addRow([
