@@ -704,6 +704,7 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
         const noteStr = d.notes || '';
         const p = parseSaleNote(noteStr, prodMeta, q, isAdmin);
         const rawDiscTag = (noteStr.match(/\[(?:Endirim|Скидка|Discount):[^\]]+\]/i)?.[0] || '').trim().toLowerCase();
+        const hasTotalTag = /\[(?:Məbləğ|Cəmi):[^\]]+\]/i.test(noteStr);
         const gross = p.isGift ? 0 : (p.unitPrice * q);
         const isGrossNotNet = !p.isGift && p.discount > 0 && p.unitPrice > 0 && Math.abs(p.totalAmount - gross) < 0.02;
 
@@ -717,13 +718,13 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
         if (p.advanceRecipient) groupAdvRecip = p.advanceRecipient;
         if (p.sellerName) groupSeller = p.sellerName;
 
-        return { d, q, prodMeta, p, rawDiscTag, gross, isGrossNotNet };
+        return { d, q, prodMeta, p, rawDiscTag, hasTotalTag, gross, isGrossNotNet };
       });
 
-      // Mobile POS historically wrote the receipt-level [Endirim: ...] onto every item AND kept [Məbləğ: <gross>] un-discounted.
-      // Normalize those rows so the shared discount is applied once proportionally and net totals match (gross - discount).
+      // Older mobile POS builds (including Kredit multi-item sales) wrote the shared cart-level [Endirim: ...] onto every item
+      // without [Məbləğ: ...] or with un-discounted [Məbləğ: <gross>]. Distribute that single discount once across items.
       const discRows = parsedRows.filter(r => !r.p.isGift && r.p.discount > 0);
-      if (discRows.length > 0 && discRows.every(r => r.isGrossNotNet)) {
+      if (discRows.length > 0 && discRows.every(r => r.isGrossNotNet || !r.hasTotalTag)) {
         const uniqueTags = new Set(discRows.map(r => r.rawDiscTag).filter(Boolean));
         const sharedTag = uniqueTags.size === 1 ? Array.from(uniqueTags)[0] : '';
         const isPercentagePerItem = sharedTag.includes('%') && !/\(-?₼?[0-9.,]+\)/.test(sharedTag);
@@ -1077,7 +1078,7 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
 
       const qty = Number(item.quantity || 1);
       const price = Number(item.price_at_sale || item.base_price || 0);
-      const itemTotal = Number(item.total || qty * price);
+      const itemTotal = (item.total !== undefined && item.total !== null) ? Number(item.total) : (qty * price);
       const itemDiscount = Number(item.discount_amount || 0);
       const productName = (item.product_name || 'Naməlum Məhsul').trim();
 
@@ -1201,7 +1202,7 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
         price: Number(it.price_at_sale || it.base_price || 0),
         basePrice: Number(it.base_price || it.price_at_sale || 0),
         discount: Number(it.discount_amount || 0),
-        total: Number(it.total || (Number(it.quantity || 1) * Number(it.price_at_sale || 0))),
+        total: (it.total !== undefined && it.total !== null) ? Number(it.total) : (Number(it.quantity || 1) * Number(it.price_at_sale || 0)),
         unit: it.unit || 'ədəd',
         barcode: it.barcode || '-'
       }))
