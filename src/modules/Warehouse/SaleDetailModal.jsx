@@ -232,30 +232,32 @@ export const parseSaleNote = (note = '', product = null, quantity = 1, isAdmin =
   }
 
   // 3.7. Gift Detection (Hədiyyə / Подарок)
-  const prodNameLower = (product?.name || '').toLowerCase().trim();
+  const normAz = (str = '') => String(str).replace(/İ/g, 'i').replace(/\u0307/g, '').toLowerCase().trim();
+  const noteNorm = normAz(note);
+  const prodNameNorm = normAz(product?.name || '');
   let isGift = false;
   let giftValue = 0;
 
-  if (prodNameLower.startsWith('[🎁') || prodNameLower.includes('hədiyyə') || prodNameLower.includes('подарок')) {
+  if (prodNameNorm.startsWith('[🎁') || prodNameNorm.includes('hədiyyə') || prodNameNorm.includes('подарок')) {
     isGift = true;
   }
 
-  const giftBlockMatch = (note || '').match(/\[🎁\s*HƏDİYYƏ[^\]]*\]/i) || (note || '').match(/\[Hədiyyə[^\]]*\]/i);
+  const giftBlockMatch = noteNorm.match(/\[🎁\s*hədiyyə[^\]]*\]/) || noteNorm.match(/\[hədiyyə[^\]]*\]/);
   if (giftBlockMatch) {
-    const giftContent = giftBlockMatch[0].toLowerCase();
-    if (/hədiyyə\s*:/i.test(giftContent)) {
-      const rawAfterColon = giftContent.replace(/^\[?(?:🎁\s*)?hədiyyə\s*:/i, '').replace(/\]$/, '');
+    const giftContent = giftBlockMatch[0];
+    if (giftContent.includes('hədiyyə:')) {
+      const rawAfterColon = giftContent.replace(/^\[?(?:🎁\s*)?hədiyyə\s*:/, '').replace(/\]$/, '');
       const giftNames = rawAfterColon
         .split(/\),\s*/)
-        .map(entry => entry.replace(/\s*\(x[\d.,]+.*$/i, '').trim())
+        .map(entry => entry.replace(/\s*\(x[\d.,]+.*$/, '').trim())
         .filter(Boolean);
-      if (prodNameLower && giftNames.some(gn => gn === prodNameLower)) {
+      if (prodNameNorm && giftNames.some(gn => gn === prodNameNorm)) {
         isGift = true;
       }
     } else {
       isGift = true;
     }
-    const valMatch = giftBlockMatch[0].match(/Dəyəri:\s*₼?([0-9.,]+)/i);
+    const valMatch = giftContent.match(/dəyəri:\s*₼?([0-9.,]+)/);
     if (valMatch) {
       giftValue = parseFloat(valMatch[1].replace(',', '.'));
     }

@@ -139,39 +139,42 @@ export const translatePaymentMethodAz = (method) => {
  * Parse structured sale note to extract prices, discounts, channel, customer and payment method
  * Identical logic with WarehouseEfficiencyCharts and SaleDetailModal
  */
+const normAz = (str = '') => String(str).replace(/İ/g, 'i').replace(/\u0307/g, '').toLowerCase().trim();
+
 export const parseSaleNote = (note = '', product = null, quantity = 1, isAdmin = true) => {
   const qty = Math.abs(parseFloat(quantity) || 1);
   const prodPrice = product?.price ? Number(product.price) : 0;
   const prodCost = isAdmin && product?.purchase_price ? Number(product.purchase_price) : null;
-  const prodNameLower = (product?.name || '').toLowerCase().trim();
+  const noteNorm = normAz(note);
+  const prodNameNorm = normAz(product?.name || '');
 
   // Gift Detection (Hədiyyə / Подарок)
   let isGift = false;
   let giftValue = 0;
 
-  if (prodNameLower.startsWith('[🎁') || prodNameLower.includes('hədiyyə') || prodNameLower.includes('подарок')) {
+  if (prodNameNorm.startsWith('[🎁') || prodNameNorm.includes('hədiyyə') || prodNameNorm.includes('подарок')) {
     isGift = true;
   }
 
-  const giftBlockMatch = (note || '').match(/\[🎁\s*HƏDİYYƏ[^\]]*\]/i) || (note || '').match(/\[Hədiyyə[^\]]*\]/i);
+  const giftBlockMatch = noteNorm.match(/\[🎁\s*hədiyyə[^\]]*\]/) || noteNorm.match(/\[hədiyyə[^\]]*\]/);
   if (giftBlockMatch) {
-    const giftContent = giftBlockMatch[0].toLowerCase();
-    // Multi-item gift list: [🎁 HƏDİYYƏ: KAMANCA CANTASI-10M (x1, Dəyəri: ₼10.00), ...]
-    if (/hədiyyə\s*:/i.test(giftContent)) {
-      const rawAfterColon = giftContent.replace(/^\[?(?:🎁\s*)?hədiyyə\s*:/i, '').replace(/\]$/, '');
+    const giftContent = giftBlockMatch[0];
+    // Multi-item gift list: [🎁 hədiyyə: kamanca cantasi-10m (x1, dəyəri: ₼10.00), ...]
+    if (giftContent.includes('hədiyyə:')) {
+      const rawAfterColon = giftContent.replace(/^\[?(?:🎁\s*)?hədiyyə\s*:/, '').replace(/\]$/, '');
       const giftNames = rawAfterColon
         .split(/\),\s*/)
-        .map(entry => entry.replace(/\s*\(x[\d.,]+.*$/i, '').trim())
+        .map(entry => entry.replace(/\s*\(x[\d.,]+.*$/, '').trim())
         .filter(Boolean);
-      if (prodNameLower && giftNames.some(gn => gn === prodNameLower)) {
+      if (prodNameNorm && giftNames.some(gn => gn === prodNameNorm)) {
         isGift = true;
       }
     } else {
-      // Single item gift tag: [🎁 HƏDİYYƏ (Dəyəri: ₼10.00)]
+      // Single item gift tag: [🎁 hədiyyə (dəyəri: ₼10.00)]
       isGift = true;
     }
 
-    const valMatch = giftBlockMatch[0].match(/Dəyəri:\s*₼?([0-9.,]+)/i);
+    const valMatch = giftContent.match(/dəyəri:\s*₼?([0-9.,]+)/);
     if (valMatch) {
       giftValue = parseFloat(valMatch[1].replace(',', '.'));
     }
@@ -717,9 +720,11 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
         };
       });
 
-      // Synchronize groupTotal with recorded total_amount if available on the dispatch
+      // For direct cash/card/terminal sales, synchronize groupTotal with recorded total_amount if available
+      // Do NOT overwrite Kredit/Birmarket because mobile saves bank contract total (with bank interest) in total_amount
       const recordedTotal = Number(first.total_amount || 0);
-      if (recordedTotal > 0 && Math.abs(groupTotal - recordedTotal) > 0.01) {
+      const isCreditOrMarketplace = /kredit|birmarket/i.test(groupMethod);
+      if (!isCreditOrMarketplace && recordedTotal > 0 && Math.abs(groupTotal - recordedTotal) > 0.01) {
         groupTotal = recordedTotal;
       }
 
