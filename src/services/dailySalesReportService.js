@@ -585,11 +585,13 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
       const saleIdMatch = n.match(/\[SaleID:\s*([^\]]+)\]/i);
       const avansMatch = n.match(/\[Avans:\s*[^0-9\s]*\s*([\d.,]+)\s*[^\]\d]*\]/i);
       const alanMatch = n.match(/\[Avans Alan:\s*([^\]]+)\]/i);
+      const chanMatch = n.match(/\[Kanal:\s*([^\]]+)\]/i);
 
       if (saleIdMatch && saleIdMatch[1]) {
         dayDispatchesMap.set(saleIdMatch[1].trim(), {
           advanceAmount: avansMatch ? parseFloat(avansMatch[1].replace(',', '.')) : null,
-          advanceRecipient: alanMatch ? alanMatch[1].trim() : null
+          advanceRecipient: alanMatch ? alanMatch[1].trim() : null,
+          channel: chanMatch ? chanMatch[1].trim() : null
         });
       }
     });
@@ -1142,7 +1144,7 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
       customerPhone: sale.customer_phone || null,
       sellerName: sale.seller_name || null,
       saleRef: (sale.notes || '').match(/#SALE-[0-9A-Za-z]+/)?.[0] || null,
-      channel: sale.channel || (sale.notes || '').match(/\[Kanal:\s*([^\]]+)\]/i)?.[1]?.trim() || 'Mağaza',
+      channel: sale.channel || dispatchMeta?.channel || (sale.notes || '').match(/\[Kanal:\s*([^\]]+)\]/i)?.[1]?.trim() || 'Mağaza',
       notes: sale.notes || '',
       splitDetails: {
         cash: Number(sale.split_cash || 0),

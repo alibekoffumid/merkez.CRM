@@ -24,6 +24,7 @@ export function printThermalReceipt57mm(saleData) {
     kassaNumber = 'V1E0969392',
     cashierName = 'Kassir',
     warehouseName = '',
+    channel = '',
     customerName = '',
     customerPhone = '',
     paymentMethod = 'Nağd',
@@ -408,6 +409,7 @@ export function printThermalReceipt57mm(saleData) {
         ${warehouseName ? `<div class="meta-line">Filial: ${escapeHtml(warehouseName)}</div>` : ''}
         <div class="meta-line">Kassa nömrəsi: ${escapeHtml(kassaNumber)}</div>
         <div class="meta-line">Kassir: ${escapeHtml(cashierName)}</div>
+        ${channel ? `<div class="meta-line">Satış kanalı: ${escapeHtml(channel)}</div>` : ''}
       </div>
 
       <div class="divider-stars">************************************************************</div>
@@ -652,6 +654,7 @@ export function printThermalReturnReceipt57mm(returnData) {
     kassaNumber = 'V1E0969392',
     cashierName = 'Kassir',
     warehouseName = '',
+    channel = '',
     customerName = '',
     customerPhone = '',
     operationType = 'refund', // 'refund' | 'exchange'
