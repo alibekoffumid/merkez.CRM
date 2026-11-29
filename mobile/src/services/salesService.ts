@@ -190,15 +190,6 @@ export const salesService = {
 
     let fullNote = `${channelPrefix}${saleDetailsNote}`;
 
-    // Append discount info into notes so it's always visible in history
-    if (discountAmount > 0) {
-      if (discountType === 'percent' && discountValue) {
-        fullNote += ` [Endirim: ${discountValue}% (-₼${discountAmount.toFixed(2)})]`;
-      } else {
-        fullNote += ` [Endirim: ₼${discountAmount.toFixed(2)}]`;
-      }
-    }
-
     let clientPhone = typeof discountOrOptions === 'object' && discountOrOptions !== null ? discountOrOptions.clientPhone : undefined;
     let parsedClientName = clientName?.trim() || '';
     let parsedClientPhone = clientPhone?.trim() || '';
@@ -232,13 +223,36 @@ export const salesService = {
       fullNote += ` [Satıcı: ${sellerName.trim()}]`;
     }
 
+    const nonGiftGrossTotal = items.reduce((sum, it) => {
+      if (it?.isGift) return sum;
+      const p = it?.customPrice ?? (it?.product?.sale_price ?? it?.product?.price ?? 0);
+      return sum + p * Number(it?.quantity || 1);
+    }, 0);
+    const nonGiftIndices = items.reduce<number[]>((acc, it, idx) => {
+      if (!it?.isGift) acc.push(idx);
+      return acc;
+    }, []);
+    const lastNonGiftIdx = nonGiftIndices.length > 0 ? nonGiftIndices[nonGiftIndices.length - 1] : -1;
+    let allocatedDiscount = 0;
+
     const dispatchItemsWithNotes = dispatchItems.map((dItem, idx) => {
       const it = items[idx];
       const itPrice = it?.isGift ? 0 : (it?.customPrice ?? (it?.product?.sale_price ?? it?.product?.price ?? 0));
-      const itTotal = itPrice * Number(it?.quantity || 1);
+      const itGross = itPrice * Number(it?.quantity || 1);
+      let itDiscount = 0;
+      if (!it?.isGift && discountAmount > 0 && nonGiftGrossTotal > 0) {
+        if (idx === lastNonGiftIdx) {
+          itDiscount = Math.max(0, Number((discountAmount - allocatedDiscount).toFixed(2)));
+        } else {
+          itDiscount = Number(((itGross / nonGiftGrossTotal) * discountAmount).toFixed(2));
+          allocatedDiscount += itDiscount;
+        }
+      }
+      const itNetTotal = Math.max(0, Number((itGross - itDiscount).toFixed(2)));
+      const itDiscountTag = itDiscount > 0 ? ` [Endirim: ₼${itDiscount.toFixed(2)}]` : '';
       const itNoteSuffix = it?.isGift
         ? ` [🎁 HƏDİYYƏ (Dəyəri: ₼${Number(it.originalPrice || it?.product?.price || 0).toFixed(2)})] [Qiymət: ₼0.00] [Məbləğ: ₼0.00]`
-        : ` [Qiymət: ₼${itPrice.toFixed(2)}] [Məbləğ: ₼${itTotal.toFixed(2)}]`;
+        : ` [Qiymət: ₼${itPrice.toFixed(2)}]${itDiscountTag} [Məbləğ: ₼${itNetTotal.toFixed(2)}]`;
 
       return {
         ...dItem,

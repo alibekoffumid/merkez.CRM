@@ -188,18 +188,30 @@ export const parseSaleNote = (note = '', product = null, quantity = 1, isAdmin =
   const originalGross = isGift ? 0 : (unitPrice * qty);
   let discountAmount = 0;
   let discountPercent = null;
-  const discBracketMatch = (note || '').match(/\[(?:Endirim|Скидка|Discount):\s*₼?([0-9.,]+)%?\]/i);
+  let explicitDiscountTotal = null;
+  const discBracketMatch = (note || '').match(/\[(?:Endirim|Скидка|Discount):\s*([^\]]+)\]/i);
   if (discBracketMatch && !isGift) {
-    if (discBracketMatch[0].includes('%')) {
-      discountPercent = parseFloat(discBracketMatch[1].replace(',', '.'));
-      discountAmount = (originalGross * discountPercent) / 100;
+    const discInner = discBracketMatch[1].trim();
+    const pctWithAmt = discInner.match(/([0-9.,]+)\s*%\s*\(\s*-?\s*₼?\s*([0-9.,]+)\s*\)/);
+    if (pctWithAmt) {
+      discountPercent = parseFloat(pctWithAmt[1].replace(',', '.'));
+      explicitDiscountTotal = parseFloat(pctWithAmt[2].replace(',', '.'));
+      discountAmount = explicitDiscountTotal;
     } else {
-      discountAmount = parseFloat(discBracketMatch[1].replace(',', '.'));
+      const simpleDisc = discInner.match(/^₼?([0-9.,]+)(%?)$/);
+      if (simpleDisc) {
+        if (simpleDisc[2] === '%') {
+          discountPercent = parseFloat(simpleDisc[1].replace(',', '.'));
+          discountAmount = (originalGross * discountPercent) / 100;
+        } else {
+          discountAmount = parseFloat(simpleDisc[1].replace(',', '.'));
+        }
+      }
     }
   } else if (!isGift) {
-    const looseDiscMatch = (note || '').match(/(?:endirim|скидка|discount)\s*:\s*₼?([0-9.,]+)%?/i);
+    const looseDiscMatch = (note || '').match(/(?:endirim|скидка|discount)\s*:\s*₼?([0-9.,]+)(%?)/i);
     if (looseDiscMatch) {
-      if (looseDiscMatch[0].includes('%')) {
+      if (looseDiscMatch[2] === '%') {
         discountPercent = parseFloat(looseDiscMatch[1].replace(',', '.'));
         discountAmount = (originalGross * discountPercent) / 100;
       } else {
@@ -686,13 +698,15 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
       let groupSeller = null;
       let groupChannel = 'Mağaza';
 
-      const groupItems = dispList.map(d => {
+      const parsedRows = dispList.map(d => {
         const q = Math.abs(parseFloat(d.quantity) || 1);
         const prodMeta = d.products || productsMap.get(d.product_id) || {};
-        const p = parseSaleNote(d.notes || '', prodMeta, q, isAdmin);
+        const noteStr = d.notes || '';
+        const p = parseSaleNote(noteStr, prodMeta, q, isAdmin);
+        const rawDiscTag = (noteStr.match(/\[(?:Endirim|Скидка|Discount):[^\]]+\]/i)?.[0] || '').trim().toLowerCase();
+        const gross = p.isGift ? 0 : (p.unitPrice * q);
+        const isGrossNotNet = !p.isGift && p.discount > 0 && p.unitPrice > 0 && Math.abs(p.totalAmount - gross) < 0.02;
 
-        groupTotal += p.totalAmount;
-        groupDiscount += p.discount;
         groupMethod = p.paymentMethod;
         if (p.channel) groupChannel = p.channel;
         if (p.splitCash) groupSplitCash += p.splitCash;
@@ -702,6 +716,35 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
         if (p.advanceAmount) groupAdvAmt = p.advanceAmount;
         if (p.advanceRecipient) groupAdvRecip = p.advanceRecipient;
         if (p.sellerName) groupSeller = p.sellerName;
+
+        return { d, q, prodMeta, p, rawDiscTag, gross, isGrossNotNet };
+      });
+
+      // Mobile POS historically wrote the receipt-level [Endirim: ...] onto every item AND kept [Məbləğ: <gross>] un-discounted.
+      // Normalize those rows so the shared discount is applied once proportionally and net totals match (gross - discount).
+      const discRows = parsedRows.filter(r => !r.p.isGift && r.p.discount > 0);
+      if (discRows.length > 0 && discRows.every(r => r.isGrossNotNet)) {
+        const uniqueTags = new Set(discRows.map(r => r.rawDiscTag).filter(Boolean));
+        const sharedTag = uniqueTags.size === 1 ? Array.from(uniqueTags)[0] : '';
+        const isPercentagePerItem = sharedTag.includes('%') && !/\(-?₼?[0-9.,]+\)/.test(sharedTag);
+        if (discRows.length === 1 || (uniqueTags.size === 1 && !isPercentagePerItem)) {
+          const totalReceiptDiscount = discRows[0].p.discount;
+          const totalNonGiftGross = discRows.reduce((s, r) => s + r.gross, 0);
+          let allocated = 0;
+          discRows.forEach((r, idx) => {
+            const itemDisc = idx === discRows.length - 1
+              ? Math.max(0, Number((totalReceiptDiscount - allocated).toFixed(2)))
+              : (totalNonGiftGross > 0 ? Number(((r.gross / totalNonGiftGross) * totalReceiptDiscount).toFixed(2)) : 0);
+            allocated += itemDisc;
+            r.p.discount = itemDisc;
+            r.p.totalAmount = Math.max(0, Number((r.gross - itemDisc).toFixed(2)));
+          });
+        }
+      }
+
+      const groupItems = parsedRows.map(({ d, q, prodMeta, p }) => {
+        groupTotal += p.totalAmount;
+        groupDiscount += p.discount;
 
         const pKey = prodMeta.id || d.product_id;
         const unit = prodMeta.unit || 'ədəd';
