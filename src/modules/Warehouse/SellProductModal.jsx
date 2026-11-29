@@ -979,6 +979,7 @@ const SellProductModal = ({ isOpen, onClose, onSaleComplete, warehouseId, active
             .from('retail_sales')
             .insert([{
               user_id: profile.id,
+              warehouse_id: warehouseId || null,
               total_amount: finalTotal,
               tax_amount: 0,
               payment_method: paymentMethod,

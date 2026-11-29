@@ -231,27 +231,57 @@ export const parseSaleNote = (note = '', product = null, quantity = 1, isAdmin =
     info.downpaymentMethod = downMatch[2].trim();
   }
 
-  // 4. Stored price / total if saved in note
-  const priceMatch = note.match(/\[Qiymət:\s*₼?([0-9.,]+)\]/i);
-  if (priceMatch) {
-    info.unitPrice = parseFloat(priceMatch[1].replace(',', '.'));
+  // 3.7. Gift Detection (Hədiyyə / Подарок)
+  const prodNameLower = (product?.name || '').toLowerCase().trim();
+  let isGift = false;
+  let giftValue = 0;
+
+  if (prodNameLower.startsWith('[🎁') || prodNameLower.includes('hədiyyə') || prodNameLower.includes('подарок')) {
+    isGift = true;
   }
-  const originalGross = info.unitPrice * qty;
+
+  const giftBlockMatch = (note || '').match(/\[🎁\s*HƏDİYYƏ[^\]]*\]/i) || (note || '').match(/\[Hədiyyə[^\]]*\]/i);
+  if (giftBlockMatch) {
+    const giftContent = giftBlockMatch[0].toLowerCase();
+    if (giftContent.includes(':')) {
+      if (prodNameLower && (giftContent.includes(prodNameLower) || prodNameLower.split(' ').some(w => w.length > 3 && giftContent.includes(w)))) {
+        isGift = true;
+      }
+    } else {
+      isGift = true;
+    }
+    const valMatch = giftBlockMatch[0].match(/Dəyəri:\s*₼?([0-9.,]+)/i);
+    if (valMatch) {
+      giftValue = parseFloat(valMatch[1].replace(',', '.'));
+    }
+  }
+
+  info.isGift = isGift;
+  info.giftValue = giftValue;
+
+  // 4. Stored price / total if saved in note
+  let unitPrice = isGift ? 0 : prodPrice;
+  const priceMatch = (note || '').match(/\[Qiymət:\s*₼?([0-9.,]+)\]/i);
+  if (priceMatch) {
+    unitPrice = isGift ? 0 : parseFloat(priceMatch[1].replace(',', '.'));
+  }
+  info.unitPrice = unitPrice;
+  const originalGross = isGift ? 0 : (unitPrice * qty);
   info.originalGross = originalGross;
 
   // 5. Discount detection (supports [Endirim: ₼5.00], [Скидка: 5], [Endirim: 10%], etc.)
   let discountAmount = 0;
   let discountPercent = null;
-  const discBracketMatch = note.match(/\[(?:Endirim|Скидка|Discount):\s*₼?([0-9.,]+)%?\]/i);
-  if (discBracketMatch) {
+  const discBracketMatch = (note || '').match(/\[(?:Endirim|Скидка|Discount):\s*₼?([0-9.,]+)%?\]/i);
+  if (discBracketMatch && !isGift) {
     if (discBracketMatch[0].includes('%')) {
       discountPercent = parseFloat(discBracketMatch[1].replace(',', '.'));
       discountAmount = (originalGross * discountPercent) / 100;
     } else {
       discountAmount = parseFloat(discBracketMatch[1].replace(',', '.'));
     }
-  } else {
-    const looseDiscMatch = note.match(/(?:endirim|скидка|discount)\s*:\s*₼?([0-9.,]+)%?/i);
+  } else if (!isGift) {
+    const looseDiscMatch = (note || '').match(/(?:endirim|скидка|discount)\s*:\s*₼?([0-9.,]+)%?/i);
     if (looseDiscMatch) {
       if (looseDiscMatch[0].includes('%')) {
         discountPercent = parseFloat(looseDiscMatch[1].replace(',', '.'));
@@ -262,16 +292,20 @@ export const parseSaleNote = (note = '', product = null, quantity = 1, isAdmin =
     }
   }
 
-  const totalMatch = note.match(/\[Məbləğ:\s*₼?([0-9.,]+)\]/i) || note.match(/\[Cəmi:\s*₼?([0-9.,]+)\]/i);
-  if (totalMatch) {
-    info.totalAmount = parseFloat(totalMatch[1].replace(',', '.'));
-    if (discountAmount === 0 && info.totalAmount < originalGross && info.unitPrice > 0) {
-      discountAmount = Math.max(0, originalGross - info.totalAmount);
+  let totalAmount = 0;
+  const totalMatch = (note || '').match(/\[Məbləğ:\s*₼?([0-9.,]+)\]/i) || (note || '').match(/\[Cəmi:\s*₼?([0-9.,]+)\]/i);
+  if (totalMatch && !isGift) {
+    totalAmount = parseFloat(totalMatch[1].replace(',', '.'));
+    if (discountAmount === 0 && totalAmount < originalGross && unitPrice > 0) {
+      discountAmount = Math.max(0, originalGross - totalAmount);
     }
+  } else if (!isGift) {
+    totalAmount = Math.max(0, originalGross - discountAmount);
   } else {
-    info.totalAmount = Math.max(0, originalGross - discountAmount);
+    totalAmount = 0;
   }
 
+  info.totalAmount = totalAmount;
   info.discount = discountAmount;
   info.discountPercent = discountPercent;
 

@@ -143,25 +143,53 @@ export const parseSaleNote = (note = '', product = null, quantity = 1, isAdmin =
   const qty = Math.abs(parseFloat(quantity) || 1);
   const prodPrice = product?.price ? Number(product.price) : 0;
   const prodCost = isAdmin && product?.purchase_price ? Number(product.purchase_price) : null;
+  const prodNameLower = (product?.name || '').toLowerCase().trim();
 
-  let unitPrice = prodPrice;
-  const priceMatch = note.match(/\[Qiymət:\s*₼?([0-9.,]+)\]/i);
-  if (priceMatch) {
-    unitPrice = parseFloat(priceMatch[1].replace(',', '.'));
+  // Gift Detection (Hədiyyə / Подарок)
+  let isGift = false;
+  let giftValue = 0;
+
+  if (prodNameLower.startsWith('[🎁') || prodNameLower.includes('hədiyyə') || prodNameLower.includes('подарок')) {
+    isGift = true;
   }
-  const originalGross = unitPrice * qty;
+
+  const giftBlockMatch = (note || '').match(/\[🎁\s*HƏDİYYƏ[^\]]*\]/i) || (note || '').match(/\[Hədiyyə[^\]]*\]/i);
+  if (giftBlockMatch) {
+    const giftContent = giftBlockMatch[0].toLowerCase();
+    // Multi-item gift list: [🎁 HƏDİYYƏ: GITARA MIZRAB TURK (x2, Dəyəri: ₼0.50), ...]
+    if (giftContent.includes(':')) {
+      if (prodNameLower && (giftContent.includes(prodNameLower) || prodNameLower.split(' ').some(w => w.length > 3 && giftContent.includes(w)))) {
+        isGift = true;
+      }
+    } else {
+      // Single item gift tag: [🎁 HƏDİYYƏ (Dəyəri: ₼10.00)]
+      isGift = true;
+    }
+
+    const valMatch = giftBlockMatch[0].match(/Dəyəri:\s*₼?([0-9.,]+)/i);
+    if (valMatch) {
+      giftValue = parseFloat(valMatch[1].replace(',', '.'));
+    }
+  }
+
+  let unitPrice = isGift ? 0 : prodPrice;
+  const priceMatch = (note || '').match(/\[Qiymət:\s*₼?([0-9.,]+)\]/i);
+  if (priceMatch) {
+    unitPrice = isGift ? 0 : parseFloat(priceMatch[1].replace(',', '.'));
+  }
+  const originalGross = isGift ? 0 : (unitPrice * qty);
   let discountAmount = 0;
   let discountPercent = null;
-  const discBracketMatch = note.match(/\[(?:Endirim|Скидка|Discount):\s*₼?([0-9.,]+)%?\]/i);
-  if (discBracketMatch) {
+  const discBracketMatch = (note || '').match(/\[(?:Endirim|Скидка|Discount):\s*₼?([0-9.,]+)%?\]/i);
+  if (discBracketMatch && !isGift) {
     if (discBracketMatch[0].includes('%')) {
       discountPercent = parseFloat(discBracketMatch[1].replace(',', '.'));
       discountAmount = (originalGross * discountPercent) / 100;
     } else {
       discountAmount = parseFloat(discBracketMatch[1].replace(',', '.'));
     }
-  } else {
-    const looseDiscMatch = note.match(/(?:endirim|скидка|discount)\s*:\s*₼?([0-9.,]+)%?/i);
+  } else if (!isGift) {
+    const looseDiscMatch = (note || '').match(/(?:endirim|скидка|discount)\s*:\s*₼?([0-9.,]+)%?/i);
     if (looseDiscMatch) {
       if (looseDiscMatch[0].includes('%')) {
         discountPercent = parseFloat(looseDiscMatch[1].replace(',', '.'));
@@ -173,18 +201,20 @@ export const parseSaleNote = (note = '', product = null, quantity = 1, isAdmin =
   }
 
   let totalAmount = 0;
-  const totalMatch = note.match(/\[Məbləğ:\s*₼?([0-9.,]+)\]/i) || note.match(/\[Cəmi:\s*₼?([0-9.,]+)\]/i);
-  if (totalMatch) {
+  const totalMatch = (note || '').match(/\[Məbləğ:\s*₼?([0-9.,]+)\]/i) || (note || '').match(/\[Cəmi:\s*₼?([0-9.,]+)\]/i);
+  if (totalMatch && !isGift) {
     totalAmount = parseFloat(totalMatch[1].replace(',', '.'));
     if (discountAmount === 0 && totalAmount < originalGross && unitPrice > 0) {
       discountAmount = Math.max(0, originalGross - totalAmount);
     }
-  } else {
+  } else if (!isGift) {
     totalAmount = Math.max(0, originalGross - discountAmount);
+  } else {
+    totalAmount = 0;
   }
 
   let paymentMethod = 'Nağd';
-  const payMatch = note.match(/\(Ödəniş:\s*([^)]+)\)/i);
+  const payMatch = (note || '').match(/\(Ödəniş:\s*([^)]+)\)/i);
   if (payMatch) {
     const raw = payMatch[1].trim();
     const lower = raw.toLowerCase();
@@ -261,6 +291,8 @@ export const parseSaleNote = (note = '', product = null, quantity = 1, isAdmin =
   const sellerMatch = note.match(/\[Satıcı:\s*([^\]]+)\]/i) || note.match(/\[Kassir:\s*([^\]]+)\]/i) || note.match(/\[Satan:\s*([^\]]+)\]/i);
 
   return {
+    isGift,
+    giftValue,
     unitPrice,
     totalAmount,
     discount: discountAmount,
@@ -347,7 +379,7 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
   let sHasMore = true;
 
   while (sHasMore) {
-    const salesQuery = supabase
+    let salesQuery = supabase
       .from('retail_sales')
       .select('*, retail_sale_items(*)')
       .eq('user_id', userId)
@@ -355,6 +387,10 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
       .lte('created_at', endOfDay.toISOString())
       .order('created_at', { ascending: true })
       .range(sFrom, sFrom + sStep - 1);
+
+    if (warehouseId) {
+      salesQuery = salesQuery.or(`warehouse_id.eq.${warehouseId},warehouse_id.is.null`);
+    }
 
     const { data: salesChunk, error: salesError } = await salesQuery;
     if (salesError) {
@@ -495,15 +531,14 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
     while (dHasMore) {
       let dQuery = supabase
         .from('stock_dispatches')
-        .select(`id, product_id, quantity, issued_at, notes, created_at, reason, warehouse_id, products(${productSelectFields})`)
+        .select(`id, product_id, quantity, issued_at, notes, created_at, reason, warehouse_id, total_amount, products(${productSelectFields})`)
         .eq('user_id', userId)
-        .gte('created_at', startOfDay.toISOString())
-        .lte('created_at', endOfDay.toISOString())
+        .or(`and(created_at.gte.${startOfDay.toISOString()},created_at.lte.${endOfDay.toISOString()}),and(issued_at.gte.${startOfDay.toISOString()},issued_at.lte.${endOfDay.toISOString()})`)
         .order('created_at', { ascending: true })
         .range(dFrom, dFrom + dStep - 1);
 
       if (warehouseId) {
-        dQuery = dQuery.or(`warehouse_id.eq.${warehouseId},warehouse_id.is.null`);
+        dQuery = dQuery.eq('warehouse_id', warehouseId);
       }
 
       const { data: dChunk, error: dErr } = await dQuery;
@@ -570,7 +605,7 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
     const notes = String(d.notes || '');
     if (/\[STATUS:\s*(?:REFUNDED|CANCELLED|LƏĞV|QAYTARILIB)\]/i.test(notes)) return false;
     if (/\[STATUS:\s*EXCHANGED\]/i.test(notes) && !/\[Yeni Məhsul:/i.test(notes)) return false;
-    const isSale = !d.reason || d.reason === 'sale';
+    const isSale = !d.reason || d.reason === 'sale' || String(d.reason).toLowerCase().includes('sat') || /#SALE-|\[SaleID:|Ödəniş:/i.test(notes);
     const qty = Math.abs(parseFloat(d.quantity) || 0);
     return isSale && qty > 0;
   });
@@ -648,12 +683,13 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
         return {
           id: d.id,
           product_id: pKey,
-          product_name: prodMeta.name || 'Naməlum Məhsul',
+          product_name: p.isGift ? `[🎁 Hədiyyə] ${prodMeta.name || 'Məhsul'}` : (prodMeta.name || 'Naməlum Məhsul'),
           quantity: q,
           price_at_sale: p.unitPrice,
           base_price: prodMeta.price || p.unitPrice,
           discount_amount: p.discount,
           total: p.totalAmount,
+          is_gift: p.isGift,
           cost_price: isAdmin ? p.costPrice : null,
           unit: unit,
           barcode: barcode,
@@ -661,6 +697,12 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
           created_at: d.created_at
         };
       });
+
+      // Synchronize groupTotal with recorded total_amount if available on the dispatch
+      const recordedTotal = Number(first.total_amount || 0);
+      if (recordedTotal > 0 && Math.abs(groupTotal - recordedTotal) > 0.01) {
+        groupTotal = recordedTotal;
+      }
 
       dispatchedSales.push({
         id: first.id,
@@ -687,6 +729,10 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
         cancelledSalesList.push(sale);
         return;
       }
+      // If a warehouseId was specified, only include sales belonging to this warehouse!
+      if (warehouseId && sale.warehouse_id && sale.warehouse_id !== warehouseId) {
+        return;
+      }
       const sTime = new Date(sale.created_at).getTime();
       const hasMatchingDispatch = validSaleDispatches.some(d => {
         const dTime = new Date(d.created_at).getTime();
@@ -694,7 +740,10 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
         return n.includes(sale.id) || Math.abs(dTime - sTime) <= 15000;
       });
       if (!hasMatchingDispatch) {
-        dispatchedSales.push(sale);
+        // If warehouseId was specified, only append if the sale explicitly belongs to this warehouse
+        if (!warehouseId || sale.warehouse_id === warehouseId) {
+          dispatchedSales.push(sale);
+        }
       }
     });
 

@@ -456,7 +456,7 @@ const WarehouseEfficiencyCharts = ({
         if (/\[STATUS:\s*(?:REFUNDED|CANCELLED|LƏĞV|QAYTARILIB)\]/i.test(d.notes || '')) return false;
         // Exclude legacy superseded exchange rows (where an old product row was marked EXCHANGED and replacement was a separate dispatch)
         if (/\[STATUS:\s*EXCHANGED\]/i.test(d.notes || '') && !/\[Yeni Məhsul:/i.test(d.notes || '')) return false;
-        const isSaleReason = !d.reason || d.reason === 'sale';
+        const isSaleReason = !d.reason || d.reason === 'sale' || String(d.reason).toLowerCase().includes('sat') || /#SALE-|\[SaleID:|Ödəniş:/i.test(d.notes || '');
         const qty = Math.abs(parseFloat(d.quantity) || 0);
         return isSaleReason && qty > 0;
       })

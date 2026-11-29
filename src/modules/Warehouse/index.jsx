@@ -2094,7 +2094,8 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
   const filteredSalesDispatches = useMemo(() => {
     if (historyTab !== 'sales') return [];
     return (dispatches || []).filter(dispatch => {
-      if (dispatch.reason !== 'sale') return false;
+      const isSale = dispatch.reason === 'sale' || String(dispatch.reason || '').toLowerCase().includes('sat') || /#SALE-|\[SaleID:|Ödəniş:/i.test(dispatch.notes || '');
+      if (!isSale) return false;
       if (/\[STATUS:\s*EXCHANGED\]/i.test(dispatch.notes || '') && !/\[Yeni Məhsul:/i.test(dispatch.notes || '')) return false;
 
       // Determine effective sale date in local time

@@ -122,7 +122,7 @@ export const movementService = {
   },
 
   async recordDispatch(
-    items: Array<{ productId: string; quantity: number; warehouseId?: string }>,
+    items: Array<{ productId: string; quantity: number; warehouseId?: string; note?: string }>,
     reason: string = 'Mobil terminal ilə silinmə',
     notes?: string,
     warehouseId?: string,
@@ -141,7 +141,7 @@ export const movementService = {
         product_id: item.productId,
         quantity: item.quantity,
         reason: reason || 'Mobil terminal ilə silinmə',
-        notes: notes || '',
+        notes: item.note || notes || '',
         issued_at: new Date().toISOString(),
         user_id: userId,
         warehouse_id: itemWarehouseId || null,

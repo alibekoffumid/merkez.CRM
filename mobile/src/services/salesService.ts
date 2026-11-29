@@ -232,9 +232,23 @@ export const salesService = {
       fullNote += ` [Satıcı: ${sellerName.trim()}]`;
     }
 
+    const dispatchItemsWithNotes = dispatchItems.map((dItem, idx) => {
+      const it = items[idx];
+      const itPrice = it?.isGift ? 0 : (it?.customPrice ?? (it?.product?.sale_price ?? it?.product?.price ?? 0));
+      const itTotal = itPrice * Number(it?.quantity || 1);
+      const itNoteSuffix = it?.isGift
+        ? ` [🎁 HƏDİYYƏ (Dəyəri: ₼${Number(it.originalPrice || it?.product?.price || 0).toFixed(2)})] [Qiymət: ₼0.00] [Məbləğ: ₼0.00]`
+        : ` [Qiymət: ₼${itPrice.toFixed(2)}] [Məbləğ: ₼${itTotal.toFixed(2)}]`;
+
+      return {
+        ...dItem,
+        note: `${fullNote}${itNoteSuffix}`,
+      };
+    });
+
     // Call recordDispatch with reason='sale' and discount fields
     await movementService.recordDispatch(
-      dispatchItems,
+      dispatchItemsWithNotes,
       'sale',
       fullNote,
       activeWarehouseId,
@@ -365,6 +379,7 @@ export const salesService = {
           .from('retail_sales')
           .insert([{
             user_id: userId,
+            warehouse_id: activeWarehouseId || null,
             total_amount: total,
             tax_amount: 0,
             payment_method: paymentMethod.toLowerCase(),
