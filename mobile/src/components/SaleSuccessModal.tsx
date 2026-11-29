@@ -94,6 +94,13 @@ export const SaleSuccessModal: React.FC<SaleSuccessModalProps> = ({
               <Text style={styles.detailValueBold}>{receiptData.paymentMethod}</Text>
             </View>
 
+            {receiptData.salesChannel ? (
+              <View style={styles.detailRow}>
+                <Text style={styles.detailLabel}>Satış kanalı:</Text>
+                <Text style={styles.detailValue}>{receiptData.salesChannel}</Text>
+              </View>
+            ) : null}
+
             {receiptData.clientName ? (
               <View style={styles.detailRow}>
                 <Text style={styles.detailLabel}>Müştəri:</Text>

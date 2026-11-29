@@ -1301,6 +1301,9 @@ const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
                                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gray-100 text-gray-700">
                                         {t.paymentMethod}
                                       </span>
+                                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200/70">
+                                        Kanal: {t.channel || 'Mağaza'}
+                                      </span>
                                       {t.advanceAmount && (
                                         <div className="text-[10px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200/60">
                                           Avans: <span className="font-bold">₼{Number(t.advanceAmount).toFixed(2)}</span>
@@ -1576,11 +1579,9 @@ const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
                 <span className="px-2.5 py-0.5 rounded-full font-bold bg-blue-100 text-blue-800">
                   {selectedReceipt.paymentMethod}
                 </span>
-                {selectedReceipt.channel && selectedReceipt.channel !== 'Mağaza' && (
-                  <span className="px-2.5 py-0.5 rounded-full font-bold bg-amber-100 text-amber-800">
-                    {selectedReceipt.channel}
-                  </span>
-                )}
+                <span className="px-2.5 py-0.5 rounded-full font-bold bg-amber-100 text-amber-800">
+                  Kanal: {selectedReceipt.channel || 'Mağaza'}
+                </span>
               </div>
               {selectedReceipt.customerName && (
                 <div className="text-xs text-slate-600">

@@ -614,6 +614,9 @@ export const receiptService = {
     lines.push(padRow(`SATIŞ ÇEKİ: #${cleanId}`, '', width));
     lines.push(padRow('Tarix:', dateFormatted, width));
     lines.push(padRow('Kassir:', data.cashierName || 'Kassir', width));
+    if (data.salesChannel) {
+      lines.push(padRow('Satış kanalı:', data.salesChannel, width));
+    }
     if (data.clientName) {
       lines.push(padRow('Müştəri:', data.clientName, width));
     }
@@ -1159,6 +1162,7 @@ export const receiptService = {
 
         <!-- Payment Section -->
         <div class="payment-section">
+          ${data.salesChannel ? `<div class="flex-between meta-line"><span>Satış kanalı:</span><span class="bold">${escapeHtml(data.salesChannel)}</span></div>` : ''}
           <div class="bold meta-line">Ödəniş üsulu</div>
           <div class="flex-between meta-line">
             <span>${escapeHtml(paymentTitle)}</span>
@@ -1322,6 +1326,9 @@ export const receiptService = {
     builder.line(padRow('Kassir:', cleanAzeriText(data.cashierName || 'Kassir'), width));
     if (data.warehouseName || config.filialName) {
       builder.line(padRow('Filial:', cleanAzeriText(data.warehouseName || config.filialName || ''), width));
+    }
+    if (data.salesChannel) {
+      builder.line(padRow('Satis kanali:', cleanAzeriText(data.salesChannel), width));
     }
     if (data.clientName) {
       builder.line(padRow('Musteri:', cleanAzeriText(data.clientName), width));
