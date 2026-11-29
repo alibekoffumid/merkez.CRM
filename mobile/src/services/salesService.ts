@@ -379,7 +379,6 @@ export const salesService = {
           .from('retail_sales')
           .insert([{
             user_id: userId,
-            warehouse_id: activeWarehouseId || null,
             total_amount: total,
             tax_amount: 0,
             payment_method: paymentMethod.toLowerCase(),

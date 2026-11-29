@@ -379,7 +379,7 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
   let sHasMore = true;
 
   while (sHasMore) {
-    let salesQuery = supabase
+    const salesQuery = supabase
       .from('retail_sales')
       .select('*, retail_sale_items(*)')
       .eq('user_id', userId)
@@ -387,10 +387,6 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
       .lte('created_at', endOfDay.toISOString())
       .order('created_at', { ascending: true })
       .range(sFrom, sFrom + sStep - 1);
-
-    if (warehouseId) {
-      salesQuery = salesQuery.or(`warehouse_id.eq.${warehouseId},warehouse_id.is.null`);
-    }
 
     const { data: salesChunk, error: salesError } = await salesQuery;
     if (salesError) {
@@ -417,8 +413,8 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
   let pHasMore = true;
 
   const productSelectFields = isAdmin
-    ? 'id, name, barcode, purchase_price, price, category_id, unit'
-    : 'id, name, barcode, price, category_id, unit';
+    ? 'id, name, barcode, purchase_price, price, category_id, unit, warehouse_id'
+    : 'id, name, barcode, price, category_id, unit, warehouse_id';
 
   while (pHasMore) {
     let { data: prodsChunk, error: pErr } = await supabase
@@ -541,7 +537,25 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
         dQuery = dQuery.eq('warehouse_id', warehouseId);
       }
 
-      const { data: dChunk, error: dErr } = await dQuery;
+      let { data: dChunk, error: dErr } = await dQuery;
+
+      if (dErr) {
+        // Fallback without total_amount column in case migration hasn't run yet
+        let fallbackDQuery = supabase
+          .from('stock_dispatches')
+          .select(`id, product_id, quantity, issued_at, notes, created_at, reason, warehouse_id, products(${productSelectFields})`)
+          .eq('user_id', userId)
+          .gte('created_at', startOfDay.toISOString())
+          .lte('created_at', endOfDay.toISOString())
+          .order('created_at', { ascending: true })
+          .range(dFrom, dFrom + dStep - 1);
+        if (warehouseId) {
+          fallbackDQuery = fallbackDQuery.eq('warehouse_id', warehouseId);
+        }
+        const fbRes = await fallbackDQuery;
+        dChunk = fbRes.data;
+        dErr = fbRes.error;
+      }
 
       if (dErr) {
         console.warn('Error fetching daily stock_dispatches in dailySalesReportService:', dErr);
@@ -723,14 +737,34 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
       });
     });
 
+    // Helper to check if a retail_sales record belongs to targetWarehouseId
+    const saleBelongsToWarehouse = (sale, targetWarehouseId) => {
+      if (!targetWarehouseId) return true;
+      if (sale.warehouse_id && sale.warehouse_id !== targetWarehouseId) return false;
+      if (sale.warehouse_id === targetWarehouseId) return true;
+      const items = sale.retail_sale_items || [];
+      if (items.length > 0) {
+        const hasOtherStoreItem = items.some(it => {
+          const prod = productsMap.get(it.product_id);
+          return prod && prod.warehouse_id && prod.warehouse_id !== targetWarehouseId;
+        });
+        if (hasOtherStoreItem) return false;
+        const hasThisStoreItem = items.some(it => {
+          const prod = productsMap.get(it.product_id);
+          return prod && prod.warehouse_id === targetWarehouseId;
+        });
+        if (hasThisStoreItem) return true;
+      }
+      return false;
+    };
+
     // Check if any retail_sales record was not represented in stock_dispatches
     salesList.forEach(sale => {
       if (isCancelledOrDeleted(sale)) {
         cancelledSalesList.push(sale);
         return;
       }
-      // If a warehouseId was specified, only include sales belonging to this warehouse!
-      if (warehouseId && sale.warehouse_id && sale.warehouse_id !== warehouseId) {
+      if (!saleBelongsToWarehouse(sale, warehouseId)) {
         return;
       }
       const sTime = new Date(sale.created_at).getTime();
@@ -740,17 +774,27 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
         return n.includes(sale.id) || Math.abs(dTime - sTime) <= 15000;
       });
       if (!hasMatchingDispatch) {
-        // If warehouseId was specified, only append if the sale explicitly belongs to this warehouse
-        if (!warehouseId || sale.warehouse_id === warehouseId) {
-          dispatchedSales.push(sale);
-        }
+        dispatchedSales.push(sale);
       }
     });
 
     validSalesList.push(...dispatchedSales);
   } else {
-    // Fallback: If no dispatches exist for the day, use retail_sales
+    // Fallback: If no dispatches exist for the day, use retail_sales (strictly filtered by warehouse)
     salesList.forEach(sale => {
+      if (warehouseId) {
+        const items = sale.retail_sale_items || [];
+        const hasOtherStoreItem = items.some(it => {
+          const prod = productsMap.get(it.product_id);
+          return prod && prod.warehouse_id && prod.warehouse_id !== warehouseId;
+        });
+        if (hasOtherStoreItem) return;
+        const hasThisStoreItem = items.some(it => {
+          const prod = productsMap.get(it.product_id);
+          return prod && prod.warehouse_id === warehouseId;
+        });
+        if (items.length > 0 && !hasThisStoreItem) return;
+      }
       if (isCancelledOrDeleted(sale)) {
         cancelledSalesList.push(sale);
       } else {
