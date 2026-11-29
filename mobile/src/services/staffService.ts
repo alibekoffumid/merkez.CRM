@@ -35,6 +35,30 @@ export const staffService = {
     return enteredPin === staffPin;
   },
 
+  findStaffByPin(
+    pin: string,
+    staffList: StaffMember[],
+    ownerPin?: string
+  ): Array<StaffMember | 'owner'> {
+    const enteredPin = pin.trim();
+    if (!enteredPin) return [];
+
+    const matches: Array<StaffMember | 'owner'> = [];
+    for (const s of staffList) {
+      const sPin = (s.pin || '0000').trim();
+      if (sPin === enteredPin) {
+        matches.push(s);
+      }
+    }
+
+    const targetOwnerPin = (ownerPin || '0000').trim();
+    if (enteredPin === targetOwnerPin) {
+      matches.push('owner');
+    }
+
+    return matches;
+  },
+
   computePermissions(staff: StaffMember | 'owner' | null): StaffPermissions {
     if (staff === 'owner' || staff === null) {
       return {

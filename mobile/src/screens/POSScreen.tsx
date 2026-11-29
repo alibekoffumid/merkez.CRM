@@ -86,7 +86,7 @@ export const POSScreen: React.FC<POSScreenProps> = ({
   onUpdateItemPrice,
   onToggleItemGift,
 }) => {
-  const { profile, currentStaff } = useAuth();
+  const { profile, currentStaff, lockAfterSale } = useAuth();
   const [paymentMethod, setPaymentMethod] = useState<POSPaymentMethod>('CASH');
   const [selectedBank, setSelectedBank] = useState<CreditBank>('ABB Kredit');
   const [installmentMonths, setInstallmentMonths] = useState<number>(12);
@@ -2070,7 +2070,10 @@ export const POSScreen: React.FC<POSScreenProps> = ({
       <SaleSuccessModal
         visible={successModalVisible}
         receiptData={completedReceiptData}
-        onClose={() => setSuccessModalVisible(false)}
+        onClose={() => {
+          setSuccessModalVisible(false);
+          lockAfterSale();
+        }}
         onOpenPrinterSettings={() => setPrinterModalVisible(true)}
       />
       {/* Sales Channel Picker Modal */}

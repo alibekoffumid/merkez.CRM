@@ -48,8 +48,11 @@ export const StaffPinGuardModal: React.FC<StaffPinGuardModalProps> = ({
   onClose,
   onOpenSettings,
 }) => {
-  const { profile, staffList, selectStaff, logout, currentStaff } = useAuth();
+  const { profile, staffList, selectStaff, loginByPin, logout, currentStaff } = useAuth();
   const [selectedStaff, setSelectedStaff] = useState<StaffMember | 'owner' | null>(null);
+  const [showList, setShowList] = useState(false);
+  const [disambiguateMatches, setDisambiguateMatches] = useState<Array<StaffMember | 'owner'> | null>(null);
+  const [disambiguatePin, setDisambiguatePin] = useState('');
   const [activeTab, setActiveTab] = useState<'store' | 'masters'>('store');
   const [pin, setPin] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -61,6 +64,9 @@ export const StaffPinGuardModal: React.FC<StaffPinGuardModalProps> = ({
       setPin('');
       setErrorMsg(null);
       setSelectedStaff(null);
+      setShowList(false);
+      setDisambiguateMatches(null);
+      setDisambiguatePin('');
       setActiveTab('store');
     }
   }, [visible]);
@@ -111,8 +117,12 @@ export const StaffPinGuardModal: React.FC<StaffPinGuardModalProps> = ({
     setPin(nextPin);
     setErrorMsg(null);
 
-    if (nextPin.length === 4 && selectedStaff) {
-      await attemptSubmit(nextPin, selectedStaff);
+    if (nextPin.length === 4) {
+      if (selectedStaff) {
+        await attemptSubmit(nextPin, selectedStaff);
+      } else {
+        await attemptDirectPinLogin(nextPin);
+      }
     }
   };
 
@@ -123,6 +133,33 @@ export const StaffPinGuardModal: React.FC<StaffPinGuardModalProps> = ({
       } catch {}
       setPin(prev => prev.slice(0, -1));
       setErrorMsg(null);
+    }
+  };
+
+  const attemptDirectPinLogin = async (pinValue: string) => {
+    setVerifying(true);
+    const res = await loginByPin(pinValue);
+    setVerifying(false);
+
+    if (res.success) {
+      try {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      } catch {}
+      if (onClose) onClose();
+    } else if (res.multipleMatches && res.multipleMatches.length > 1) {
+      try {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      } catch {}
+      setDisambiguateMatches(res.multipleMatches);
+      setDisambiguatePin(pinValue);
+      setPin('');
+      setErrorMsg(null);
+    } else {
+      setErrorMsg(res.error || 'Bu PIN koda uyğun əməkdaş tapılmadı');
+      triggerShake();
+      setTimeout(() => {
+        setPin('');
+      }, 500);
     }
   };
 
@@ -176,20 +213,79 @@ export const StaffPinGuardModal: React.FC<StaffPinGuardModalProps> = ({
       if (canCancel && onClose) onClose();
     }}>
       <SafeAreaView style={styles.safeArea}>
-        {/* VIEW 1: SELECT PROFILE ("Kim işləyir?") */}
-        {!selectedStaff ? (
+        {/* VIEW 0: DISAMBIGUATE IF TWO USERS SHARE SAME PIN */}
+        {disambiguateMatches && disambiguateMatches.length > 1 ? (
           <View style={styles.container}>
-            {/* Top Bar with Cancel & Action Buttons (Settings + Logout) */}
+            <View style={styles.headerBar}>
+              <TouchableOpacity
+                style={styles.closeBtn}
+                onPress={() => {
+                  setDisambiguateMatches(null);
+                  setDisambiguatePin('');
+                  setPin('');
+                }}
+              >
+                <ChevronLeft size={22} color="#111827" />
+                <Text style={styles.closeBtnText}>Geri</Text>
+              </TouchableOpacity>
+              <View style={styles.headerBadge}>
+                <Lock size={14} color="#10B981" />
+                <Text style={styles.headerBadgeText}>Profili seçin</Text>
+              </View>
+              <View style={{ width: 60 }} />
+            </View>
+
+            <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+              <View style={styles.heroSection}>
+                <View style={styles.heroIconCircle}>
+                  <Users size={32} color="#2563EB" />
+                </View>
+                <Text style={styles.heroTitle}>Kim daxil olur?</Text>
+                <Text style={styles.heroSub}>
+                  Bu PIN kod bir neçə əməkdaşa aiddir. Zəhmət olmasa öz adınızı seçin
+                </Text>
+              </View>
+
+              <View style={styles.profilesSection}>
+                {disambiguateMatches.map((m, idx) => {
+                  const isOwner = m === 'owner';
+                  const name = isOwner ? (profile?.full_name || 'Sahib / İdarəçi') : m.name;
+                  const roleLabel = isOwner ? 'İdarəçi · Tam Giriş' : staffService.getRoleLabel(m.role);
+                  return (
+                    <TouchableOpacity
+                      key={isOwner ? 'owner' : (m.id || idx)}
+                      style={styles.profileCard}
+                      onPress={() => attemptSubmit(disambiguatePin, m)}
+                      activeOpacity={0.7}
+                    >
+                      <View style={styles.staffAvatar}>
+                        {isOwner ? <ShieldCheck size={22} color="#2563EB" /> : getRoleIcon(m.role)}
+                      </View>
+                      <View style={styles.profileInfo}>
+                        <Text style={styles.staffName}>{name}</Text>
+                        <Text style={styles.ownerBadgeText}>{roleLabel}</Text>
+                      </View>
+                      <ArrowRight size={18} color="#9CA3AF" />
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </ScrollView>
+          </View>
+        ) : showList && !selectedStaff ? (
+          /* VIEW 1: SELECT PROFILE ("Kim işləyir?") */
+          <View style={styles.container}>
+            {/* Top Bar with Back to PIN Mode & Action Buttons */}
             <View style={styles.headerBar}>
               <View style={styles.headerLeft}>
-                {canCancel ? (
-                  <TouchableOpacity style={styles.closeBtn} onPress={onClose} activeOpacity={0.7}>
-                    <ChevronLeft size={22} color="#111827" />
-                    <Text style={styles.closeBtnText}>Geri</Text>
-                  </TouchableOpacity>
-                ) : (
-                  <View style={{ width: 80 }} />
-                )}
+                <TouchableOpacity
+                  style={styles.closeBtn}
+                  onPress={() => setShowList(false)}
+                  activeOpacity={0.7}
+                >
+                  <ChevronLeft size={22} color="#111827" />
+                  <Text style={styles.closeBtnText}>PIN giriş</Text>
+                </TouchableOpacity>
               </View>
 
               <View style={styles.headerBadge}>
@@ -546,76 +642,140 @@ export const StaffPinGuardModal: React.FC<StaffPinGuardModalProps> = ({
             </ScrollView>
           </View>
         ) : (
-          /* VIEW 2: PIN PAD */
+          /* VIEW 2: PIN PAD (Direct PIN auto-match OR Chosen Staff PIN) */
           <View style={styles.container}>
-            {/* Top Bar with Back Button */}
+            {/* Top Bar */}
             <View style={styles.headerBar}>
-              <TouchableOpacity
-                style={styles.closeBtn}
-                onPress={() => {
-                  setSelectedStaff(null);
-                  setPin('');
-                  setErrorMsg(null);
-                }}
-              >
-                <ChevronLeft size={24} color="#111827" />
-                <Text style={styles.closeBtnText}>
-                  {activeTab === 'masters' ? 'Ustalar siyahısı' : 'Heyət siyahısı'}
-                </Text>
-              </TouchableOpacity>
+              <View style={styles.headerLeft}>
+                {selectedStaff ? (
+                  <TouchableOpacity
+                    style={styles.closeBtn}
+                    onPress={() => {
+                      setSelectedStaff(null);
+                      setShowList(true);
+                      setPin('');
+                      setErrorMsg(null);
+                    }}
+                  >
+                    <ChevronLeft size={24} color="#111827" />
+                    <Text style={styles.closeBtnText}>
+                      {activeTab === 'masters' ? 'Ustalar siyahısı' : 'Heyət siyahısı'}
+                    </Text>
+                  </TouchableOpacity>
+                ) : canCancel ? (
+                  <TouchableOpacity style={styles.closeBtn} onPress={onClose} activeOpacity={0.7}>
+                    <ChevronLeft size={22} color="#111827" />
+                    <Text style={styles.closeBtnText}>Geri</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <View style={{ width: 80 }} />
+                )}
+              </View>
 
-              <View style={{ width: 40 }} />
+              {!selectedStaff && (
+                <>
+                  <View style={styles.headerBadge}>
+                    <Lock size={14} color="#10B981" />
+                    <Text style={styles.headerBadgeText}>Təhlükəsiz Giriş</Text>
+                  </View>
+
+                  <View style={styles.headerRightActions}>
+                    <TouchableOpacity
+                      style={styles.headerActionBtn}
+                      onPress={() => {
+                        if (onOpenSettings) onOpenSettings();
+                      }}
+                      activeOpacity={0.7}
+                      accessibilityLabel="Tənzimləmələr"
+                    >
+                      <Settings size={19} color="#374151" />
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={[styles.headerActionBtn, styles.headerLogoutBtn]}
+                      onPress={() => {
+                        Alert.alert(
+                          'Hesabdan çıxış',
+                          'Sistemdən çıxmaq istədiyinizə əminsiniz?',
+                          [
+                            { text: 'Ləğv et', style: 'cancel' },
+                            { text: 'Çıxış', style: 'destructive', onPress: logout },
+                          ]
+                        );
+                      }}
+                      activeOpacity={0.7}
+                      accessibilityLabel="Çıxış"
+                    >
+                      <LogOut size={18} color="#DC2626" />
+                    </TouchableOpacity>
+                  </View>
+                </>
+              )}
+              {selectedStaff && <View style={{ width: 40 }} />}
             </View>
 
             <View style={styles.pinContent}>
-              {/* Selected User Info */}
-              <View style={styles.pinUserHero}>
-                <View
-                  style={[
-                    styles.pinAvatarBox,
-                    selectedStaff !== 'owner' &&
-                      isMasterRole(selectedStaff?.role) &&
-                      styles.pinAvatarBoxAmber,
-                  ]}
-                >
-                  {selectedStaff === 'owner' ? (
-                    <ShieldCheck size={32} color="#2563EB" />
-                  ) : isMasterRole(selectedStaff.role) ? (
-                    <Wrench size={32} color="#D97706" />
-                  ) : (
-                    <User size={32} color="#10B981" />
-                  )}
-                </View>
-                <Text style={styles.pinUserName}>
-                  {selectedStaff === 'owner'
-                    ? profile?.full_name || 'Sahib / İdarəçi'
-                    : selectedStaff.name}
-                </Text>
-                <View
-                  style={[
-                    styles.pinRoleBadge,
-                    selectedStaff !== 'owner' &&
-                      isMasterRole(selectedStaff?.role) &&
-                      styles.pinRoleBadgeAmber,
-                  ]}
-                >
-                  <Text
+              {selectedStaff ? (
+                /* Selected User Info */
+                <View style={styles.pinUserHero}>
+                  <View
                     style={[
-                      styles.pinRoleText,
+                      styles.pinAvatarBox,
                       selectedStaff !== 'owner' &&
                         isMasterRole(selectedStaff?.role) &&
-                        styles.pinRoleTextAmber,
+                        styles.pinAvatarBoxAmber,
                     ]}
                   >
+                    {selectedStaff === 'owner' ? (
+                      <ShieldCheck size={32} color="#2563EB" />
+                    ) : isMasterRole(selectedStaff.role) ? (
+                      <Wrench size={32} color="#D97706" />
+                    ) : (
+                      <User size={32} color="#10B981" />
+                    )}
+                  </View>
+                  <Text style={styles.pinUserName}>
                     {selectedStaff === 'owner'
-                      ? 'Sahib / İdarəçi'
-                      : isMasterRole(selectedStaff.role)
-                      ? 'Usta · Təmir mütəxəssisi'
-                      : staffService.getRoleLabel(selectedStaff.role)}
+                      ? profile?.full_name || 'Sahib / İdarəçi'
+                      : selectedStaff.name}
+                  </Text>
+                  <View
+                    style={[
+                      styles.pinRoleBadge,
+                      selectedStaff !== 'owner' &&
+                        isMasterRole(selectedStaff?.role) &&
+                        styles.pinRoleBadgeAmber,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.pinRoleText,
+                        selectedStaff !== 'owner' &&
+                          isMasterRole(selectedStaff?.role) &&
+                          styles.pinRoleTextAmber,
+                      ]}
+                    >
+                      {selectedStaff === 'owner'
+                        ? 'Sahib / İdarəçi'
+                        : isMasterRole(selectedStaff.role)
+                        ? 'Usta · Təmir mütəxəssisi'
+                        : staffService.getRoleLabel(selectedStaff.role)}
+                    </Text>
+                  </View>
+                  <Text style={styles.pinPrompt}>4 rəqəmli PIN kodunuzu daxil edin</Text>
+                </View>
+              ) : (
+                /* Direct PIN Login Hero */
+                <View style={styles.pinUserHero}>
+                  <View style={styles.pinAvatarBox}>
+                    <Lock size={32} color="#2563EB" />
+                  </View>
+                  <Text style={styles.pinUserName}>PIN kod daxil edin</Text>
+                  <Text style={styles.pinPrompt}>
+                    Öz 4 rəqəmli PIN kodunuzu yazın — profiliniz avtomatik açılacaq
                   </Text>
                 </View>
-                <Text style={styles.pinPrompt}>4 rəqəmli PIN kodunuzu daxil edin</Text>
-              </View>
+              )}
 
               {/* 4 PIN Dots with shake animation */}
               <Animated.View
@@ -690,6 +850,21 @@ export const StaffPinGuardModal: React.FC<StaffPinGuardModalProps> = ({
                   </View>
                 ))}
               </View>
+
+              {!selectedStaff && (
+                <TouchableOpacity
+                  style={styles.switchToListBtn}
+                  onPress={() => {
+                    setShowList(true);
+                    setPin('');
+                    setErrorMsg(null);
+                  }}
+                  activeOpacity={0.7}
+                >
+                  <Users size={15} color="#4B5563" />
+                  <Text style={styles.switchToListText}>Siyahıdan seç</Text>
+                </TouchableOpacity>
+              )}
 
               {verifying && (
                 <View style={styles.verifyingOverlay}>
@@ -1280,5 +1455,23 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     color: '#10B981',
+  },
+  switchToListBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 20,
+    paddingVertical: 10,
+    paddingHorizontal: 18,
+    borderRadius: 12,
+    backgroundColor: '#F3F4F6',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+  },
+  switchToListText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#374151',
   },
 });

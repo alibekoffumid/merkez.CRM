@@ -25,7 +25,9 @@ interface AuthContextType {
   login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => Promise<void>;
   selectStaff: (staff: StaffMember | 'owner', pin: string) => Promise<{ success: boolean; error?: string }>;
+  loginByPin: (pin: string) => Promise<{ success: boolean; error?: string; multipleMatches?: Array<StaffMember | 'owner'> }>;
   lockStaff: () => void;
+  lockAfterSale: () => Promise<void>;
   unlockStaff: () => void;
   refreshStaffList: () => Promise<void>;
 }
@@ -59,7 +61,9 @@ const AuthContext = createContext<AuthContextType>({
   login: async () => ({ success: false }),
   logout: async () => {},
   selectStaff: async () => ({ success: false }),
+  loginByPin: async () => ({ success: false }),
   lockStaff: () => {},
+  lockAfterSale: async () => {},
   unlockStaff: () => {},
   refreshStaffList: async () => {},
 });
@@ -209,7 +213,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return { success: true };
   };
 
+  const loginByPin = async (
+    pin: string
+  ): Promise<{ success: boolean; error?: string; multipleMatches?: Array<StaffMember | 'owner'> }> => {
+    const matches = staffService.findStaffByPin(pin, staffList, profile?.admin_pin);
+    if (matches.length === 0) {
+      return { success: false, error: 'Bu PIN koda uyğun əməkdaş tapılmadı' };
+    }
+    if (matches.length > 1) {
+      return { success: false, multipleMatches: matches };
+    }
+
+    const matched = matches[0];
+    setCurrentStaff(matched);
+    setIsStaffLocked(false);
+    await staffService.saveCurrentStaffSession(matched);
+    return { success: true };
+  };
+
   const lockStaff = () => {
+    setIsStaffLocked(true);
+  };
+
+  const lockAfterSale = async () => {
+    setCurrentStaff(null);
+    await staffService.saveCurrentStaffSession(null);
     setIsStaffLocked(true);
   };
 
@@ -233,7 +261,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         login,
         logout,
         selectStaff,
+        loginByPin,
         lockStaff,
+        lockAfterSale,
         unlockStaff,
         refreshStaffList,
       }}
