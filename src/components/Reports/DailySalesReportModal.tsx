@@ -1417,9 +1417,16 @@ const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
                                   </td>
                                   <td className="py-3 px-4">
                                     <div className="flex flex-col gap-1 items-start">
-                                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gray-100 text-gray-700">
-                                        {t.paymentMethod}
-                                      </span>
+                                      <div className="flex flex-wrap items-center gap-1">
+                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gray-100 text-gray-700">
+                                          {t.paymentMethod}
+                                        </span>
+                                        {t.creditMonths && (
+                                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200/70">
+                                            {t.creditMonths} ay
+                                          </span>
+                                        )}
+                                      </div>
                                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200/70">
                                         Kanal: {t.channel || 'Mağaza'}
                                       </span>
@@ -1693,11 +1700,16 @@ const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
 
             {/* Meta Tags Bar */}
             <div className="px-6 py-3 bg-slate-50 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="font-bold text-slate-500">Ödəniş:</span>
                 <span className="px-2.5 py-0.5 rounded-full font-bold bg-blue-100 text-blue-800">
                   {selectedReceipt.paymentMethod}
                 </span>
+                {selectedReceipt.creditMonths && (
+                  <span className="px-2.5 py-0.5 rounded-full font-bold bg-indigo-100 text-indigo-800">
+                    {selectedReceipt.creditMonths} ay
+                  </span>
+                )}
                 <span className="px-2.5 py-0.5 rounded-full font-bold bg-amber-100 text-amber-800">
                   Kanal: {selectedReceipt.channel || 'Mağaza'}
                 </span>

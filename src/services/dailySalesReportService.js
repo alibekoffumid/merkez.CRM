@@ -1174,6 +1174,13 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
     });
 
     const dispatchMeta = dayDispatchesMap.get(sale.id);
+    const translatedPay = translatePaymentMethodAz(sale.payment_method);
+    const saleNotesStr = String(sale.notes || '');
+    const creditMonthsMatch = saleNotesStr.match(/(?:Kredit[^()\n]*|-\s*)(\d{1,2})\s*ay(?:\b|lıq|liq)/i)
+      || saleNotesStr.match(/[-–]\s*(\d{1,2})\s*ay\b/i)
+      || saleNotesStr.match(/\[(?:Müddət|Ay|Months):\s*(\d{1,2})/i)
+      || ((/kredit/i.test(translatedPay) || /kredit/i.test(saleNotesStr)) ? saleNotesStr.match(/\b(\d{1,2})\s*ay(?:lıq|liq)?\b/i) : null);
+    const creditMonths = sale.credit_months ? Number(sale.credit_months) : (creditMonthsMatch ? Number(creditMonthsMatch[1]) : null);
 
     transactionsList.push({
       receiptNumber: `№${String(index + 1).padStart(4, '0')}`,
@@ -1183,8 +1190,9 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
       dateTime: formatDateTimeAz(sale.created_at),
       itemsCount: saleItemsQuantity,
       itemsSummary: saleItemNames.slice(0, 3).join(', ') + (saleItemNames.length > 3 ? ` və daha ${saleItemNames.length - 3}` : ''),
-      paymentMethod: translatePaymentMethodAz(sale.payment_method),
+      paymentMethod: translatedPay,
       paymentMethodRaw: sale.payment_method,
+      creditMonths,
       discount: saleDiscount,
       total: saleAmount,
       advanceAmount: dispatchMeta?.advanceAmount ?? null,
@@ -2307,7 +2315,7 @@ export const generateDailySalesReportHTML = (data, businessInfo = {}, format = '
                 <td style="color: #4b5563;">${t.time}</td>
                 <td style="color: #374151; font-size: 9.5px;">${t.itemsSummary || '-'}</td>
                 <td>
-                  <span style="font-weight: 600;">${t.paymentMethod}</span>
+                  <span style="font-weight: 600;">${t.paymentMethod}${t.creditMonths ? ` (${t.creditMonths} ay)` : ''}</span>
                   ${t.channel ? `<div style="font-size: 8.5px; color: #2563eb; margin-top: 1px; font-weight: 600;">Kanal: ${t.channel}</div>` : ''}
                   ${t.advanceAmount ? `<div style="font-size: 8.5px; color: #b45309; margin-top: 1px; font-weight: 600;">Avans: ₼${Number(t.advanceAmount).toFixed(2)}${t.advanceRecipient ? ` (${t.advanceRecipient})` : ''}</div>` : ''}
                 </td>
@@ -2787,7 +2795,7 @@ export const downloadDailySalesReportPDF = async (data, businessInfo = {}, optio
         t.receiptNumber,
         t.time,
         t.itemsSummary || '-',
-        t.paymentMethod,
+        `${t.paymentMethod}${t.creditMonths ? ` (${t.creditMonths} ay)` : ''}`,
         `${t.itemsCount} ədəd`,
         `${t.total.toFixed(2)} AZN`
       ]);
@@ -3122,7 +3130,7 @@ export const downloadDailySalesReportExcel = async (data, businessInfo = {}, opt
 
       const sellerText = t.sellerName || '-';
       const saleTimeText = t.time || (t.createdAt ? formatTimeAz(t.createdAt) : (t.created_at ? formatTimeAz(t.created_at) : ''));
-      const channelText = t.channel || 'Mağaza';
+      const channelText = `${t.channel || 'Mağaza'}${t.creditMonths ? ` (${t.creditMonths} ay)` : ''}`;
 
       const row = wsLedger.addRow([
         rowSequence,
