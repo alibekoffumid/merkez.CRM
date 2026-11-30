@@ -270,10 +270,11 @@ const EditProductModal = ({ isOpen, onClose, product, categories, suppliers = []
 
     // Auto-propagate changes to all other warehouses of the user
     try {
+      const ownerId = product.user_id || profile?.id;
       const { data: allWhs } = await supabase
         .from('warehouses')
         .select('id')
-        .eq('user_id', profile?.id);
+        .eq('user_id', ownerId);
 
       const currentWhId = product.warehouse_id;
       const otherWhs = (allWhs || []).filter(w => w.id && w.id !== currentWhId);
@@ -298,33 +299,57 @@ const EditProductModal = ({ isOpen, onClose, product, categories, suppliers = []
           syncPayload.attributes = updatePayload.attributes;
         }
 
-        const bc = (updatePayload.barcode || product.barcode || '').trim();
+        const oldBc = (product.barcode || '').trim();
+        const newBc = (updatePayload.barcode || '').trim();
         const origName = (product.name || '').trim();
 
         for (const ow of otherWhs) {
-          let matchQuery = supabase
-            .from('products')
-            .select('id')
-            .eq('warehouse_id', ow.id)
-            .eq('is_deleted', false);
-
-          if (bc) {
-            matchQuery = matchQuery.eq('barcode', bc);
-          } else if (origName) {
-            matchQuery = matchQuery.ilike('name', origName);
+          let matched = null;
+          if (oldBc) {
+            const r1 = await supabase
+              .from('products')
+              .select('id')
+              .eq('warehouse_id', ow.id)
+              .eq('is_deleted', false)
+              .eq('barcode', oldBc);
+            matched = r1.data;
+          }
+          if ((!matched || matched.length === 0) && newBc && newBc !== oldBc) {
+            const r2 = await supabase
+              .from('products')
+              .select('id')
+              .eq('warehouse_id', ow.id)
+              .eq('is_deleted', false)
+              .eq('barcode', newBc);
+            matched = r2.data;
+          }
+          if ((!matched || matched.length === 0) && origName) {
+            const r3 = await supabase
+              .from('products')
+              .select('id')
+              .eq('warehouse_id', ow.id)
+              .eq('is_deleted', false)
+              .ilike('name', origName);
+            matched = r3.data;
           }
 
-          const { data: matched } = await matchQuery;
           if (matched && matched.length > 0) {
             for (const m of matched) {
-              await supabase.from('products').update(syncPayload).eq('id', m.id);
+              const safePayload = { ...syncPayload };
+              let syncRes = await supabase.from('products').update(safePayload).eq('id', m.id);
+              if (syncRes.error && (syncRes.error.message.includes('attributes') || syncRes.error.message.includes('color') || syncRes.error.message.includes('unit') || syncRes.error.message.includes('schema cache'))) {
+                delete safePayload.attributes;
+                delete safePayload.unit;
+                delete safePayload.color;
+                await supabase.from('products').update(safePayload).eq('id', m.id);
+              }
             }
           } else {
             // Missing in this warehouse: replicate with 10,000 stock
             await supabase.from('products').insert([{
               ...syncPayload,
               warehouse_id: ow.id,
-              user_id: profile.id,
+              user_id: ownerId,
               stock_quantity: 10000,
               critical_stock: parseFloat(formData.critical_stock || 5),
               is_deleted: false,

@@ -244,6 +244,30 @@ const BulkRenameModal = ({
 
             if (error) throw error;
             updatedMap[item.product.id] = cleanName;
+
+            // Propagate renamed product name to all other warehouses of the same owner
+            try {
+              const ownerId = item.product.user_id;
+              const bc = (item.product.barcode || '').trim();
+              const oldName = (item.product.name || '').trim();
+              if (ownerId && (bc || oldName)) {
+                let syncQuery = supabase
+                  .from('products')
+                  .update({ name: cleanName, updated_at: new Date().toISOString() })
+                  .eq('user_id', ownerId)
+                  .eq('is_deleted', false)
+                  .neq('id', item.product.id);
+
+                if (bc) {
+                  syncQuery = syncQuery.eq('barcode', bc);
+                } else {
+                  syncQuery = syncQuery.ilike('name', oldName);
+                }
+                await syncQuery;
+              }
+            } catch (syncErr) {
+              console.warn('Could not propagate bulk rename to other warehouses:', syncErr);
+            }
           })
         );
       }

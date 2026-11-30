@@ -503,30 +503,53 @@ export const productService = {
           if (payload.color !== undefined) syncPayload.color = payload.color;
           if (cleanAttrs.length > 0) syncPayload.attributes = cleanAttrs;
 
-          const bc = (payload.barcode || product.barcode || '').trim();
+          const oldBc = (product.barcode || '').trim();
+          const newBc = (payload.barcode || '').trim();
           const origName = (product.name || '').trim();
 
           for (const ow of otherWhs) {
-            let matchQuery = supabase
-              .from('products')
-              .select('id')
-              .eq('warehouse_id', ow.id)
-              .eq('user_id', userId)
-              .eq('is_deleted', false);
-
-            if (bc) {
-              matchQuery = matchQuery.eq('barcode', bc);
-            } else if (origName) {
-              matchQuery = matchQuery.ilike('name', origName);
+            let matched: { id: string }[] | null = null;
+            if (oldBc) {
+              const r1 = await supabase
+                .from('products')
+                .select('id')
+                .eq('warehouse_id', ow.id)
+                .eq('user_id', userId)
+                .eq('is_deleted', false)
+                .eq('barcode', oldBc);
+              matched = r1.data;
+            }
+            if ((!matched || matched.length === 0) && newBc && newBc !== oldBc) {
+              const r2 = await supabase
+                .from('products')
+                .select('id')
+                .eq('warehouse_id', ow.id)
+                .eq('user_id', userId)
+                .eq('is_deleted', false)
+                .eq('barcode', newBc);
+              matched = r2.data;
+            }
+            if ((!matched || matched.length === 0) && origName) {
+              const r3 = await supabase
+                .from('products')
+                .select('id')
+                .eq('warehouse_id', ow.id)
+                .eq('user_id', userId)
+                .eq('is_deleted', false)
+                .ilike('name', origName);
+              matched = r3.data;
             }
 
-            const { data: matched } = await matchQuery;
             if (matched && matched.length > 0) {
               for (const m of matched) {
-                await supabase
-                  .from('products')
-                  .update(syncPayload)
-                  .eq('id', m.id);
+                await runWithSchemaCacheFallback(() =>
+                  Promise.resolve(
+                    supabase
+                      .from('products')
+                      .update(syncPayload)
+                      .eq('id', m.id)
+                  )
+                );
               }
             } else {
               // Missing in this warehouse: insert with stock 10000
