@@ -983,9 +983,9 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
     } catch (e) { }
   };
 
-  const handleMainSearchSubmit = async (e) => {
-    e.preventDefault();
-    const term = searchTerm.trim();
+  const handleMainSearchSubmit = async (e, overrideTerm = null) => {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    const term = String(overrideTerm !== null ? overrideTerm : searchTerm).trim();
     if (!term) return;
 
     let matchedProduct = (products || []).find(p =>
@@ -1067,6 +1067,98 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
       }
     }
   };
+
+  const handleMainSearchSubmitRef = useRef(handleMainSearchSubmit);
+  handleMainSearchSubmitRef.current = handleMainSearchSubmit;
+
+  // Global USB/Bluetooth hardware barcode scanner listener when Skaner rejimi is active
+  useEffect(() => {
+    if (!mainBarcodeMode || (activeTab !== 'finished' && activeTab !== 'raw')) return;
+
+    let buffer = '';
+    let lastTime = 0;
+    let idleTimer = null;
+
+    const resetBuffer = () => {
+      buffer = '';
+      if (idleTimer) {
+        clearTimeout(idleTimer);
+        idleTimer = null;
+      }
+    };
+
+    const getAsciiCharFromEvent = (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return '';
+      const code = e.code || '';
+      if (/^Digit[0-9]$/.test(code) && !e.shiftKey) return code.slice(5);
+      if (/^Numpad[0-9]$/.test(code)) return code.slice(6);
+      if (/^Key[A-Z]$/.test(code)) {
+        const ch = code.slice(3);
+        return e.shiftKey ? ch : ch.toLowerCase();
+      }
+      if (code === 'Minus' || code === 'NumpadSubtract') return '-';
+      if (code === 'Slash' || code === 'NumpadDivide') return '/';
+      if (e.key && e.key.length === 1) return e.key;
+      return '';
+    };
+
+    const commitScannedBarcode = (code) => {
+      const clean = String(code || '').trim();
+      if (clean.length < 3) return;
+      resetBuffer();
+      setSearchTerm(clean);
+      if (mainBarcodeInputRef.current) {
+        mainBarcodeInputRef.current.focus();
+      }
+      handleMainSearchSubmitRef.current(null, clean);
+    };
+
+    const onGlobalKeyDown = (e) => {
+      // Ignore if any modal/dialog is open on screen
+      const hasOpenModal = Boolean(document.querySelector('[role="dialog"], .z-\\[9999\\], .z-\\[10000\\]'));
+      if (hasOpenModal) return;
+
+      const target = e.target;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
+        return;
+      }
+
+      const now = Date.now();
+      if (now - lastTime > 120) {
+        buffer = '';
+      }
+      lastTime = now;
+
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        if (buffer.length >= 3) {
+          e.preventDefault();
+          commitScannedBarcode(buffer);
+        } else {
+          resetBuffer();
+        }
+        return;
+      }
+
+      const ch = getAsciiCharFromEvent(e);
+      if (ch) {
+        buffer += ch;
+        if (idleTimer) clearTimeout(idleTimer);
+        // Fallback for scanners configured without Enter/CR suffix
+        if (buffer.length >= 6) {
+          const captured = buffer;
+          idleTimer = setTimeout(() => {
+            commitScannedBarcode(captured);
+          }, 320);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onGlobalKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onGlobalKeyDown);
+      resetBuffer();
+    };
+  }, [mainBarcodeMode, activeTab]);
 
   const handleQuickCategoryChange = async (productId, categoryId) => {
     if (!canManageProducts) {
