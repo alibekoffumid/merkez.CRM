@@ -1342,6 +1342,7 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
     totalOther: Number((totalExpense > 0 ? totalExpense : (storeCashExpenses + storeBankExpenses)).toFixed(2)),
     totalDiscounts: Number(totalDiscounts.toFixed(2)),
 
+    // Store Petty Cash Expenses & Net Cash Balance
     // Store Petty Cash Expenses & Net Cash Balance (Opening Cash + Cash Sales - Cash Expenses)
     openingCash: Number(openingCash.toFixed(2)),
     openingCashSet,
@@ -1349,6 +1350,7 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
     storeExpenses: storeExpensesList,
     storeCashExpenses: Number(storeCashExpenses.toFixed(2)),
     storeBankExpenses: Number(storeBankExpenses.toFixed(2)),
+    netCashInHand: Number(Math.max(0, totalCash - storeCashExpenses).toFixed(2)),
     netCashInHand: Number(Math.max(0, openingCash + totalCash - storeCashExpenses).toFixed(2)),
 
     // Strict Security RBAC: null for non-admin roles (cashier, seller, manager)
@@ -2729,10 +2731,12 @@ export const downloadDailySalesReportPDF = async (data, businessInfo = {}, optio
     doc.setFont('Roboto', 'normal');
     doc.setFontSize(7.5);
     doc.setTextColor(75, 85, 99);
+    doc.text(`Kredit: ${data.totalCredit.toFixed(2)} AZN  •  Nisyə: ${data.totalDebt.toFixed(2)} AZN  •  Beh: ${data.totalDeposit.toFixed(2)} AZN  •  Xərc: ${(data.totalExpense || 0).toFixed(2)} AZN  •  Endirim: -${data.totalDiscounts.toFixed(2)} AZN`, 20, 74);
     doc.text(`Açılış: ${Number(data.openingCash || 0).toFixed(2)} AZN  •  Kassada Nağd: ${Number(data.netCashInHand ?? data.totalCash).toFixed(2)} AZN  •  Kredit: ${data.totalCredit.toFixed(2)} AZN  •  Nisyə: ${data.totalDebt.toFixed(2)} AZN  •  Endirim: -${data.totalDiscounts.toFixed(2)} AZN`, 20, 74);
     if (data.isAdmin !== false && mergedOptions.showProfit !== false && data.totalCostPrice != null) {
       doc.setFont('Roboto', 'bold');
       doc.setTextColor(5, 150, 105);
+      doc.text(`Xalis: ${data.grossProfit.toFixed(2)} AZN (${data.marginPercent}%)`, 146, 74);
       doc.text(`Xalis: ${data.grossProfit.toFixed(2)} AZN (${data.marginPercent}%)`, 158, 74);
     }
 

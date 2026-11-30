@@ -5591,7 +5591,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
       )}
 
       {/* FLOATING BOTTOM ACTION BAR FOR SELECTED PRODUCTS (İcarəyə Ver & Məhsul Sat) - DRAGGABLE */}
-      {selectedItems.length > 0 && activeTab === 'finished' && currentStaff?.role !== 'Storeman' && currentStaff?.role?.toLowerCase() !== 'master' && (
+      {selectedItems.length > 0 && activeTab === 'finished' && currentStaff?.role?.toLowerCase() !== 'master' && (
         <div
           ref={floatingBarRef}
           onPointerDown={handlePointerDownFloatingBar}
@@ -5627,20 +5627,22 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
           </div>
 
           {/* İcarəyə Ver */}
-          <button
-            type="button"
-            onClick={() => {
-              if (isDraggingBarRef.current) return;
-              setShowRentProduct(true);
-            }}
-            className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 shadow-lg shadow-indigo-600/30 active:scale-95 transition-all uppercase tracking-wide cursor-pointer select-none"
-          >
-            <KeyRound className="w-4 h-4 shrink-0" />
-            <span>{i18n.language === 'az' ? 'İcarəyə Ver' : i18n.language === 'ru' ? 'В аренду' : 'Rent'}</span>
-            <span className="bg-white/20 text-white text-[10px] px-1.5 py-0.5 rounded-full font-black">
-              {selectedItems.length}
-            </span>
-          </button>
+          {currentStaff?.role !== 'Storeman' && (
+            <button
+              type="button"
+              onClick={() => {
+                if (isDraggingBarRef.current) return;
+                setShowRentProduct(true);
+              }}
+              className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 shadow-lg shadow-indigo-600/30 active:scale-95 transition-all uppercase tracking-wide cursor-pointer select-none"
+            >
+              <KeyRound className="w-4 h-4 shrink-0" />
+              <span>{i18n.language === 'az' ? 'İcarəyə Ver' : i18n.language === 'ru' ? 'В аренду' : 'Rent'}</span>
+              <span className="bg-white/20 text-white text-[10px] px-1.5 py-0.5 rounded-full font-black">
+                {selectedItems.length}
+              </span>
+            </button>
+          )}
 
           {/* Məhsul Sat */}
           <button
