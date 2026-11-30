@@ -812,64 +812,55 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
       });
     });
 
-    // Helper to check if a retail_sales record belongs to targetWarehouseId
-    const saleBelongsToWarehouse = (sale, targetWarehouseId) => {
-      if (!targetWarehouseId) return true;
-      if (sale.warehouse_id && sale.warehouse_id !== targetWarehouseId) return false;
-      if (sale.warehouse_id === targetWarehouseId) return true;
-      const items = sale.retail_sale_items || [];
-      if (items.length > 0) {
-        const hasOtherStoreItem = items.some(it => {
-          const prod = productsMap.get(it.product_id);
-          return prod && prod.warehouse_id && prod.warehouse_id !== targetWarehouseId;
-        });
-        if (hasOtherStoreItem) return false;
-        const hasThisStoreItem = items.some(it => {
-          const prod = productsMap.get(it.product_id);
-          return prod && prod.warehouse_id === targetWarehouseId;
-        });
-        if (hasThisStoreItem) return true;
-      }
-      return false;
-    };
+    // For Warehouse Z-Hesabat (warehouseId provided), stock_dispatches is the authoritative ledger
+    // (same source as History, WarehouseReports, WarehouseEfficiencyCharts and Mobile Reports).
+    // Orphaned retail_sales rows from deleted/returned dispatches must not reappear here.
+    if (!warehouseId) {
+      const saleBelongsToWarehouse = (sale, targetWarehouseId) => {
+        if (!targetWarehouseId) return true;
+        if (sale.warehouse_id && sale.warehouse_id !== targetWarehouseId) return false;
+        if (sale.warehouse_id === targetWarehouseId) return true;
+        const items = sale.retail_sale_items || [];
+        if (items.length > 0) {
+          const hasOtherStoreItem = items.some(it => {
+            const prod = productsMap.get(it.product_id);
+            return prod && prod.warehouse_id && prod.warehouse_id !== targetWarehouseId;
+          });
+          if (hasOtherStoreItem) return false;
+          const hasThisStoreItem = items.some(it => {
+            const prod = productsMap.get(it.product_id);
+            return prod && prod.warehouse_id === targetWarehouseId;
+          });
+          if (hasThisStoreItem) return true;
+        }
+        return false;
+      };
 
-    // Check if any retail_sales record was not represented in stock_dispatches
-    salesList.forEach(sale => {
-      if (isCancelledOrDeleted(sale)) {
-        cancelledSalesList.push(sale);
-        return;
-      }
-      if (!saleBelongsToWarehouse(sale, warehouseId)) {
-        return;
-      }
-      const sTime = new Date(sale.created_at).getTime();
-      const hasMatchingDispatch = validSaleDispatches.some(d => {
-        const dTime = new Date(d.created_at).getTime();
-        const n = d.notes || '';
-        return n.includes(sale.id) || Math.abs(dTime - sTime) <= 15000;
+      // Check if any retail_sales record was not represented in stock_dispatches (including cancelled ones)
+      salesList.forEach(sale => {
+        if (isCancelledOrDeleted(sale)) {
+          cancelledSalesList.push(sale);
+          return;
+        }
+        if (!saleBelongsToWarehouse(sale, warehouseId)) {
+          return;
+        }
+        const sTime = new Date(sale.created_at).getTime();
+        const hasMatchingDispatch = allDayDispatches.some(d => {
+          const dTime = new Date(d.created_at).getTime();
+          const n = d.notes || '';
+          return n.includes(sale.id) || Math.abs(dTime - sTime) <= 15000;
+        });
+        if (!hasMatchingDispatch) {
+          dispatchedSales.push(sale);
+        }
       });
-      if (!hasMatchingDispatch) {
-        dispatchedSales.push(sale);
-      }
-    });
+    }
 
     validSalesList.push(...dispatchedSales);
-  } else {
-    // Fallback: If no dispatches exist for the day, use retail_sales (strictly filtered by warehouse)
+  } else if (!warehouseId) {
+    // Fallback (non-warehouse Retail POS only): If no dispatches exist for the day, use retail_sales
     salesList.forEach(sale => {
-      if (warehouseId) {
-        const items = sale.retail_sale_items || [];
-        const hasOtherStoreItem = items.some(it => {
-          const prod = productsMap.get(it.product_id);
-          return prod && prod.warehouse_id && prod.warehouse_id !== warehouseId;
-        });
-        if (hasOtherStoreItem) return;
-        const hasThisStoreItem = items.some(it => {
-          const prod = productsMap.get(it.product_id);
-          return prod && prod.warehouse_id === warehouseId;
-        });
-        if (items.length > 0 && !hasThisStoreItem) return;
-      }
       if (isCancelledOrDeleted(sale)) {
         cancelledSalesList.push(sale);
       } else {

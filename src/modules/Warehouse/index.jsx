@@ -886,22 +886,38 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
         }
 
         if (linkedSaleId) {
-          await supabase
-            .from('retail_sales')
-            .update({
-              status: 'cancelled',
-              is_deleted: true,
-              is_hidden: true
-            })
-            .eq('id', linkedSaleId);
+          if (dispatchToDelete.product_id) {
+            await supabase
+              .from('retail_sale_items')
+              .delete()
+              .eq('sale_id', linkedSaleId)
+              .eq('product_id', dispatchToDelete.product_id);
+          }
 
-          await supabase
+          const { data: remItems } = await supabase
             .from('retail_sale_items')
-            .update({
-              status: 'cancelled',
-              is_deleted: true
-            })
+            .select('id, total')
             .eq('sale_id', linkedSaleId);
+
+          if (!remItems || remItems.length === 0) {
+            const { error: delSaleErr } = await supabase
+              .from('retail_sales')
+              .delete()
+              .eq('id', linkedSaleId);
+
+            if (delSaleErr) {
+              await supabase
+                .from('retail_sales')
+                .update({ is_hidden: true })
+                .eq('id', linkedSaleId);
+            }
+          } else {
+            const newTotal = remItems.reduce((sum, it) => sum + Number(it.total || 0), 0);
+            await supabase
+              .from('retail_sales')
+              .update({ total_amount: Number(newTotal.toFixed(2)) })
+              .eq('id', linkedSaleId);
+          }
         }
       } catch (syncErr) {
         console.warn('Could not sync cancellation to retail_sales:', syncErr);

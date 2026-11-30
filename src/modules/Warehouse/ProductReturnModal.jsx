@@ -392,14 +392,78 @@ const ProductReturnModal = ({
             .eq('id', sale.id);
         }
 
-        // 5. If linked retail_sales exists, update status
+        // 5. If linked retail_sales exists, update/hide it cleanly
         try {
           const saleIdMatch = (sale.notes || '').match(/\[SaleID:\s*([a-zA-Z0-9_-]+)\]/i);
-          if (saleIdMatch && saleIdMatch[1]) {
-            await supabase
+          let linkedSaleId = saleIdMatch ? saleIdMatch[1] : null;
+
+          if (!linkedSaleId && sale.product_id) {
+            const saleDate = new Date(sale.issued_at || sale.created_at || Date.now());
+            const wStart = new Date(saleDate.getTime() - 15 * 60 * 1000).toISOString();
+            const wEnd = new Date(saleDate.getTime() + 15 * 60 * 1000).toISOString();
+            const { data: candidates } = await supabase
               .from('retail_sales')
-              .update({ status: isFullReturn ? 'refunded' : 'partially_refunded' })
-              .eq('id', saleIdMatch[1]);
+              .select('id, retail_sale_items(product_id)')
+              .eq('user_id', currentUserId)
+              .gte('created_at', wStart)
+              .lte('created_at', wEnd);
+            const matched = (candidates || []).find(c =>
+              (c.retail_sale_items || []).some(it => it.product_id === sale.product_id)
+            );
+            if (matched) linkedSaleId = matched.id;
+          }
+
+          if (linkedSaleId) {
+            if (isFullReturn) {
+              if (sale.product_id) {
+                await supabase
+                  .from('retail_sale_items')
+                  .delete()
+                  .eq('sale_id', linkedSaleId)
+                  .eq('product_id', sale.product_id);
+              }
+              const { data: remItems } = await supabase
+                .from('retail_sale_items')
+                .select('id, total')
+                .eq('sale_id', linkedSaleId);
+
+              if (!remItems || remItems.length === 0) {
+                await supabase
+                  .from('retail_sales')
+                  .update({ is_hidden: true })
+                  .eq('id', linkedSaleId);
+              } else {
+                const newTotal = remItems.reduce((sum, it) => sum + Number(it.total || 0), 0);
+                await supabase
+                  .from('retail_sales')
+                  .update({ total_amount: Number(newTotal.toFixed(2)) })
+                  .eq('id', linkedSaleId);
+              }
+            } else {
+              const newSaleQty = soldQty - returnQuantity;
+              const newTotalAmount = Math.max(0, newSaleQty * netPaidPerUnit);
+              if (sale.product_id) {
+                await supabase
+                  .from('retail_sale_items')
+                  .update({
+                    quantity: newSaleQty,
+                    total: Number(newTotalAmount.toFixed(2))
+                  })
+                  .eq('sale_id', linkedSaleId)
+                  .eq('product_id', sale.product_id);
+              }
+              const { data: remItems } = await supabase
+                .from('retail_sale_items')
+                .select('id, total')
+                .eq('sale_id', linkedSaleId);
+              if (remItems && remItems.length > 0) {
+                const newTotal = remItems.reduce((sum, it) => sum + Number(it.total || 0), 0);
+                await supabase
+                  .from('retail_sales')
+                  .update({ total_amount: Number(newTotal.toFixed(2)) })
+                  .eq('id', linkedSaleId);
+              }
+            }
           }
         } catch (rErr) {
           console.warn('Could not update retail_sales status:', rErr);

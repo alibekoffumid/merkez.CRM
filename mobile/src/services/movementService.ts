@@ -465,6 +465,69 @@ export const movementService = {
       throw delErr;
     }
 
+    // 2.1 Sync deletion to linked retail_sales / retail_sale_items
+    try {
+      const noteStr = String(record.notes || '');
+      const saleIdMatch = noteStr.match(/\[SaleID:\s*([a-zA-Z0-9_-]+)\]/i);
+      let linkedSaleId = saleIdMatch ? saleIdMatch[1] : null;
+
+      if (!linkedSaleId && (record.reason === 'sale' || /satış|продажа|sale|qiymət|məbləğ/i.test(noteStr))) {
+        const dispatchDate = new Date(record.issued_at || record.created_at || Date.now());
+        const wStart = new Date(dispatchDate.getTime() - 15 * 60 * 1000).toISOString();
+        const wEnd = new Date(dispatchDate.getTime() + 15 * 60 * 1000).toISOString();
+
+        let q = supabase
+          .from('retail_sales')
+          .select('id, created_at, retail_sale_items(product_id)')
+          .gte('created_at', wStart)
+          .lte('created_at', wEnd);
+        if (record.user_id) q = q.eq('user_id', record.user_id);
+
+        const { data: candidates } = await q;
+        const matched = (candidates || []).find((c: any) =>
+          (c.retail_sale_items || []).some((it: any) => it.product_id === productId)
+        );
+        if (matched) linkedSaleId = matched.id;
+      }
+
+      if (linkedSaleId) {
+        if (productId) {
+          await supabase
+            .from('retail_sale_items')
+            .delete()
+            .eq('sale_id', linkedSaleId)
+            .eq('product_id', productId);
+        }
+
+        const { data: remItems } = await supabase
+          .from('retail_sale_items')
+          .select('id, total')
+          .eq('sale_id', linkedSaleId);
+
+        if (!remItems || remItems.length === 0) {
+          const { error: delSaleErr } = await supabase
+            .from('retail_sales')
+            .delete()
+            .eq('id', linkedSaleId);
+
+          if (delSaleErr) {
+            await supabase
+              .from('retail_sales')
+              .update({ is_hidden: true })
+              .eq('id', linkedSaleId);
+          }
+        } else {
+          const newTotal = remItems.reduce((sum: number, it: any) => sum + Number(it.total || 0), 0);
+          await supabase
+            .from('retail_sales')
+            .update({ total_amount: Number(newTotal.toFixed(2)) })
+            .eq('id', linkedSaleId);
+        }
+      }
+    } catch (syncErr) {
+      console.warn('Could not sync dispatch deletion to retail_sales:', syncErr);
+    }
+
     // 3. Restore product stock in products table
     let productName = 'Məhsul';
     if (productId) {

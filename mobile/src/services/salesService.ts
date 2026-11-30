@@ -223,6 +223,50 @@ export const salesService = {
       fullNote += ` [Satıcı: ${sellerName.trim()}]`;
     }
 
+    // Persist to retail_sales and retail_sale_items first so [SaleID: ...] links stock_dispatches
+    try {
+      if (userId) {
+        const { data: saleRow, error: saleErr } = await supabase
+          .from('retail_sales')
+          .insert([{
+            user_id: userId,
+            total_amount: total,
+            tax_amount: 0,
+            payment_method: paymentMethod.toLowerCase(),
+            discount_amount: discountAmount,
+            discount_type: discountType,
+            is_hidden: false,
+            created_at: new Date().toISOString(),
+          }])
+          .select('id')
+          .maybeSingle();
+
+        if (!saleErr && saleRow?.id) {
+          createdSaleId = saleRow.id;
+          fullNote += ` [SaleID: ${createdSaleId}]`;
+          const saleItems = items.map((i, idx) => {
+            const basePrice = i.originalPrice ?? i.product.sale_price ?? i.product.price ?? 0;
+            const effPrice = i.isGift ? 0 : (i.customPrice ?? basePrice);
+            return {
+              sale_id: saleRow.id,
+              product_id: dispatchItems[idx]?.productId || i.product.id,
+              product_name: i.isGift ? `[🎁 Hədiyyə] ${i.product.name}` : i.product.name,
+              quantity: i.quantity,
+              price_at_sale: effPrice,
+              base_price: basePrice,
+              discount_amount: i.isGift ? basePrice * i.quantity : Math.max(0, basePrice - effPrice),
+              discount_type: i.isGift ? 'gift' : 'fixed',
+              total: effPrice * i.quantity,
+              created_at: new Date().toISOString(),
+            };
+          });
+          await supabase.from('retail_sale_items').insert(saleItems);
+        }
+      }
+    } catch (retailErr) {
+      console.warn('retail_sales sync optional write error:', retailErr);
+    }
+
     const nonGiftGrossTotal = items.reduce((sum, it) => {
       if (it?.isGift) return sum;
       const p = it?.customPrice ?? (it?.product?.sale_price ?? it?.product?.price ?? 0);
@@ -384,48 +428,6 @@ export const salesService = {
       } catch (credErr) {
         console.warn('Customer credit create error in salesService:', credErr);
       }
-    }
-
-    // 3. Persist to retail_sales and retail_sale_items for web & reports sync
-    try {
-      if (userId) {
-        const { data: saleRow, error: saleErr } = await supabase
-          .from('retail_sales')
-          .insert([{
-            user_id: userId,
-            total_amount: total,
-            tax_amount: 0,
-            payment_method: paymentMethod.toLowerCase(),
-            discount_amount: discountAmount,
-            discount_type: discountType,
-            created_at: new Date().toISOString(),
-          }])
-          .select('id')
-          .maybeSingle();
-
-        if (!saleErr && saleRow?.id) {
-          createdSaleId = saleRow.id;
-          const saleItems = items.map((i) => {
-            const basePrice = i.originalPrice ?? i.product.sale_price ?? i.product.price ?? 0;
-            const effPrice = i.isGift ? 0 : (i.customPrice ?? basePrice);
-            return {
-              sale_id: saleRow.id,
-              product_id: i.product.id,
-              product_name: i.isGift ? `[🎁 Hədiyyə] ${i.product.name}` : i.product.name,
-              quantity: i.quantity,
-              price_at_sale: effPrice,
-              base_price: basePrice,
-              discount_amount: i.isGift ? basePrice * i.quantity : Math.max(0, basePrice - effPrice),
-              discount_type: i.isGift ? 'gift' : 'fixed',
-              total: effPrice * i.quantity,
-              created_at: new Date().toISOString(),
-            };
-          });
-          await supabase.from('retail_sale_items').insert(saleItems);
-        }
-      }
-    } catch (retailErr) {
-      console.warn('retail_sales sync optional write error:', retailErr);
     }
 
     // 4. Record POS event if table exists for cashier sync
