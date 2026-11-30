@@ -2,7 +2,7 @@ import { getActiveUserId, productService } from './productService';
 import { supabase } from '../config/supabase';
 import { POSCartItem } from '../types';
 import { movementService } from './movementService';
-import { createWarehousePrintJob, WarehouseOrderItem } from './warehousePrintService';
+import { createWarehousePrintJob, isCentralWarehouseName, WarehouseOrderItem } from './warehousePrintService';
 
 export interface CreditSaleDetails {
   bank: string;
@@ -447,12 +447,13 @@ export const salesService = {
       console.warn('scanner_cart_events optional write error:', e);
     }
 
-    // 5. Auto-send to warehouse print queue if enabled for active warehouse
+    // 5. Auto-send to warehouse print queue ONLY for store branches (never for direct Anbar Əhmədli warehouse sales)
     try {
       const warehouses = await productService.getWarehouses();
       const currentWh = (warehouses || []).find((w: any) => w.id === activeWarehouseId);
+      const isCentralWh = isCentralWarehouseName((currentWh as any)?.name);
       const isAutoSend = (currentWh as any)?.auto_send_order !== false;
-      if (isAutoSend && activeWarehouseId) {
+      if (isAutoSend && !isCentralWh && activeWarehouseId) {
         const orderItems: WarehouseOrderItem[] = items.map((item) => {
           const itemPrice = item.customPrice ?? item.product.sale_price ?? item.product.price ?? 0;
           return {

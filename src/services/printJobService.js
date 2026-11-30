@@ -8,6 +8,33 @@ import { supabase } from '../supabaseClient';
 
 const MAX_LINE_WIDTH = 32;
 
+const normAzText = (str = '') =>
+  String(str || '')
+    .replace(/İ/g, 'i')
+    .replace(/\u0307/g, '')
+    .toLowerCase()
+    .replace(/ə/g, 'e')
+    .replace(/ğ/g, 'g')
+    .replace(/ş/g, 's')
+    .replace(/ç/g, 'c')
+    .replace(/ö/g, 'o')
+    .replace(/ü/g, 'u')
+    .replace(/ı/g, 'i')
+    .trim();
+
+/**
+ * Returns true for central/direct warehouse points (e.g. "Anbar Əhmədli")
+ * whose sales must NOT generate branch assembly sheets in `print_jobs`.
+ * Store branches ("DÜKKAN - ƏHMƏDLİ", "DÜKKAN YASAMAL") return false.
+ */
+export function isCentralWarehouseName(warehouseName = '') {
+  const n = normAzText(warehouseName);
+  if (!n) return false;
+  const isStore = n.includes('dukkan') || n.includes('magaza') || n.includes('filial') || n.includes('store') || n.includes('shop');
+  if (isStore) return false;
+  return n.includes('anbar') && (n.includes('ehmedli') || n.includes('ahmadli') || /^anbar\b/.test(n));
+}
+
 /**
  * Wraps a line (or prefixed label + text) to fit cleanly within thermal paper width.
  * Hard-breaks single tokens longer than the available width so text never clips at the edge.
@@ -134,6 +161,10 @@ export async function createWarehousePrintJob({
 }) {
   if (!items || items.length === 0) {
     throw new Error('Heç bir məhsul seçilməyib');
+  }
+
+  if (isCentralWarehouseName(warehouseName)) {
+    return { skipped: true, reason: 'central_warehouse' };
   }
 
   const orderNumber = `ORD-${Date.now().toString().slice(-6)}`;

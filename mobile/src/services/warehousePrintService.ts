@@ -1,5 +1,27 @@
 import { supabase } from '../config/supabase';
 
+const normAzText = (str = '') =>
+  String(str || '')
+    .replace(/İ/g, 'i')
+    .replace(/\u0307/g, '')
+    .toLowerCase()
+    .replace(/ə/g, 'e')
+    .replace(/ğ/g, 'g')
+    .replace(/ş/g, 's')
+    .replace(/ç/g, 'c')
+    .replace(/ö/g, 'o')
+    .replace(/ü/g, 'u')
+    .replace(/ı/g, 'i')
+    .trim();
+
+export function isCentralWarehouseName(warehouseName?: string): boolean {
+  const n = normAzText(warehouseName || '');
+  if (!n) return false;
+  const isStore = n.includes('dukkan') || n.includes('magaza') || n.includes('filial') || n.includes('store') || n.includes('shop');
+  if (isStore) return false;
+  return n.includes('anbar') && (n.includes('ehmedli') || n.includes('ahmadli') || /^anbar\b/.test(n));
+}
+
 export interface WarehouseOrderItem {
   product_id?: string;
   name: string;
@@ -148,6 +170,10 @@ export async function createWarehousePrintJob({
   userId?: string;
 }) {
   if (!items || items.length === 0) return null;
+
+  if (isCentralWarehouseName(warehouseName)) {
+    return null;
+  }
 
   const orderNumber = `ORD-${Date.now().toString().slice(-6)}`;
   const { text, totalQty, totalAmount } = formatAssemblySheetText({

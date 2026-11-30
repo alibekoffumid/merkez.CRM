@@ -12,7 +12,7 @@ import AnimatedNumber from '../../components/Common/AnimatedNumber';
 import CameraScannerModal from '../../components/Common/CameraScannerModal';
 import { formatCategoriesHierarchically } from './categoryUtils';
 import { printThermalReceipt57mm } from './thermalReceiptService';
-import { createWarehousePrintJob } from '../../services/printJobService';
+import { createWarehousePrintJob, isCentralWarehouseName } from '../../services/printJobService';
 
 const BANK_RATES = {
   'ABB Kredit': { 1: 0.0, 2: 0.02, 3: 0.03, 6: 0.055, 9: 0.08, 12: 0.10, 18: 0.17, 24: 0.23 },
@@ -144,6 +144,9 @@ const SellProductModal = ({ isOpen, onClose, onSaleComplete, warehouseId, active
           } catch (e) {
             autoSend = true;
           }
+        }
+        if (isCentralWarehouseName(data?.name)) {
+          autoSend = false;
         }
         setWarehouseAutoSend(autoSend !== false);
       } catch (e) {
@@ -1292,8 +1295,8 @@ const SellProductModal = ({ isOpen, onClose, onSaleComplete, warehouseId, active
       toast.success(t('retail.saleSuccess') || 'Satış uğurla başa çatdı');
       onSaleComplete();
 
-      // Auto send to warehouse order / assembly queue if enabled for this store/warehouse
-      if (warehouseAutoSend) {
+      // Auto send to warehouse order / assembly queue if enabled for this store branch (never for direct Anbar sales)
+      if (warehouseAutoSend && !isCentralWarehouseName(currentWarehouseName)) {
         try {
           const orderItems = cart.map((item) => {
             const itemPrice = Number(item.price) || 0;

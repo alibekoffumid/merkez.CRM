@@ -6,6 +6,7 @@ import { toast } from 'react-hot-toast';
 import { supabase } from '../../supabaseClient';
 import Papa from 'papaparse';
 import { useUser } from '../../core/UserContext';
+import { isCentralWarehouseName } from '../../services/printJobService';
 
 const WarehouseSettings = ({ onOpenImport }) => {
   const { t, i18n } = useTranslation();
@@ -964,6 +965,30 @@ const WarehouseSettings = ({ onOpenImport }) => {
                         </div>
 
                         {/* Auto-send order toggle for this warehouse */}
+                        {isCentralWarehouseName(w.name) ? (
+                          <div className="pt-2.5 border-t border-gray-100 flex items-center justify-between gap-4 opacity-80">
+                            <div className="flex items-center gap-2">
+                              <Send className="w-3.5 h-3.5 shrink-0 text-gray-400" />
+                              <div>
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-xs font-bold text-gray-700">
+                                    {i18n.language === 'az' ? 'Anbara avtomatik göndər' : i18n.language === 'ru' ? 'Авто-отправка на склад' : 'Auto-send to warehouse'}
+                                  </span>
+                                  <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-gray-100 text-gray-500">
+                                    {i18n.language === 'az' ? 'Söndürülüb (Anbar)' : i18n.language === 'ru' ? 'Выкл (Склад)' : 'Off (Warehouse)'}
+                                  </span>
+                                </div>
+                                <p className="text-[10px] text-gray-400 mt-0.5">
+                                  {i18n.language === 'az'
+                                    ? 'Birbaşa anbar satışlarında yığım siyahısı göndərilmir — yalnız müştəri çeki çap olunur'
+                                    : i18n.language === 'ru'
+                                    ? 'Для прямых продаж со склада сборочный лист отключён — печатается только клиентский чек'
+                                    : 'Assembly sheet is disabled for direct warehouse sales — only client receipts print'}
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+                        ) : (
                         <div className="pt-2.5 border-t border-gray-100 flex items-center justify-between gap-4">
                           <div className="flex items-center gap-2">
                             <Send className={`w-3.5 h-3.5 shrink-0 ${w.auto_send_order !== false ? 'text-blue-600' : 'text-gray-400'}`} />
@@ -995,6 +1020,7 @@ const WarehouseSettings = ({ onOpenImport }) => {
                             <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-600"></div>
                           </label>
                         </div>
+                        )}
                       </div>
                     )}
                   </div>

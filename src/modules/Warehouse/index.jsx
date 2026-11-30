@@ -46,7 +46,7 @@ import DebtBook from '../CRM/DebtBook';
 import ConfirmModal from '../../components/Common/ConfirmModal';
 import CameraScannerModal from '../../components/Common/CameraScannerModal';
 import { toast } from 'react-hot-toast';
-import { createWarehousePrintJob } from '../../services/printJobService';
+import { createWarehousePrintJob, isCentralWarehouseName } from '../../services/printJobService';
 
 export const getFactoryPrice = (item, suppliers = []) => {
   if (!item) return '';
@@ -2353,7 +2353,22 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
         return;
       }
 
-      const items = selectedDispatches.map(dispatch => {
+      const activeWhName = warehouses.find(w => w.id === currentWarehouseId)?.name || '';
+      const branchDispatches = selectedDispatches.filter(d => {
+        const dWhName = warehouses.find(w => w.id === d.warehouse_id)?.name || activeWhName;
+        return !isCentralWarehouseName(dWhName);
+      });
+
+      if (branchDispatches.length === 0) {
+        toast.error(
+          i18n.language === 'az'
+            ? 'Anbar satışları filiala yığım siyahısına göndərilmir'
+            : 'Продажи через сам склад не отправляются в сборочный лист филиала'
+        );
+        return;
+      }
+
+      const items = branchDispatches.map(dispatch => {
         const prodObj = dispatch.products || (products || []).find(p => p.id === dispatch.product_id);
         const qty = Math.abs(parseFloat(dispatch.quantity) || 1);
         const parsed = parseSaleNote(dispatch.notes, prodObj, qty, canSeeCostAndFactoryPrices);
@@ -2817,7 +2832,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                   </button>
                 )}
 
-                {historyTab === 'sales' && selectedSaleIds.length > 0 && (
+                {historyTab === 'sales' && selectedSaleIds.length > 0 && !isCentralWarehouseName(warehouses.find(w => w.id === currentWarehouseId)?.name) && (
                   <button
                     type="button"
                     disabled={isSendingToWarehouse}
