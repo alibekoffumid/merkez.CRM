@@ -143,16 +143,30 @@ export const parseSaleNote = (note = '', product = null, quantity = 1, isAdmin =
   // 1. Channel
   const channelMatch = note.match(/\[Kanal:\s*([^\]]+)\]/i);
   if (channelMatch) {
-    info.channel = channelMatch[1].trim();
-    if (info.channel.toLowerCase().startsWith('kredit - ')) {
-      info.bank = info.channel.replace(/kredit - /i, '').trim();
+    const rawChan = channelMatch[1].trim();
+    if (rawChan.toLowerCase().startsWith('kredit - ')) {
+      info.bank = rawChan.replace(/kredit - /i, '').trim();
+      info.channel = 'Mağaza';
+    } else {
+      info.channel = rawChan;
     }
   }
 
-  // 1.1. Bank
-  const bankMatch = note.match(/\[Bank:\s*([^\]]+)\]/i) || note.match(/(?:Kredit Satışı|Kredit)\s*\(([^-\)]+)(?:\s*-\s*\d+\s*ay)?\)/i);
-  if (bankMatch) {
-    info.bank = bankMatch[1].trim();
+  // 1.1. Bank & Credit Duration (months)
+  const explicitBankTag = note.match(/\[Bank:\s*([^\]]+)\]/i);
+  const parensBankMatch = note.match(/(?:Kredit Satışı|Kredit)\s*\(\s*([^-\)]+?)\s*-\s*\d{1,2}\s*ay\b/i);
+  if (explicitBankTag) {
+    info.bank = explicitBankTag[1].trim();
+  } else if (parensBankMatch && !/^\d+\s*ay/i.test(parensBankMatch[1].trim())) {
+    info.bank = parensBankMatch[1].trim();
+  }
+
+  const monthsFromParens = note.match(/(?:Kredit[^()\n]*)\([^)]*?(\d{1,2})\s*ay\b/i);
+  if (monthsFromParens) {
+    info.months = parseInt(monthsFromParens[1], 10);
+  } else if (/kredit/i.test(note)) {
+    const looseMonths = note.match(/\b(\d{1,2})\s*ay(?:lıq|liq)?\b/i);
+    if (looseMonths) info.months = parseInt(looseMonths[1], 10);
   }
 
   // 1.5. Seller / Cashier

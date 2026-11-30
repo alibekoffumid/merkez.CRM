@@ -807,7 +807,7 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
         advance_recipient: groupAdvRecip,
         seller_name: groupSeller,
         channel: groupChannel,
-        notes: first.notes || '',
+        notes: dispList.map(d => d.notes || '').filter(Boolean).join(' | '),
         retail_sale_items: groupItems
       });
     });
@@ -1176,7 +1176,19 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
     const dispatchMeta = dayDispatchesMap.get(sale.id);
     const translatedPay = translatePaymentMethodAz(sale.payment_method);
     const saleNotesStr = String(sale.notes || '');
-    const creditMonthsMatch = saleNotesStr.match(/(?:Kredit[^()\n]*|-\s*)(\d{1,2})\s*ay(?:\b|lıq|liq)/i)
+    const rawChannelStr = String(sale.channel || dispatchMeta?.channel || saleNotesStr.match(/\[Kanal:\s*([^\]]+)\]/i)?.[1]?.trim() || 'Mağaza');
+    const isLegacyCreditChannel = rawChannelStr.toLowerCase().startsWith('kredit - ');
+    const cleanChannelStr = isLegacyCreditChannel ? 'Mağaza' : rawChannelStr;
+
+    const explicitBankMatch = saleNotesStr.match(/\[Bank:\s*([^\]]+)\]/i);
+    const parensBankMatch = saleNotesStr.match(/(?:Kredit Satışı|Kredit)\s*\(\s*([^-\)]+?)\s*-\s*\d{1,2}\s*ay\b/i);
+    const creditBank = explicitBankMatch
+      ? explicitBankMatch[1].trim()
+      : (parensBankMatch && !/^\d+\s*ay/i.test(parensBankMatch[1].trim()))
+        ? parensBankMatch[1].trim()
+        : (isLegacyCreditChannel ? rawChannelStr.replace(/kredit - /i, '').trim() : null);
+
+    const creditMonthsMatch = saleNotesStr.match(/(?:Kredit[^()\n]*)\([^)]*?(\d{1,2})\s*ay\b/i)
       || saleNotesStr.match(/[-–]\s*(\d{1,2})\s*ay\b/i)
       || saleNotesStr.match(/\[(?:Müddət|Ay|Months):\s*(\d{1,2})/i)
       || ((/kredit/i.test(translatedPay) || /kredit/i.test(saleNotesStr)) ? saleNotesStr.match(/\b(\d{1,2})\s*ay(?:lıq|liq)?\b/i) : null);
@@ -1192,6 +1204,7 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
       itemsSummary: saleItemNames.slice(0, 3).join(', ') + (saleItemNames.length > 3 ? ` və daha ${saleItemNames.length - 3}` : ''),
       paymentMethod: translatedPay,
       paymentMethodRaw: sale.payment_method,
+      creditBank,
       creditMonths,
       discount: saleDiscount,
       total: saleAmount,
@@ -1201,7 +1214,7 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
       customerPhone: sale.customer_phone || null,
       sellerName: sale.seller_name || null,
       saleRef: (sale.notes || '').match(/#SALE-[0-9A-Za-z]+/)?.[0] || null,
-      channel: sale.channel || dispatchMeta?.channel || (sale.notes || '').match(/\[Kanal:\s*([^\]]+)\]/i)?.[1]?.trim() || 'Mağaza',
+      channel: cleanChannelStr,
       notes: sale.notes || '',
       splitDetails: {
         cash: Number(sale.split_cash || 0),

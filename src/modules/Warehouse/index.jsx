@@ -3413,7 +3413,9 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                                 })()}
                                 {parsed.paymentMethod && (
                                   <span className="text-[9px] font-bold px-2 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-100">
-                                    {parsed.paymentMethod === 'Kredit' && parsed.bank ? `Kredit - ${parsed.bank}` : parsed.paymentMethod}
+                                    {parsed.paymentMethod === 'Kredit'
+                                      ? `Kredit${parsed.bank ? ` - ${parsed.bank}` : ''}${parsed.months ? ` (${parsed.months} ay)` : ''}`
+                                      : parsed.paymentMethod}
                                   </span>
                                 )}
                                 {parsed.sellerName && (

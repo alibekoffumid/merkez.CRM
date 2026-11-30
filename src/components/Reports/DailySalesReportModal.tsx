@@ -1421,9 +1421,9 @@ const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
                                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gray-100 text-gray-700">
                                           {t.paymentMethod}
                                         </span>
-                                        {t.creditMonths && (
+                                        {(t.creditBank || t.creditMonths) && (
                                           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200/70">
-                                            {t.creditMonths} ay
+                                            {[t.creditBank, t.creditMonths ? `${t.creditMonths} ay` : null].filter(Boolean).join(' · ')}
                                           </span>
                                         )}
                                       </div>
@@ -1705,9 +1705,9 @@ const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
                 <span className="px-2.5 py-0.5 rounded-full font-bold bg-blue-100 text-blue-800">
                   {selectedReceipt.paymentMethod}
                 </span>
-                {selectedReceipt.creditMonths && (
+                {(selectedReceipt.creditBank || selectedReceipt.creditMonths) && (
                   <span className="px-2.5 py-0.5 rounded-full font-bold bg-indigo-100 text-indigo-800">
-                    {selectedReceipt.creditMonths} ay
+                    {[selectedReceipt.creditBank, selectedReceipt.creditMonths ? `${selectedReceipt.creditMonths} ay` : null].filter(Boolean).join(' · ')}
                   </span>
                 )}
                 <span className="px-2.5 py-0.5 rounded-full font-bold bg-amber-100 text-amber-800">
