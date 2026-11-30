@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState, useMemo } from 'react';
 import { supabase } from '../supabaseClient';
+import { fetchRolePermissionsMap, resolveEffectivePermissions } from '../services/permissionsService';
 
 const UserContext = createContext(null);
 
@@ -10,6 +11,12 @@ export const UserProvider = ({ children }) => {
   const [modulesLoading, setModulesLoading] = useState(true);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
   const [currentStaff, setCurrentStaff] = useState(null);
+  const [rolePermissionsMap, setRolePermissionsMap] = useState({});
+
+  const permissions = useMemo(
+    () => resolveEffectivePermissions(currentStaff, rolePermissionsMap),
+    [currentStaff, rolePermissionsMap]
+  );
 
   useEffect(() => {
     fetchProfile();
@@ -22,6 +29,7 @@ export const UserProvider = ({ children }) => {
       if (event === 'SIGNED_OUT') {
         setProfile(null);
         setActiveModules([]);
+        setRolePermissionsMap({});
         setNeedsOnboarding(false);
         setLoading(false);
       }
@@ -43,6 +51,8 @@ export const UserProvider = ({ children }) => {
         if (data) {
           setProfile(data);
           await fetchActiveModules(data.tenant_id || data.id);
+          const permMap = await fetchRolePermissionsMap(supabase, data.tenant_id || data.id, data);
+          setRolePermissionsMap(permMap || {});
         }
       }
     } catch (err) {
@@ -191,6 +201,9 @@ export const UserProvider = ({ children }) => {
       deactivateModule,
       currentStaff,
       setCurrentStaff,
+      rolePermissionsMap,
+      setRolePermissionsMap,
+      permissions,
     }}>
       {children}
     </UserContext.Provider>

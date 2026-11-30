@@ -624,7 +624,7 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
       .or(`expense_date.eq.${dateStr},and(created_at.gte.${startOfDay.toISOString()},created_at.lte.${endOfDay.toISOString()})`);
 
     if (bExpData && bExpData.length > 0) {
-      storeExpensesList = bExpData.filter(exp => exp.category !== OPENING_CASH_FALLBACK_CATEGORY);
+      storeExpensesList = bExpData.filter(exp => !String(exp.category || '').startsWith('__'));
       storeExpensesList.forEach(exp => {
         const amt = Number(exp.amount || 0);
         const desc = String(exp.description || '');

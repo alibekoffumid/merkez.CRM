@@ -88,7 +88,7 @@ export const POSScreen: React.FC<POSScreenProps> = ({
   onUpdateItemPrice,
   onToggleItemGift,
 }) => {
-  const { profile, currentStaff, lockAfterSale } = useAuth();
+  const { profile, currentStaff, permissions, lockAfterSale } = useAuth();
   const [paymentMethod, setPaymentMethod] = useState<POSPaymentMethod>('CASH');
   const [selectedBank, setSelectedBank] = useState<CreditBank>('ABB Kredit');
   const [installmentMonths, setInstallmentMonths] = useState<number>(12);
@@ -769,19 +769,21 @@ export const POSScreen: React.FC<POSScreenProps> = ({
             <Text style={styles.sub}>Cari çekdə {cart.length} məhsul</Text>
           </View>
           <View style={styles.headerActions}>
-            <TouchableOpacity
-              style={[styles.openingCashBtn, openingCashSet && styles.openingCashBtnSet]}
-              onPress={() => {
-                loadOpeningCash();
-                setOpeningCashModalVisible(true);
-              }}
-              activeOpacity={0.8}
-            >
-              <Banknote size={14} color={openingCashSet ? '#0369A1' : '#475569'} />
-              <Text style={[styles.openingCashBtnText, openingCashSet && styles.openingCashBtnTextSet]}>
-                {openingCashSet ? `Açılış: ₼${openingCash.toFixed(0)}` : 'Səhər kassa'}
-              </Text>
-            </TouchableOpacity>
+            {permissions.canAccessCashbox && (
+              <TouchableOpacity
+                style={[styles.openingCashBtn, openingCashSet && styles.openingCashBtnSet]}
+                onPress={() => {
+                  loadOpeningCash();
+                  setOpeningCashModalVisible(true);
+                }}
+                activeOpacity={0.8}
+              >
+                <Banknote size={14} color={openingCashSet ? '#0369A1' : '#475569'} />
+                <Text style={[styles.openingCashBtnText, openingCashSet && styles.openingCashBtnTextSet]}>
+                  {openingCashSet ? `Açılış: ₼${openingCash.toFixed(0)}` : 'Səhər kassa'}
+                </Text>
+              </TouchableOpacity>
+            )}
 
             <TouchableOpacity
               style={styles.printerBtn}

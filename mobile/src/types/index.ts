@@ -210,17 +210,25 @@ export interface StaffMember {
   pin?: string;
   phone?: string;
   status?: string;
+  custom_permissions?: Record<string, boolean> | null;
 }
 
 export interface StaffPermissions {
+  canSellProducts: boolean;
+  canAccessCashbox: boolean;
   canViewCostPrices: boolean;
   canManageProducts: boolean;
   canPerformMovements: boolean;
   canDeleteHistory: boolean;
   canViewHistory: boolean;
   canViewSupplier: boolean;
+  canViewSuppliers: boolean;
   canViewStockStats: boolean;
   canViewReports: boolean;
+  canManageStocktake: boolean;
+  canViewRepairsAndRentals: boolean;
+  canManageClientsAndDebts: boolean;
+  canManageSettingsAndStaff: boolean;
   isOwnerOrAdmin: boolean;
   isManager: boolean;
   isStoreman: boolean;

@@ -287,27 +287,8 @@ function MainApp() {
             },
           ]}
         >
-        {/* If Master: Show Repairs */}
-        {permissions.isMaster ? (
-          <TouchableOpacity
-            style={styles.navItem}
-            onPress={() => handleTabPress('repairs')}
-          >
-            <Wrench
-              size={22}
-              color={currentTab === 'repairs' ? '#10B981' : '#9CA3AF'}
-            />
-            <Text
-              style={[
-                styles.navLabel,
-                currentTab === 'repairs' && styles.navLabelActive,
-              ]}
-            >
-              Təmir
-            </Text>
-          </TouchableOpacity>
-        ) : (
-          /* Tab 1: Warehouse */
+        {/* Tab 1: Warehouse */}
+        {(!permissions.isMaster || permissions.canManageProducts || permissions.canPerformMovements || permissions.canSellProducts) && (
           <TouchableOpacity
             style={styles.navItem}
             onPress={() => handleTabPress('warehouse')}
@@ -327,7 +308,7 @@ function MainApp() {
           </TouchableOpacity>
         )}
 
-        {/* Tab 2: Operations (Tarixçə) - Visible for all staff with canViewHistory (including Baş Kassir) */}
+        {/* Tab 2: Operations (Tarixçə) */}
         {permissions.canViewHistory && (
           <TouchableOpacity
             style={styles.navItem}
@@ -348,8 +329,8 @@ function MainApp() {
           </TouchableOpacity>
         )}
 
-        {/* Tab 3: POS (Kassa) - Hidden for Master */}
-        {!permissions.isMaster && (
+        {/* Tab 3: POS (Kassa) */}
+        {permissions.canSellProducts && (
           <TouchableOpacity
             style={styles.navItem}
             onPress={() => handleTabPress('pos')}
@@ -373,8 +354,8 @@ function MainApp() {
           </TouchableOpacity>
         )}
 
-        {/* Tab: Reports (Hesabatlar) - For Owner, Manager, Mağaza müdiri */}
-        {(currentStaff === 'owner' || permissions.canViewReports) && (
+        {/* Tab: Reports (Hesabatlar) */}
+        {permissions.canViewReports && (
           <TouchableOpacity
             style={styles.navItem}
             onPress={() => handleTabPress('reports')}
@@ -395,7 +376,7 @@ function MainApp() {
         )}
 
         {/* Tab 4: Repairs */}
-        {!permissions.isMaster && (
+        {permissions.canViewRepairsAndRentals && (
           <TouchableOpacity
             style={styles.navItem}
             onPress={() => handleTabPress('repairs')}

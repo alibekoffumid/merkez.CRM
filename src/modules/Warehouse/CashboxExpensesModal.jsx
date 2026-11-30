@@ -177,7 +177,7 @@ const CashboxExpensesModal = ({ isOpen, onClose, warehouseId, warehouseName }) =
         .order('created_at', { ascending: false });
 
       if (expErr) throw expErr;
-      setExpenses((expData || []).filter(e => e.category !== OPENING_CASH_FALLBACK_CATEGORY));
+      setExpenses((expData || []).filter(e => !String(e.category || '').startsWith('__')));
 
       // 1.1. Fetch today's opening cash balance (cash-only) for this warehouse
       try {

@@ -305,10 +305,10 @@ export const WarehouseScreen: React.FC<WarehouseScreenProps> = ({
     ({ item }: { item: Product }) => (
       <ProductCard
         product={item}
-        onPress={permissions.isOwnerOrAdmin ? () => handleProductPress(item) : undefined}
+        onPress={(permissions.isOwnerOrAdmin || permissions.canManageProducts) ? () => handleProductPress(item) : undefined}
         onReceive={permissions.canPerformMovements ? () => handleProductReceive(item) : undefined}
         onDispatch={permissions.canPerformMovements ? () => handleProductDispatch(item) : undefined}
-        onAddToCart={onAddToCart ? () => handleProductAddToCart(item) : undefined}
+        onAddToCart={(onAddToCart && permissions.canSellProducts) ? () => handleProductAddToCart(item) : undefined}
         canViewCostPrices={permissions.canViewCostPrices}
         canViewSupplier={permissions.canViewSupplier}
         canViewLowStock={true}
@@ -426,13 +426,15 @@ export const WarehouseScreen: React.FC<WarehouseScreenProps> = ({
             </Text>
           </TouchableOpacity>
 
-          <TouchableOpacity
-            style={styles.addStatBox}
-            onPress={() => setNewProductVisible(true)}
-          >
-            <Plus size={15} color="#10B981" />
-            <Text style={styles.addStatText} numberOfLines={1}>Əlavə et</Text>
-          </TouchableOpacity>
+          {permissions.canManageProducts && (
+            <TouchableOpacity
+              style={styles.addStatBox}
+              onPress={() => setNewProductVisible(true)}
+            >
+              <Plus size={15} color="#10B981" />
+              <Text style={styles.addStatText} numberOfLines={1}>Əlavə et</Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* Search Bar */}
@@ -557,11 +559,11 @@ export const WarehouseScreen: React.FC<WarehouseScreenProps> = ({
             setLabelPrintProducts([prod]);
             setLabelPrintVisible(true);
           }}
-          onRentProduct={(prod) => {
+          onRentProduct={permissions.canViewRepairsAndRentals ? (prod) => {
             setDetailsVisible(false);
             setRentModalProducts([prod]);
             setRentModalVisible(true);
-          }}
+          } : undefined}
           canViewCostPrices={permissions.canViewCostPrices}
           canManageProducts={permissions.canManageProducts}
           canPerformMovements={permissions.canPerformMovements}

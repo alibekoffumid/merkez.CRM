@@ -3,6 +3,7 @@ import { supabase } from '../config/supabase';
 import { User, Session } from '@supabase/supabase-js';
 import { StaffMember, StaffPermissions } from '../types';
 import { staffService } from '../services/staffService';
+import { fetchMobileRolePermissionsMap, RolePermissionsMap } from '../services/permissionsService';
 
 export interface UserProfile {
   id: string;
@@ -11,6 +12,7 @@ export interface UserProfile {
   business_id?: string;
   admin_pin?: string;
   role?: string;
+  role_permissions?: Record<string, any> | null;
 }
 
 interface AuthContextType {
@@ -20,6 +22,7 @@ interface AuthContextType {
   loading: boolean;
   currentStaff: StaffMember | 'owner' | null;
   permissions: StaffPermissions;
+  rolePermissionsMap: RolePermissionsMap;
   isStaffLocked: boolean;
   staffList: StaffMember[];
   login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
@@ -32,22 +35,7 @@ interface AuthContextType {
   refreshStaffList: () => Promise<void>;
 }
 
-const defaultPermissions: StaffPermissions = {
-  canViewCostPrices: true,
-  canManageProducts: true,
-  canPerformMovements: true,
-  canDeleteHistory: true,
-  canViewHistory: true,
-  canViewSupplier: true,
-  canViewStockStats: true,
-  canViewReports: true,
-  isOwnerOrAdmin: true,
-  isManager: true,
-  isStoreman: false,
-  isCashier: false,
-  isHeadCashier: false,
-  isMaster: false,
-};
+const defaultPermissions: StaffPermissions = staffService.computePermissions('owner', {});
 
 const AuthContext = createContext<AuthContextType>({
   user: null,
@@ -56,6 +44,7 @@ const AuthContext = createContext<AuthContextType>({
   loading: true,
   currentStaff: null,
   permissions: defaultPermissions,
+  rolePermissionsMap: {},
   isStaffLocked: false,
   staffList: [],
   login: async () => ({ success: false }),
@@ -78,6 +67,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [currentStaff, setCurrentStaff] = useState<StaffMember | 'owner' | null>(null);
   const [isStaffLocked, setIsStaffLocked] = useState(false);
   const [staffList, setStaffList] = useState<StaffMember[]>([]);
+  const [rolePermissionsMap, setRolePermissionsMap] = useState<RolePermissionsMap>({});
 
   useEffect(() => {
     // Restore existing session
@@ -100,6 +90,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setProfile(null);
         setCurrentStaff(null);
         setStaffList([]);
+        setRolePermissionsMap({});
         setIsStaffLocked(false);
         setLoading(false);
       }
@@ -112,7 +103,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const initUserAndStaff = async (userId: string) => {
     try {
-      await Promise.all([
+      const [, list] = await Promise.all([
         fetchProfile(userId),
         fetchStaffList(userId),
       ]);
@@ -120,7 +111,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Check if there was a saved staff session
       const saved = await staffService.loadSavedStaffSession();
       if (saved) {
-        setCurrentStaff(saved);
+        if (saved !== 'owner' && Array.isArray(list)) {
+          const fresh = list.find((s) => s.id === saved.id);
+          setCurrentStaff(fresh || saved);
+        } else {
+          setCurrentStaff(saved);
+        }
         setIsStaffLocked(false);
       } else {
         // By default prompt who is working
@@ -143,20 +139,36 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (data) {
         setProfile(data);
+        const permMap = await fetchMobileRolePermissionsMap(data.business_id || userId, data);
+        setRolePermissionsMap(permMap || {});
+      } else {
+        const permMap = await fetchMobileRolePermissionsMap(userId, null);
+        setRolePermissionsMap(permMap || {});
       }
     } catch (e) {
       console.warn('Could not fetch user profile:', e);
     }
   };
 
-  const fetchStaffList = async (userId: string) => {
+  const fetchStaffList = async (userId: string): Promise<StaffMember[]> => {
     const list = await staffService.getActiveStaff(userId);
     setStaffList(list);
+    setCurrentStaff((prev) => {
+      if (prev && prev !== 'owner') {
+        const fresh = list.find((s) => s.id === prev.id);
+        return fresh || prev;
+      }
+      return prev;
+    });
+    return list;
   };
 
   const refreshStaffList = async () => {
     if (user?.id) {
-      await fetchStaffList(user.id);
+      await Promise.all([
+        fetchProfile(user.id),
+        fetchStaffList(user.id),
+      ]);
     }
   };
 
@@ -245,7 +257,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setIsStaffLocked(false);
   };
 
-  const permissions = staffService.computePermissions(currentStaff);
+  const permissions = staffService.computePermissions(currentStaff, rolePermissionsMap);
 
   return (
     <AuthContext.Provider
@@ -256,6 +268,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loading,
         currentStaff,
         permissions,
+        rolePermissionsMap,
         isStaffLocked,
         staffList,
         login,

@@ -168,7 +168,7 @@ const Analytics = () => {
         .lte('payment_date', endDate.toISOString().split('T')[0]);
 
       const totalExp = (businessExpenses || [])
-        .filter(e => e.category !== '__OPENING_CASH__')
+        .filter(e => !String(e.category || '').startsWith('__'))
         .reduce((sum, e) => sum + parseFloat(e.amount || 0), 0);
       const totalSalaries = (staffPayments || []).reduce((sum, s) => sum + parseFloat(s.amount || 0), 0);
       const totalRevenueValue = orders.reduce((sum, o) => sum + parseFloat(o.total_amount || 0), 0);

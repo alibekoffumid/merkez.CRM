@@ -125,10 +125,20 @@ export const detectProductPriceCurrency = (p, type = 'sale', suppliers = []) => 
 
 const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActiveTab }) => {
   const { t, i18n } = useTranslation();
-  const { profile, activeModules, currentStaff } = useUser();
-  const canSeeCostAndFactoryPrices = !currentStaff || currentStaff?.role === 'Admin' || currentStaff?.role?.toLowerCase() === 'admin' || currentStaff?.role?.toLowerCase() === 'owner';
-  const isAdmin = !currentStaff || currentStaff?.role === 'Manager' || currentStaff?.role === 'Admin';
-  const canDeleteHistory = !currentStaff || currentStaff?.role === 'Admin';
+  const { profile, activeModules, currentStaff, permissions } = useUser();
+  const canSeeCostAndFactoryPrices = permissions.canViewCostPrices;
+  const isAdmin = permissions.isOwnerOrAdmin;
+  const canDeleteHistory = permissions.canDeleteHistory;
+  const canManageProducts = permissions.canManageProducts;
+  const canPerformMovements = permissions.canPerformMovements;
+  const canSellProducts = permissions.canSellProducts;
+  const canAccessCashbox = permissions.canAccessCashbox;
+  const canViewSuppliers = permissions.canViewSuppliers;
+  const canViewHistory = permissions.canViewHistory;
+  const canViewReports = permissions.canViewReports;
+  const canManageStocktake = permissions.canManageStocktake;
+  const canViewRepairsAndRentals = permissions.canViewRepairsAndRentals;
+  const canManageSettingsAndStaff = permissions.canManageSettingsAndStaff;
   const isRestaurantActive = activeModules.includes('restaurant');
   const [showDailySalesReportModal, setShowDailySalesReportModal] = useState(false);
   const [localActiveTab, localSetActiveTab] = useState('finished');
@@ -1043,8 +1053,8 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
   };
 
   const handleQuickCategoryChange = async (productId, categoryId) => {
-    if (!isAdmin) {
-      toast.error(i18n.language === 'az' ? 'Yalnız admin bu məlumatı dəyişə bilər' : 'Только администратор может изменять эти данные');
+    if (!canManageProducts) {
+      toast.error(i18n.language === 'az' ? 'Bu əməliyyat üçün icazəniz yoxdur' : 'У вас нет прав для этого действия');
       return;
     }
     const targetCatId = categoryId || null;
@@ -1065,8 +1075,8 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
   };
 
   const handleQuickSupplierChange = async (productId, supplierId) => {
-    if (!isAdmin) {
-      toast.error(i18n.language === 'az' ? 'Yalnız admin bu məlumatı dəyişə bilər' : 'Только администратор может изменять эти данные');
+    if (!canManageProducts) {
+      toast.error(i18n.language === 'az' ? 'Bu əməliyyat üçün icazəniz yoxdur' : 'У вас нет прав для этого действия');
       return;
     }
     const targetSupId = supplierId || null;
@@ -1109,8 +1119,8 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
   };
 
   const handleBulkCategoryAssign = async (categoryId) => {
-    if (!isAdmin) {
-      toast.error(i18n.language === 'az' ? 'Yalnız admin bu məlumatı dəyişə bilər' : 'Только администратор может изменять эти данные');
+    if (!canManageProducts) {
+      toast.error(i18n.language === 'az' ? 'Bu əməliyyat üçün icazəniz yoxdur' : 'У вас нет прав для этого действия');
       return;
     }
     if (selectedItems.length === 0) return;
@@ -1138,8 +1148,8 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
   };
 
   const handleBulkSupplierAssign = async (supplierId) => {
-    if (!isAdmin) {
-      toast.error(i18n.language === 'az' ? 'Yalnız admin bu məlumatı dəyişə bilər' : 'Только администратор может изменять эти данные');
+    if (!canManageProducts) {
+      toast.error(i18n.language === 'az' ? 'Bu əməliyyat üçün icazəniz yoxdur' : 'У вас нет прав для этого действия');
       return;
     }
     if (selectedItems.length === 0) return;
@@ -1739,8 +1749,8 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
   };
 
   const requestDeleteProduct = (productId) => {
-    if (!isAdmin) {
-      toast.error(i18n.language === 'az' ? 'Silmək üçün admin hüququ lazımdır' : 'Для удаления требуются права администратора');
+    if (!canManageProducts) {
+      toast.error(i18n.language === 'az' ? 'Silmək üçün icazəniz yoxdur' : 'У вас нет прав на удаление');
       return;
     }
     setConfirmDelete({ type: 'product', id: productId });
@@ -1763,8 +1773,8 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
     const { type, id } = confirmDelete;
     try {
       if (type === 'product') {
-        if (!isAdmin) {
-          toast.error(i18n.language === 'az' ? 'Silmək üçün admin hüququ lazımdır' : 'Для удаления требуются права администратора');
+        if (!canManageProducts) {
+          toast.error(i18n.language === 'az' ? 'Silmək üçün icazəniz yoxdur' : 'У вас нет прав на удаление');
           setConfirmDelete(null);
           return;
         }
@@ -1798,8 +1808,8 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
   };
 
   const handleBulkDelete = async () => {
-    if (!isAdmin) {
-      toast.error(i18n.language === 'az' ? 'Silmək üçün admin hüququ lazımdır' : 'Для удаления требуются права администратора');
+    if (!canManageProducts) {
+      toast.error(i18n.language === 'az' ? 'Silmək üçün icazəniz yoxdur' : 'У вас нет прав на удаление');
       setConfirmDelete(null);
       return;
     }
@@ -1842,8 +1852,8 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
   };
 
   const handleEdit = (product) => {
-    if (!isAdmin) {
-      toast.error(i18n.language === 'az' ? 'Düzəliş etmək üçün admin hüququ lazımdır' : 'Для изменения требуются права администратора');
+    if (!canManageProducts) {
+      toast.error(i18n.language === 'az' ? 'Düzəliş etmək üçün icazəniz yoxdur' : 'У вас нет прав на редактирование');
       return;
     }
     setEditingProduct(product);
@@ -2400,9 +2410,9 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                     {t('warehouse.finishedGoods') || 'Məhsullar'}
                   </button>
 
-                  {currentStaff?.role !== 'Cashier' && (
+                  {(canViewSuppliers || canViewHistory || canManageStocktake) && (
                     <>
-                      {isAdmin && (
+                      {canViewSuppliers && (
                         <button
                           onClick={() => setActiveTab('suppliers')}
                           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${activeTab === 'suppliers'
@@ -2415,31 +2425,35 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                         </button>
                       )}
 
-                      <button
-                        onClick={() => setActiveTab('history')}
-                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${activeTab === 'history'
-                            ? 'bg-white text-merkez-blue shadow-sm'
-                            : 'text-gray-500 hover:text-gray-850'
-                          }`}
-                      >
-                        <Search className="w-3.5 h-3.5" />
-                        {t('warehouse.history') || 'Tarixçə'}
-                      </button>
+                      {canViewHistory && (
+                        <button
+                          onClick={() => setActiveTab('history')}
+                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${activeTab === 'history'
+                              ? 'bg-white text-merkez-blue shadow-sm'
+                              : 'text-gray-500 hover:text-gray-850'
+                            }`}
+                        >
+                          <Search className="w-3.5 h-3.5" />
+                          {t('warehouse.history') || 'Tarixçə'}
+                        </button>
+                      )}
 
-                      <button
-                        onClick={() => setActiveTab('stocktake')}
-                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${activeTab === 'stocktake'
-                            ? 'bg-white text-merkez-blue shadow-sm'
-                            : 'text-gray-500 hover:text-gray-850'
-                          }`}
-                      >
-                        <CheckSquare className="w-3.5 h-3.5" />
-                        {t('warehouse.stocktake') || 'İnventarlaşdırma'}
-                      </button>
+                      {canManageStocktake && (
+                        <button
+                          onClick={() => setActiveTab('stocktake')}
+                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${activeTab === 'stocktake'
+                              ? 'bg-white text-merkez-blue shadow-sm'
+                              : 'text-gray-500 hover:text-gray-850'
+                            }`}
+                        >
+                          <CheckSquare className="w-3.5 h-3.5" />
+                          {t('warehouse.stocktake') || 'İnventarlaşdırma'}
+                        </button>
+                      )}
                     </>
                   )}
 
-                  {(!currentStaff) && (
+                  {canViewReports && (
                     <button
                       onClick={() => setActiveTab('reports')}
                       className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${activeTab === 'reports'
@@ -2452,7 +2466,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                     </button>
                   )}
 
-                  {(!currentStaff || currentStaff?.role === 'Manager') && (
+                  {canManageSettingsAndStaff && (
                     <button
                       onClick={() => setActiveTab('settings')}
                       className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${activeTab === 'settings'
@@ -2483,7 +2497,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                   >
                     <Menu className="w-4 h-4" />
                   </button>
-                  {currentStaff?.role !== 'Cashier' && (
+                  {(canManageProducts || canPerformMovements) && (
                     <>
                       {selectedItems.length > 0 && (
                         <>
@@ -2496,7 +2510,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                           >
                             <Printer className="w-3.5 h-3.5 mr-1.5" /> Seçilənləri Çap Et ({selectedItems.length})
                           </button>
-                          {isAdmin && (
+                          {canManageProducts && (
                             <>
                               <button
                                 onClick={() => {
@@ -2721,7 +2735,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
 
             <div className="grid grid-cols-2 lg:flex lg:flex-nowrap lg:items-center gap-2 w-full lg:w-auto ml-auto shrink-0">
               {/* Main Warehouse Actions */}
-              {currentStaff?.role !== 'Storeman' && currentStaff?.role?.toLowerCase() !== 'master' && activeTab === 'finished' && (
+              {canAccessCashbox && activeTab === 'finished' && (
                 <>
                   <button
                     onClick={() => setShowCashboxModal(true)}
@@ -2742,13 +2756,13 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                 </>
               )}
 
-              {activeTab === 'suppliers' && currentStaff?.role !== 'Cashier' && (
+              {activeTab === 'suppliers' && canViewSuppliers && (
                 <button onClick={() => setShowAddSupplier(true)} className="btn-gradient-primary px-3.5 py-2 h-[38px] rounded-lg text-xs font-bold flex items-center justify-center whitespace-nowrap w-full uppercase active:scale-95">
                   <Plus className="w-3.5 h-3.5 mr-1.5 shrink-0" /> {t('warehouse.addSupplier')}
                 </button>
               )}
 
-              {currentStaff?.role !== 'Cashier' && currentStaff?.role?.toLowerCase() !== 'master' && activeTab === 'finished' && (
+              {canPerformMovements && activeTab === 'finished' && (
                 <>
                   <button
                     id="tour-receive-btn"
@@ -3892,13 +3906,13 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                     </form>
                   )}
 
-                  {activeTab === 'finished' && currentStaff?.role !== 'Cashier' && (
+                  {activeTab === 'finished' && canManageProducts && (
                     <button id="tour-add-product-btn" onClick={() => setShowAddProduct(true)} className="btn-gradient-primary px-4 py-2 rounded-lg text-sm font-bold flex items-center justify-center shrink-0 uppercase active:scale-95">
                       <Plus className="w-4 h-4 mr-1.5 shrink-0" /> {t('warehouse.addProduct')}
                     </button>
                   )}
 
-                  {activeTab === 'raw' && isRestaurantActive && currentStaff?.role !== 'Cashier' && (
+                  {activeTab === 'raw' && isRestaurantActive && canManageProducts && (
                     <button onClick={() => setShowAddIngredient(true)} className="btn-gradient-primary px-4 py-2 rounded-lg text-sm font-bold flex items-center justify-center shrink-0 uppercase active:scale-95">
                       <Plus className="w-4 h-4 mr-1.5 shrink-0" /> {t('warehouse.addIngredient')}
                     </button>
@@ -3959,7 +3973,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                       />
                     </div>
 
-                    {isAdmin && (
+                    {canViewSuppliers && (
                       <div className="w-full sm:w-56 shrink-0">
                         <Dropdown
                           value={supplierFilter}
@@ -4270,7 +4284,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                     <div className="flex flex-col items-center justify-center h-full text-gray-400 gap-3">
                       <FolderTree className="w-12 h-12 text-gray-200" />
                       <p className="font-medium">{t('warehouse.noProductsFound')}</p>
-                      {currentStaff?.role !== 'Cashier' && (
+                      {canManageProducts && (
                         <button onClick={() => setShowAddProduct(true)} className="px-4 py-2 bg-merkez-blue text-white rounded-lg text-sm font-medium hover:bg-blue-600 transition-colors shadow-sm">
                           <Plus className="w-4 h-4 inline mr-1" /> {t('warehouse.addFirstProduct')}
                         </button>
@@ -4297,7 +4311,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                             <th className="font-medium px-2 py-4 whitespace-nowrap">{t('warehouse.thName')}</th>
                             <th className="font-medium px-2 py-4 whitespace-nowrap">{t('warehouse.thBarcode')}</th>
                             <th className="font-medium px-2 py-4 whitespace-nowrap">{t('warehouse.thCategory')}</th>
-                            {isAdmin && (
+                            {canViewSuppliers && (
                               <th className="font-medium px-2 py-4 whitespace-nowrap">{i18n.language === 'az' ? 'Tədarükçü' : 'Поставщик'}</th>
                             )}
                             {canSeeCostAndFactoryPrices && (
@@ -4377,7 +4391,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                               </td>
                               <td className="px-2 py-4 whitespace-nowrap">
                                 <div className="inline-block w-max max-w-none">
-                                  {isAdmin ? (
+                                  {canManageProducts ? (
                                     <Dropdown
                                       value={item.category_id || ''}
                                       onChange={(val) => handleQuickCategoryChange(item.id, val)}
@@ -4412,7 +4426,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                                   )}
                                 </div>
                               </td>
-                              {isAdmin && (
+                              {canViewSuppliers && (
                                 <td className="px-2 py-4">
                                   <div className="inline-block min-w-[130px]">
                                     {(() => {
@@ -4488,7 +4502,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                                         <Printer className="w-3.5 h-3.5 text-gray-500" />
                                         {i18n.language === 'az' ? 'Çap et' : 'Печать'}
                                       </button>
-                                      {isAdmin && (
+                                      {canManageProducts && (
                                         <>
                                           <div className="mx-3 my-1 border-t border-gray-100" />
                                           <button
@@ -4586,7 +4600,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                                       <Printer className="w-3.5 h-3.5 text-gray-500" />
                                       {i18n.language === 'az' ? 'Çap et' : 'Печать'}
                                     </button>
-                                    {isAdmin && (
+                                    {canManageProducts && (
                                       <>
                                         <div className="mx-3 my-1 border-t border-gray-100" />
                                         <button
@@ -4618,7 +4632,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                                   return catName ? (t(`categories.${catName}`, { defaultValue: catName })) : '—';
                                 })()}
                               </span>
-                              {isAdmin && (() => {
+                              {canViewSuppliers && (() => {
                                 const sup = (suppliers || []).find(s => s.id === item.supplier_id);
                                 const supStyle = getSupplierStyle(item.supplier_id);
                                 return sup ? (
@@ -5591,7 +5605,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
       )}
 
       {/* FLOATING BOTTOM ACTION BAR FOR SELECTED PRODUCTS (İcarəyə Ver & Məhsul Sat) - DRAGGABLE */}
-      {selectedItems.length > 0 && activeTab === 'finished' && currentStaff?.role?.toLowerCase() !== 'master' && (
+      {selectedItems.length > 0 && activeTab === 'finished' && (canSellProducts || canViewRepairsAndRentals) && (
         <div
           ref={floatingBarRef}
           onPointerDown={handlePointerDownFloatingBar}
@@ -5627,7 +5641,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
           </div>
 
           {/* İcarəyə Ver */}
-          {currentStaff?.role !== 'Storeman' && (
+          {canViewRepairsAndRentals && (
             <button
               type="button"
               onClick={() => {
@@ -5645,20 +5659,22 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
           )}
 
           {/* Məhsul Sat */}
-          <button
-            type="button"
-            onClick={() => {
-              if (isDraggingBarRef.current) return;
-              setShowSellProduct(true);
-            }}
-            className="btn-gradient-primary text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 shadow-lg shadow-emerald-600/30 active:scale-95 transition-all uppercase tracking-wide cursor-pointer select-none"
-          >
-            <DollarSign className="w-4 h-4 shrink-0" />
-            <span>{i18n.language === 'az' ? 'Məhsul Sat' : i18n.language === 'ru' ? 'Продать товар' : 'Sell Product'}</span>
-            <span className="bg-white/20 text-white text-[10px] px-1.5 py-0.5 rounded-full font-black">
-              {selectedItems.length}
-            </span>
-          </button>
+          {canSellProducts && (
+            <button
+              type="button"
+              onClick={() => {
+                if (isDraggingBarRef.current) return;
+                setShowSellProduct(true);
+              }}
+              className="btn-gradient-primary text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 shadow-lg shadow-emerald-600/30 active:scale-95 transition-all uppercase tracking-wide cursor-pointer select-none"
+            >
+              <DollarSign className="w-4 h-4 shrink-0" />
+              <span>{i18n.language === 'az' ? 'Məhsul Sat' : i18n.language === 'ru' ? 'Продать товар' : 'Sell Product'}</span>
+              <span className="bg-white/20 text-white text-[10px] px-1.5 py-0.5 rounded-full font-black">
+                {selectedItems.length}
+              </span>
+            </button>
+          )}
 
           {/* Deselect / Cancel */}
           <button

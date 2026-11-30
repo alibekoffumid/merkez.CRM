@@ -23,3 +23,4 @@ CREATE POLICY "Users can manage their own daily_cash_balances"
   FOR ALL
   USING (auth.uid() = user_id)
   WITH CHECK (auth.uid() = user_id);
+

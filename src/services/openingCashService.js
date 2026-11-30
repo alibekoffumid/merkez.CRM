@@ -240,3 +240,4 @@ export async function saveOpeningCash(supabase, { userId, warehouseId, dateStr =
     is_set: true
   };
 }
+

@@ -16,7 +16,7 @@ import { rentalService } from './services/rentalService';
 
 const WarehouseAppContent = () => {
   const { t, i18n } = useTranslation();
-  const { profile, loading, activeModules, currentStaff } = useUser();
+  const { profile, loading, activeModules, currentStaff, permissions } = useUser();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
@@ -337,23 +337,27 @@ const WarehouseAppContent = () => {
   }
 
   // 3. Authenticated State: Main Warehouse Module View
-  const isMaster = currentStaff?.role?.toLowerCase() === 'master';
+  const isMaster = permissions.isMaster;
 
   const navTabs = [
-    ...(!isMaster ? [{ id: 'finished', icon: Package, label: t('warehouse.finishedGoods') || 'Готовые товары' }] : []),
+    ...(!isMaster || permissions.canSellProducts || permissions.canManageProducts || permissions.canPerformMovements
+      ? [{ id: 'finished', icon: Package, label: t('warehouse.finishedGoods') || 'Готовые товары' }]
+      : []),
     ...(false && activeModules?.includes('restaurant') && !isMaster ? [{ id: 'raw', icon: FolderTree, label: t('warehouse.ingredients') || 'Ингредиенты' }] : []),
-    ...(currentStaff?.role !== 'Cashier' && !isMaster ? [{ id: 'suppliers', icon: Truck, label: t('warehouse.suppliers') || 'Поставщики' }] : []),
+    ...(permissions.canViewSuppliers ? [{ id: 'suppliers', icon: Truck, label: t('warehouse.suppliers') || 'Поставщики' }] : []),
     ...(!currentStaff && !isMaster ? [{ id: 'files', icon: Folder, label: i18n.language === 'az' ? 'Fayllar' : 'Файлы' }] : []),
-    ...(currentStaff?.role !== 'Storeman' ? [
+    ...(permissions.canViewRepairsAndRentals ? [
       { id: 'repairs', icon: Hammer, label: i18n.language === 'az' ? 'Təmir' : i18n.language === 'ru' ? 'Ремонт' : 'Repairs' },
       { id: 'rentals', icon: KeyRound, label: i18n.language === 'az' ? 'İcarə' : i18n.language === 'ru' ? 'Аренда' : 'Rentals', badge: overdueRentalsCount > 0 ? overdueRentalsCount : null }
     ] : []),
-    ...(!isMaster ? [{ id: 'history', icon: Search, label: t('warehouse.history') || 'История' }] : []),
-    ...(!isMaster ? [{ id: 'stocktake', icon: ClipboardList, label: t('warehouse.stocktake') || 'Инвентаризация' }] : []),
-    ...(!isMaster ? [{ id: 'reports', icon: TrendingUp, label: t('warehouse.reports') || 'Отчеты', badge: lowStockCount > 0 ? lowStockCount : null }] : []),
-    ...((!currentStaff || currentStaff?.role === 'Manager') && !isMaster ? [
+    ...(permissions.canViewHistory ? [{ id: 'history', icon: Search, label: t('warehouse.history') || 'История' }] : []),
+    ...(permissions.canManageStocktake ? [{ id: 'stocktake', icon: ClipboardList, label: t('warehouse.stocktake') || 'Инвентаризация' }] : []),
+    ...(permissions.canViewReports ? [{ id: 'reports', icon: TrendingUp, label: t('warehouse.reports') || 'Отчеты', badge: lowStockCount > 0 ? lowStockCount : null }] : []),
+    ...(permissions.canManageClientsAndDebts ? [
       { id: 'debts', icon: BookOpen, label: t('crm.debtBook') || 'Книга долгов' },
-      { id: 'clients', icon: User, label: i18n.language === 'az' ? 'Müştərilər' : i18n.language === 'ru' ? 'Клиенты' : 'Clients' },
+      { id: 'clients', icon: User, label: i18n.language === 'az' ? 'Müştərilər' : i18n.language === 'ru' ? 'Клиенты' : 'Clients' }
+    ] : []),
+    ...(permissions.canManageSettingsAndStaff ? [
       { id: 'staff', icon: Users, label: i18n.language === 'az' ? 'Heyət' : i18n.language === 'ru' ? 'Персонал' : 'Staff' },
       { id: 'settings', icon: Settings, label: t('common.settings') || 'Настройки' }
     ] : [])

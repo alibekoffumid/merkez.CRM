@@ -13,6 +13,8 @@ import { toast } from 'react-hot-toast';
 import ModalPortal from '../../components/Common/ModalPortal';
 import Dropdown from '../../components/Common/Dropdown';
 import StaffSalaryModal from './StaffSalaryModal';
+import RolePermissionsPanel from './RolePermissionsPanel';
+import StaffPermissionsOverrideModal from './StaffPermissionsOverrideModal';
 
 const AVATAR_GRADIENTS = [
   'from-blue-600 to-indigo-600',
@@ -126,7 +128,7 @@ const getRoleConfig = (role, lang = 'az') => {
 
 const WarehouseStaffManager = () => {
   const { t, i18n } = useTranslation();
-  const { profile, currentStaff } = useUser();
+  const { profile, currentStaff, rolePermissionsMap, setRolePermissionsMap, refreshProfile } = useUser();
   const [loading, setLoading] = useState(true);
   const [staffList, setStaffList] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
@@ -149,7 +151,8 @@ const WarehouseStaffManager = () => {
   const [autoSalary, setAutoSalary] = useState(false);
   const [isSalaryModalOpen, setIsSalaryModalOpen] = useState(false);
   const [selectedStaffForSalary, setSelectedStaffForSalary] = useState(null);
-  const [activeSubTab, setActiveSubTab] = useState('staff'); // 'staff' or 'salaries'
+  const [activeSubTab, setActiveSubTab] = useState('staff'); // 'staff' | 'salaries' | 'permissions'
+  const [overrideModalStaff, setOverrideModalStaff] = useState(null);
   
   const isAdmin = !currentStaff;
   
@@ -364,38 +367,49 @@ const WarehouseStaffManager = () => {
           >
             {i18n.language === 'az' ? 'Məvaciblər' : 'Зарплаты'}
           </button>
+          <button 
+            onClick={() => setActiveSubTab('permissions')}
+            className={`px-4 py-1.5 rounded-md text-xs font-bold transition-all flex items-center gap-1.5 ${activeSubTab === 'permissions' ? 'bg-white shadow-sm text-indigo-700' : 'text-gray-500 hover:text-gray-700'}`}
+          >
+            <Shield className="w-3.5 h-3.5" />
+            {i18n.language === 'az' ? 'Rol İcazələri' : 'Права ролей'}
+          </button>
         </div>
       )}
-      <div className="relative flex-1 w-full max-w-md">
-        <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-        <input 
-          type="text" 
-          placeholder={i18n.language === 'az' ? 'İşçi axtar...' : 'Поиск сотрудников...'}
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          className="w-full pl-10 pr-4 py-2 bg-gray-50 border border-gray-100 rounded-lg text-sm focus:bg-white focus:border-merkez-blue focus:ring-1 focus:ring-merkez-blue transition-colors outline-none font-medium"
-        />
-      </div>
-      <div className="flex bg-gray-100 p-1 rounded-lg shrink-0 items-center">
-        <button
-          onClick={() => setViewMode('cards')}
-          title={i18n.language === 'az' ? 'Kart görünüşü' : 'Вид карточек'}
-          className={`p-1.5 rounded-md transition-all ${viewMode === 'cards' ? 'bg-white shadow-sm text-merkez-blue font-bold' : 'text-gray-400 hover:text-gray-700'}`}
-        >
-          <LayoutGrid className="w-4 h-4" />
-        </button>
-        <button
-          onClick={() => setViewMode('table')}
-          title={i18n.language === 'az' ? 'Cədvəl görünüşü' : 'Вид таблицы'}
-          className={`p-1.5 rounded-md transition-all ${viewMode === 'table' ? 'bg-white shadow-sm text-merkez-blue font-bold' : 'text-gray-400 hover:text-gray-700'}`}
-        >
-          <List className="w-4 h-4" />
-        </button>
-      </div>
+      {activeSubTab !== 'permissions' && (
+        <>
+          <div className="relative flex-1 w-full max-w-md">
+            <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input 
+              type="text" 
+              placeholder={i18n.language === 'az' ? 'İşçi axtar...' : 'Поиск сотрудников...'}
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full pl-10 pr-4 py-2 bg-gray-50 border border-gray-100 rounded-lg text-sm focus:bg-white focus:border-merkez-blue focus:ring-1 focus:ring-merkez-blue transition-colors outline-none font-medium"
+            />
+          </div>
+          <div className="flex bg-gray-100 p-1 rounded-lg shrink-0 items-center">
+            <button
+              onClick={() => setViewMode('cards')}
+              title={i18n.language === 'az' ? 'Kart görünüşü' : 'Вид карточек'}
+              className={`p-1.5 rounded-md transition-all ${viewMode === 'cards' ? 'bg-white shadow-sm text-merkez-blue font-bold' : 'text-gray-400 hover:text-gray-700'}`}
+            >
+              <LayoutGrid className="w-4 h-4" />
+            </button>
+            <button
+              onClick={() => setViewMode('table')}
+              title={i18n.language === 'az' ? 'Cədvəl görünüşü' : 'Вид таблицы'}
+              className={`p-1.5 rounded-md transition-all ${viewMode === 'table' ? 'bg-white shadow-sm text-merkez-blue font-bold' : 'text-gray-400 hover:text-gray-700'}`}
+            >
+              <List className="w-4 h-4" />
+            </button>
+          </div>
+        </>
+      )}
     </div>
   );
 
-  const actionContent = (
+  const actionContent = activeSubTab === 'permissions' ? null : (
     <button
       onClick={handleOpenAdd}
       className="btn-gradient-primary px-4 py-2 h-[38px] rounded-lg text-xs font-bold flex items-center justify-center whitespace-nowrap shrink-0 uppercase active:scale-95"
@@ -412,17 +426,28 @@ const WarehouseStaffManager = () => {
           <div className="flex-1 w-full">
             {topBarContent}
           </div>
-          <div className="shrink-0">
-            {actionContent}
-          </div>
+          {actionContent && (
+            <div className="shrink-0">
+              {actionContent}
+            </div>
+          )}
         </div>
       )}
       {portalTarget && createPortal(topBarContent, portalTarget)}
-      {actionTarget && createPortal(actionContent, actionTarget)}
+      {actionTarget && actionContent && createPortal(actionContent, actionTarget)}
 
       {/* Main Staff Container */}
       <div className="flex-1 bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden flex flex-col">
-        {loading ? (
+        {activeSubTab === 'permissions' && isAdmin ? (
+          <RolePermissionsPanel
+            userId={profile?.tenant_id || profile?.id}
+            rolePermissionsMap={rolePermissionsMap}
+            onUpdated={(savedMap) => {
+              if (setRolePermissionsMap) setRolePermissionsMap(savedMap);
+              if (refreshProfile) refreshProfile();
+            }}
+          />
+        ) : loading ? (
           <div className="flex-1 flex flex-col items-center justify-center text-gray-400">
             <Loader2 className="w-8 h-8 animate-spin mb-4 text-merkez-blue" />
             <p className="font-bold uppercase tracking-widest text-[10px]">{t('common.loading')}</p>
@@ -466,8 +491,22 @@ const WarehouseStaffManager = () => {
                           </span>
                         </div>
 
-                        {/* Edit & Delete Action Buttons */}
+                        {/* Edit, Permissions & Delete Action Buttons */}
                         <div className="flex items-center gap-1 opacity-70 group-hover:opacity-100 transition-opacity">
+                          {isAdmin && (
+                            <button
+                              onClick={() => setOverrideModalStaff(staff)}
+                              title={i18n.language === 'az' ? 'Fərdi icazələr' : 'Индивидуальные права'}
+                              className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${
+                                ((staff.custom_permissions && Object.keys(staff.custom_permissions).length > 0) ||
+                                  (rolePermissionsMap?.__staffOverrides?.[staff.id] && Object.keys(rolePermissionsMap.__staffOverrides[staff.id]).length > 0))
+                                  ? 'text-indigo-600 bg-indigo-50 hover:bg-indigo-100'
+                                  : 'text-gray-400 hover:text-indigo-600 hover:bg-indigo-50'
+                              }`}
+                            >
+                              <Shield className="w-4 h-4" />
+                            </button>
+                          )}
                           <button
                             onClick={() => handleOpenEdit(staff)}
                             title={i18n.language === 'az' ? 'Redaktə et' : 'Редактировать'}
@@ -507,6 +546,16 @@ const WarehouseStaffManager = () => {
                           >
                             {isActive ? (i18n.language === 'az' ? 'Aktiv' : 'Активен') : (i18n.language === 'az' ? 'Deaktiv' : 'Неактивен')}
                           </span>
+                          {((staff.custom_permissions && Object.keys(staff.custom_permissions).length > 0) ||
+                            (rolePermissionsMap?.__staffOverrides?.[staff.id] && Object.keys(rolePermissionsMap.__staffOverrides[staff.id]).length > 0)) && (
+                            <span
+                              title={i18n.language === 'az' ? 'Bu işçi üçün fərdi icazə istisnası təyin edilib' : 'Для сотрудника заданы индивидуальные права'}
+                              className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200"
+                            >
+                              <Shield className="w-2.5 h-2.5" />
+                              {i18n.language === 'az' ? 'Xüsusi icazə' : 'Особые права'}
+                            </span>
+                          )}
                         </div>
                       </div>
 
@@ -672,6 +721,20 @@ const WarehouseStaffManager = () => {
                           )}
                           {activeSubTab === 'staff' && (
                             <>
+                              {isAdmin && (
+                                <button
+                                  onClick={() => setOverrideModalStaff(staff)}
+                                  title={i18n.language === 'az' ? 'Fərdi icazələr' : 'Индивидуальные права'}
+                                  className={`p-1.5 rounded-lg transition-colors ${
+                                    ((staff.custom_permissions && Object.keys(staff.custom_permissions).length > 0) ||
+                                      (rolePermissionsMap?.__staffOverrides?.[staff.id] && Object.keys(rolePermissionsMap.__staffOverrides[staff.id]).length > 0))
+                                      ? 'text-indigo-600 bg-indigo-50 hover:bg-indigo-100'
+                                      : 'text-gray-400 hover:text-indigo-600 hover:bg-indigo-50'
+                                  }`}
+                                >
+                                  <Shield className="w-4 h-4" />
+                                </button>
+                              )}
                               <button 
                                 onClick={() => handleOpenEdit(staff)} 
                                 className="p-1.5 text-gray-400 hover:text-merkez-blue hover:bg-blue-50 rounded-lg transition-colors"
@@ -905,6 +968,22 @@ const WarehouseStaffManager = () => {
         }}
         staff={selectedStaffForSalary}
         onUpdate={fetchStaff}
+      />
+
+      {/* Staff Individual Permissions Override Modal */}
+      <StaffPermissionsOverrideModal
+        isOpen={Boolean(overrideModalStaff)}
+        onClose={() => setOverrideModalStaff(null)}
+        staff={overrideModalStaff}
+        userId={profile?.tenant_id || profile?.id}
+        rolePermissionsMap={rolePermissionsMap}
+        onSaved={(res) => {
+          if (res?.rolePermissionsMap && setRolePermissionsMap) {
+            setRolePermissionsMap(res.rolePermissionsMap);
+          }
+          fetchStaff();
+          if (refreshProfile) refreshProfile();
+        }}
       />
     </div>
   );

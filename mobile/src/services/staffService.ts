@@ -1,6 +1,7 @@
 import { supabase } from '../config/supabase';
 import { StaffMember, StaffPermissions, StaffRole } from '../types';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { resolveMobileEffectivePermissions, RolePermissionsMap } from './permissionsService';
 
 const CURRENT_STAFF_STORAGE_KEY = '@merkez_current_staff_session_v1';
 
@@ -59,61 +60,8 @@ export const staffService = {
     return matches;
   },
 
-  computePermissions(staff: StaffMember | 'owner' | null): StaffPermissions {
-    if (staff === 'owner' || staff === null) {
-      return {
-        canViewCostPrices: true,
-        canManageProducts: true,
-        canPerformMovements: true,
-        canDeleteHistory: true,
-        canViewHistory: true,
-        canViewSupplier: true,
-        canViewStockStats: true,
-        canViewReports: true,
-        isOwnerOrAdmin: true,
-        isManager: true,
-        isStoreman: false,
-        isCashier: false,
-        isHeadCashier: false,
-        isMaster: false,
-      };
-    }
-
-    const role = staff.role;
-    const isOwnerOrAdmin = 
-      role === 'Admin' || 
-      role === 'Owner' || 
-      role === 'Manager' || 
-      role === 'Direktor' || 
-      role === 'Adminstrator' || 
-      role === 'Baş menecer' || 
-      role === 'Mağaza müdiri';
-
-    const canDeleteHistory = role === 'Admin' || role === 'Owner' || role === 'Direktor' || role === 'Adminstrator';
-    const isManager = role === 'Manager' || role === 'Baş menecer' || role === 'Mağaza müdiri' || role === 'Direktor';
-    const isStoreman = role === 'Storeman';
-    const isHeadCashier = role === 'Baş Kassir';
-    const isCashier = role === 'Cashier' || role === 'Kreditor';
-    const isMaster = role === 'Master';
-    const canViewHistory = !isMaster && (!isCashier || isHeadCashier);
-    const canViewReports = isOwnerOrAdmin || isManager;
-
-    return {
-      canViewCostPrices: isOwnerOrAdmin, // Maya and Zavod prices strictly for Owner/Admin/Manager
-      canManageProducts: isOwnerOrAdmin, // Add, edit or delete products
-      canPerformMovements: isOwnerOrAdmin || isStoreman, // Warehouse receipts (Qəbul) and dispatches (Silinmə)
-      canDeleteHistory,
-      canViewHistory,
-      canViewSupplier: isOwnerOrAdmin, // Təchizatçı only visible to Admin/Owner/Manager
-      canViewStockStats: isOwnerOrAdmin, // Total goods and low stock items only visible to Admin/Owner/Manager
-      canViewReports, // Reports (Hesabatlar) for Owner, Admin, Manager, Mağaza müdiri, etc.
-      isOwnerOrAdmin,
-      isManager,
-      isStoreman,
-      isCashier,
-      isHeadCashier,
-      isMaster,
-    };
+  computePermissions(staff: StaffMember | 'owner' | null, rolePermissionsMap: RolePermissionsMap = {}): StaffPermissions {
+    return resolveMobileEffectivePermissions(staff, rolePermissionsMap);
   },
 
   getRoleLabel(role: StaffRole): string {

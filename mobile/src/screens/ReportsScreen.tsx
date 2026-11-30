@@ -434,7 +434,7 @@ export const ReportsScreen: React.FC = () => {
 
         let cashExpSum = 0;
         (expData || []).forEach((exp: any) => {
-          if (exp.category === OPENING_CASH_FALLBACK_CATEGORY) return;
+          if (String(exp.category || '').startsWith('__')) return;
           const desc = String(exp.description || '');
           if (desc.includes('Bank') || desc.includes('Kart')) return;
           cashExpSum += Number(exp.amount || 0);
