@@ -38,6 +38,7 @@ import { supabase } from '../../supabaseClient';
 import { useUser } from '../../core/UserContext';
 import { toast } from 'react-hot-toast';
 import { printThermalExpenseVoucher } from './thermalReceiptService';
+import { getOpeningCash, saveOpeningCash, OPENING_CASH_FALLBACK_CATEGORY } from '../../services/openingCashService';
 
 const EXPENSE_CATEGORIES = [
   { 
@@ -143,6 +144,10 @@ const CashboxExpensesModal = ({ isOpen, onClose, warehouseId, warehouseName }) =
   const [expenses, setExpenses] = useState([]);
   const [todayCashSalesTotal, setTodayCashSalesTotal] = useState(0);
   const [staffAndMasters, setStaffAndMasters] = useState([]);
+  const [openingCash, setOpeningCash] = useState(0);
+  const [openingCashInput, setOpeningCashInput] = useState('');
+  const [openingCashUpdatedBy, setOpeningCashUpdatedBy] = useState(null);
+  const [savingOpeningCash, setSavingOpeningCash] = useState(false);
 
   // Filter & Search
   const [searchQuery, setSearchQuery] = useState('');
@@ -172,7 +177,17 @@ const CashboxExpensesModal = ({ isOpen, onClose, warehouseId, warehouseName }) =
         .order('created_at', { ascending: false });
 
       if (expErr) throw expErr;
-      setExpenses(expData || []);
+      setExpenses((expData || []).filter(e => e.category !== OPENING_CASH_FALLBACK_CATEGORY));
+
+      // 1.1. Fetch today's opening cash balance (cash-only) for this warehouse
+      try {
+        const oc = await getOpeningCash(supabase, profile.id, warehouseId, todayStr);
+        setOpeningCash(oc.opening_cash || 0);
+        setOpeningCashInput(oc.is_set ? String(oc.opening_cash) : '');
+        setOpeningCashUpdatedBy(oc.updated_by || null);
+      } catch (ocErr) {
+        console.warn('Error loading opening cash in CashboxExpensesModal:', ocErr);
+      }
 
       // 2. Fetch today's cash sales from stock_dispatches
       const startOfDay = new Date();
@@ -180,13 +195,19 @@ const CashboxExpensesModal = ({ isOpen, onClose, warehouseId, warehouseName }) =
       const endOfDay = new Date();
       endOfDay.setHours(23, 59, 59, 999);
 
-      const { data: salesDispatches, error: sErr } = await supabase
+      let dispQuery = supabase
         .from('stock_dispatches')
         .select('id, notes, created_at, issued_at')
         .eq('user_id', profile.id)
         .eq('reason', 'sale')
         .gte('created_at', startOfDay.toISOString())
         .lte('created_at', endOfDay.toISOString());
+
+      if (warehouseId) {
+        dispQuery = dispQuery.eq('warehouse_id', warehouseId);
+      }
+
+      const { data: salesDispatches, error: sErr } = await dispQuery;
 
       if (!sErr && salesDispatches) {
         let cashTotal = 0;
@@ -291,10 +312,47 @@ const CashboxExpensesModal = ({ isOpen, onClose, warehouseId, warehouseName }) =
       .reduce((sum, e) => sum + (parseFloat(e.amount) || 0), 0);
   }, [todayEntries]);
 
-  // Actual cash in register = Cash sales - Cash expenses
+  // Actual cash in register = Opening cash + Cash sales - Cash expenses
   const netCashInHand = useMemo(() => {
-    return Math.max(0, todayCashSalesTotal - todayCashExpensesTotal);
-  }, [todayCashSalesTotal, todayCashExpensesTotal]);
+    return Math.max(0, openingCash + todayCashSalesTotal - todayCashExpensesTotal);
+  }, [openingCash, todayCashSalesTotal, todayCashExpensesTotal]);
+
+  const handleSaveOpeningCash = async (e) => {
+    if (e) e.preventDefault();
+    if (!profile?.id) return;
+    const raw = String(openingCashInput || '').trim().replace(',', '.');
+    const parsed = raw === '' ? 0 : parseFloat(raw);
+    if (isNaN(parsed) || parsed < 0) {
+      toast.error(i18n.language === 'az' ? 'Düzgün məbləğ daxil edin' : 'Введите корректную сумму');
+      return;
+    }
+    setSavingOpeningCash(true);
+    try {
+      const staffLabel = (currentStaff && currentStaff !== 'owner')
+        ? (currentStaff.name || currentStaff.username)
+        : (profile?.full_name || profile?.name || 'Kassir');
+      const saved = await saveOpeningCash(supabase, {
+        userId: profile.id,
+        warehouseId,
+        dateStr: todayStr,
+        amount: parsed,
+        staffName: staffLabel
+      });
+      setOpeningCash(saved.opening_cash);
+      setOpeningCashInput(String(saved.opening_cash));
+      setOpeningCashUpdatedBy(saved.updated_by || staffLabel);
+      toast.success(
+        i18n.language === 'az'
+          ? `Səhər açılış kassa qalığı saxlanıldı: ₼${saved.opening_cash.toFixed(2)}`
+          : `Утренний остаток кассы сохранён: ₼${saved.opening_cash.toFixed(2)}`
+      );
+    } catch (err) {
+      console.error('Error saving opening cash:', err);
+      toast.error(err.message || (i18n.language === 'az' ? 'Yadda saxlanılarkən xəta' : 'Ошибка сохранения'));
+    } finally {
+      setSavingOpeningCash(false);
+    }
+  };
 
   // Filtered expenses list
   const filteredExpenses = useMemo(() => {
@@ -492,7 +550,42 @@ const CashboxExpensesModal = ({ isOpen, onClose, warehouseId, warehouseName }) =
           </div>
 
           {/* Top Live Financial Ribbon */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 p-5 border-b border-gray-100 bg-slate-50/60 shrink-0">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 p-5 border-b border-gray-100 bg-slate-50/60 shrink-0">
+            {/* 0. Morning Opening Cash (Editable cash-only start balance) */}
+            <form onSubmit={handleSaveOpeningCash} className="bg-sky-50/70 p-4 rounded-2xl border border-sky-200/80 shadow-2xs flex flex-col justify-between gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-black uppercase tracking-wider text-sky-800 block">
+                  {i18n.language === 'az' ? 'Səhər Açılış (Nağd)' : 'Утренний остаток (Нал)'}
+                </span>
+                {openingCashUpdatedBy && (
+                  <span className="text-[9px] font-bold text-sky-700 bg-sky-100 px-1.5 py-0.5 rounded truncate max-w-[110px]">
+                    {openingCashUpdatedBy}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <div className="relative flex-1">
+                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-black text-sky-700">₼</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={openingCashInput}
+                    onChange={(e) => setOpeningCashInput(e.target.value)}
+                    placeholder="0.00"
+                    className="w-full pl-6 pr-2 py-1.5 bg-white border border-sky-200 rounded-xl text-base font-black text-sky-950 focus:outline-none focus:border-sky-500"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={savingOpeningCash}
+                  className="px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white text-xs font-black rounded-xl transition-colors shrink-0 disabled:opacity-50"
+                >
+                  {savingOpeningCash ? '...' : (i18n.language === 'az' ? 'Saxla' : 'Сохр.')}
+                </button>
+              </div>
+            </form>
+
             {/* 1. Today's Total Cash Inflow (Sales) */}
             <div className="bg-white p-4 rounded-2xl border border-gray-200/80 shadow-2xs flex items-center justify-between">
               <div>
@@ -539,7 +632,9 @@ const CashboxExpensesModal = ({ isOpen, onClose, warehouseId, warehouseName }) =
                   ₼<AnimatedNumber value={netCashInHand} />
                 </div>
                 <span className="text-[10px] font-bold text-amber-100/90 mt-0.5 block">
-                  {i18n.language === 'az' ? 'Təhvil veriləcək faktiki nağd pul' : 'Фактическая сумма к сдаче кассы'}
+                  {i18n.language === 'az'
+                    ? `Açılış (₼${openingCash.toFixed(0)}) + Satış − Xərc`
+                    : `Утро (₼${openingCash.toFixed(0)}) + Нал − Расход`}
                 </span>
               </div>
               <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center text-white shrink-0">

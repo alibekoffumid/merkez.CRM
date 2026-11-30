@@ -3,6 +3,7 @@ import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import ExcelJS from 'exceljs';
 import { robotoAzFont } from './robotoAzFont.js';
+import { getOpeningCash, OPENING_CASH_FALLBACK_CATEGORY } from './openingCashService.js';
 
 /**
  * Azerbaijani Month Names
@@ -623,8 +624,8 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
       .or(`expense_date.eq.${dateStr},and(created_at.gte.${startOfDay.toISOString()},created_at.lte.${endOfDay.toISOString()})`);
 
     if (bExpData && bExpData.length > 0) {
-      storeExpensesList = bExpData;
-      bExpData.forEach(exp => {
+      storeExpensesList = bExpData.filter(exp => exp.category !== OPENING_CASH_FALLBACK_CATEGORY);
+      storeExpensesList.forEach(exp => {
         const amt = Number(exp.amount || 0);
         const desc = String(exp.description || '');
         if (desc.includes('Bank') || desc.includes('Kart')) {
@@ -636,6 +637,19 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
     }
   } catch (bExpErr) {
     console.warn('Error fetching business_expenses for daily report:', bExpErr);
+  }
+
+  // 5.1. Fetch daily opening cash balance (cash-only) for this warehouse & date
+  let openingCash = 0;
+  let openingCashSet = false;
+  let openingCashUpdatedBy = null;
+  try {
+    const ocRes = await getOpeningCash(supabase, userId, warehouseId, dateStr);
+    openingCash = Number(ocRes?.opening_cash || 0);
+    openingCashSet = Boolean(ocRes?.is_set);
+    openingCashUpdatedBy = ocRes?.updated_by || null;
+  } catch (ocErr) {
+    console.warn('Error fetching opening cash for daily report:', ocErr);
   }
 
   // Filter valid and cancelled dispatches matching WarehouseEfficiencyCharts logic
@@ -1328,11 +1342,14 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
     totalOther: Number((totalExpense > 0 ? totalExpense : (storeCashExpenses + storeBankExpenses)).toFixed(2)),
     totalDiscounts: Number(totalDiscounts.toFixed(2)),
 
-    // Store Petty Cash Expenses & Net Cash Balance
+    // Store Petty Cash Expenses & Net Cash Balance (Opening Cash + Cash Sales - Cash Expenses)
+    openingCash: Number(openingCash.toFixed(2)),
+    openingCashSet,
+    openingCashUpdatedBy,
     storeExpenses: storeExpensesList,
     storeCashExpenses: Number(storeCashExpenses.toFixed(2)),
     storeBankExpenses: Number(storeBankExpenses.toFixed(2)),
-    netCashInHand: Number(Math.max(0, totalCash - storeCashExpenses).toFixed(2)),
+    netCashInHand: Number(Math.max(0, openingCash + totalCash - storeCashExpenses).toFixed(2)),
 
     // Strict Security RBAC: null for non-admin roles (cashier, seller, manager)
     isAdmin,
@@ -1589,6 +1606,25 @@ export const generateDailySalesReportHTML = (data, businessInfo = {}, format = '
         <div class="row">
           <span>Orta Çek:</span>
           <span>${data.averageTicket.toFixed(2)} AZN</span>
+        </div>
+
+        <div class="divider"></div>
+        <div class="bold text-center" style="margin-bottom: 3px;">NAĞD KASSA BALANSI</div>
+        <div class="row">
+          <span>Səhər Açılış Qalığı:</span>
+          <span class="bold">${Number(data.openingCash || 0).toFixed(2)} AZN</span>
+        </div>
+        <div class="row">
+          <span>+ Günlük Nağd Satış:</span>
+          <span>${Number(data.totalCash || 0).toFixed(2)} AZN</span>
+        </div>
+        <div class="row">
+          <span>- Kassa Xərcləri:</span>
+          <span>-${Number(data.storeCashExpenses || 0).toFixed(2)} AZN</span>
+        </div>
+        <div class="row bold" style="font-size: 13px; margin-top: 2px;">
+          <span>= GÜN SONU NAĞD:</span>
+          <span>${Number(data.netCashInHand ?? Math.max(0, Number(data.openingCash || 0) + Number(data.totalCash || 0) - Number(data.storeCashExpenses || 0))).toFixed(2)} AZN</span>
         </div>
 
         <div class="divider"></div>
@@ -2182,6 +2218,27 @@ export const generateDailySalesReportHTML = (data, businessInfo = {}, format = '
         </div>
         ` : ''}
 
+        ${mergedOptions.showFinancialSummary !== false ? `
+        <div style="margin: 12px 0 18px 0; padding: 12px 14px; background: #ecfdf5; border: 1.5px solid #a7f3d0; border-radius: 10px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px;">
+          <div>
+            <div style="font-size: 9px; font-weight: 700; text-transform: uppercase; color: #065f46;">Səhər Açılış Qalığı (Nağd)</div>
+            <div style="font-size: 14px; font-weight: 800; color: #064e3b; margin-top: 2px;">${Number(data.openingCash || 0).toFixed(2)} AZN</div>
+          </div>
+          <div>
+            <div style="font-size: 9px; font-weight: 700; text-transform: uppercase; color: #065f46;">+ Günlük Nağd Satış</div>
+            <div style="font-size: 14px; font-weight: 800; color: #047857; margin-top: 2px;">+${Number(data.totalCash || 0).toFixed(2)} AZN</div>
+          </div>
+          <div>
+            <div style="font-size: 9px; font-weight: 700; text-transform: uppercase; color: #9f1239;">- Kassa Xərcləri (Nağd)</div>
+            <div style="font-size: 14px; font-weight: 800; color: #be123c; margin-top: 2px;">-${Number(data.storeCashExpenses || 0).toFixed(2)} AZN</div>
+          </div>
+          <div style="border-left: 1.5px solid #6ee7b7; padding-left: 10px;">
+            <div style="font-size: 9px; font-weight: 800; text-transform: uppercase; color: #047857;">= Gün Sonu Nağd Kassa</div>
+            <div style="font-size: 15px; font-weight: 900; color: #064e3b; margin-top: 2px;">${Number(data.netCashInHand ?? Math.max(0, Number(data.openingCash || 0) + Number(data.totalCash || 0) - Number(data.storeCashExpenses || 0))).toFixed(2)} AZN</div>
+          </div>
+        </div>
+        ` : ''}
+
         <!-- Sold Products Table -->
         <div class="section-header">
           <span>Satılan Məhsulların Xülasəsi (${data.products.length} çeşid)</span>
@@ -2672,11 +2729,11 @@ export const downloadDailySalesReportPDF = async (data, businessInfo = {}, optio
     doc.setFont('Roboto', 'normal');
     doc.setFontSize(7.5);
     doc.setTextColor(75, 85, 99);
-    doc.text(`Kredit: ${data.totalCredit.toFixed(2)} AZN  •  Nisyə: ${data.totalDebt.toFixed(2)} AZN  •  Beh: ${data.totalDeposit.toFixed(2)} AZN  •  Xərc: ${(data.totalExpense || 0).toFixed(2)} AZN  •  Endirim: -${data.totalDiscounts.toFixed(2)} AZN`, 20, 74);
+    doc.text(`Açılış: ${Number(data.openingCash || 0).toFixed(2)} AZN  •  Kassada Nağd: ${Number(data.netCashInHand ?? data.totalCash).toFixed(2)} AZN  •  Kredit: ${data.totalCredit.toFixed(2)} AZN  •  Nisyə: ${data.totalDebt.toFixed(2)} AZN  •  Endirim: -${data.totalDiscounts.toFixed(2)} AZN`, 20, 74);
     if (data.isAdmin !== false && mergedOptions.showProfit !== false && data.totalCostPrice != null) {
       doc.setFont('Roboto', 'bold');
       doc.setTextColor(5, 150, 105);
-      doc.text(`Xalis: ${data.grossProfit.toFixed(2)} AZN (${data.marginPercent}%)`, 146, 74);
+      doc.text(`Xalis: ${data.grossProfit.toFixed(2)} AZN (${data.marginPercent}%)`, 158, 74);
     }
 
     // 3. Products Table
@@ -3172,8 +3229,9 @@ export const downloadDailySalesReportExcel = async (data, businessInfo = {}, opt
     }
 
     // 4. Totals rows matching Screenshot 2
+    const openingCashVal = Number(data.openingCash || 0);
     const grandTotal = Number((runningNagd + runningTerminal + runningKredit + runningKart + runningBorcUsta).toFixed(2));
-    const netCash = Number((runningNagd - runningCixilan).toFixed(2));
+    const netCash = Number(Math.max(0, openingCashVal + runningNagd - runningCixilan).toFixed(2));
 
     // Summary Row 1: ÜMUMİ MƏBLƏĞ
     const sumRow1 = wsLedger.addRow([
@@ -3225,8 +3283,22 @@ export const downloadDailySalesReportExcel = async (data, businessInfo = {}, opt
       }
     });
 
-    // Summary Row 3: 3 NƏTİCƏ / NAĞD
-    const sumRow3 = wsLedger.addRow([3, 'NƏTİCƏ / NAĞD', '', '', '', '', '', netCash, '', '', '']);
+    // Summary Row 3: SƏHƏR AÇILIŞ QALIĞI (NAĞD)
+    const sumRowOpen = wsLedger.addRow([3, 'AÇILIŞ QALIĞI (SƏHƏR NAĞD)', '', '', '', '', '', openingCashVal, data.openingCashUpdatedBy || '', '', '']);
+    sumRowOpen.height = 22;
+    sumRowOpen.eachCell({ includeEmpty: true }, (cell, colNum) => {
+      cell.font = { name: 'Arial', size: 10, bold: true };
+      cell.border = borderThin;
+      if (colNum === 1 || colNum === 9) cell.alignment = { horizontal: 'center', vertical: 'middle' };
+      if (colNum === 8) {
+        cell.alignment = { horizontal: 'right', vertical: 'middle' };
+        cell.numFmt = '#,##0.00 "₼"';
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE0F2FE' } }; // Light sky highlight
+      }
+    });
+
+    // Summary Row 4: 4 NƏTİCƏ / NAĞD (Açılış + Nağd - Çıxılan)
+    const sumRow3 = wsLedger.addRow([4, 'NƏTİCƏ / NAĞD (KASSADA)', '', '', '', '', '', netCash, '', '', '']);
     sumRow3.height = 24;
     sumRow3.eachCell({ includeEmpty: true }, (cell, colNum) => {
       cell.font = { name: 'Arial', size: 10.5, bold: true };

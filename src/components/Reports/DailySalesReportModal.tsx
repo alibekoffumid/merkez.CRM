@@ -40,6 +40,7 @@ import { supabase } from '../../supabaseClient';
 import { printThermalReceipt57mm } from '../../modules/Warehouse/thermalReceiptService';
 import { useUser } from '../../core/UserContext';
 import { toast } from 'react-hot-toast';
+import { saveOpeningCash } from '../../services/openingCashService';
 import {
   fetchDailySalesReportData,
   printDailySalesReport,
@@ -96,6 +97,9 @@ const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
   const [isExportingPDF, setIsExportingPDF] = useState(false);
   const [isExportingExcel, setIsExportingExcel] = useState(false);
   const [selectedReceipt, setSelectedReceipt] = useState<any>(null);
+  const [openingCashInput, setOpeningCashInput] = useState<string>('');
+  const [editingOpeningCash, setEditingOpeningCash] = useState<boolean>(false);
+  const [savingOpeningCash, setSavingOpeningCash] = useState<boolean>(false);
 
   // Report Mode: 'products_only' vs 'detailed'
   const [reportMode, setReportMode] = useState<'detailed' | 'products_only'>('detailed');
@@ -293,6 +297,8 @@ const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
       })();
       const data = await fetchDailySalesReportData(supabase, profile.id, selectedDate, false, currentStaff, targetWhId);
       setReportData(data);
+      setOpeningCashInput(data?.openingCashSet ? String(data.openingCash || 0) : '');
+      setEditingOpeningCash(false);
     } catch (err: any) {
       console.error('Hesabat yüklənərkən xəta:', err);
       toast.error('Günlük hesabat məlumatları yüklənə bilmədi: ' + (err.message || 'Xəta'));
@@ -312,6 +318,37 @@ const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
       );
     } catch (err: any) {
       toast.error('Çap zamanı xəta: ' + err.message);
+    }
+  };
+
+  const handleSaveReportOpeningCash = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!profile?.id) return;
+    const raw = String(openingCashInput || '').trim().replace(',', '.');
+    const parsed = raw === '' ? 0 : parseFloat(raw);
+    if (isNaN(parsed) || parsed < 0) {
+      toast.error('Düzgün məbləğ daxil edin');
+      return;
+    }
+    setSavingOpeningCash(true);
+    try {
+      const targetWhId = warehouseId || activeWarehouse?.id || (() => {
+        try { return localStorage.getItem('warehouse_active_id'); } catch (ex) { return null; }
+      })();
+      await saveOpeningCash(supabase, {
+        userId: profile.id,
+        warehouseId: targetWhId,
+        dateStr: selectedDate,
+        amount: parsed,
+        staffName: businessInfo.cashierName
+      });
+      toast.success(`Səhər açılış kassa qalığı saxlanıldı: ₼${parsed.toFixed(2)}`);
+      setEditingOpeningCash(false);
+      await loadReport();
+    } catch (err: any) {
+      toast.error('Saxlanılarkən xəta: ' + (err.message || 'Xəta'));
+    } finally {
+      setSavingOpeningCash(false);
     }
   };
 
@@ -970,6 +1007,88 @@ const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
                           <div className="text-base font-black text-gray-900 mt-0.5">{reportData.totalItemsCount} vahid</div>
                         </div>
                         <Package className="w-5 h-5 text-gray-300" />
+                      </div>
+                    </div>
+
+                    {/* Cash-only Register Balance Card (Opening Cash + Cash Sales - Cash Expenses = Net End Cash) */}
+                    <div className="bg-gradient-to-br from-emerald-50 via-teal-50/60 to-sky-50/70 border border-emerald-200/80 rounded-3xl p-5 shadow-sm">
+                      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm">
+                            <Banknote className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <div className="text-xs font-black uppercase tracking-wider text-emerald-950">
+                              Nağd Kassa Balansı (Yalnız Nağd Pul)
+                            </div>
+                            <div className="text-[11px] text-emerald-700 font-medium">
+                              Səhər açılış qalığı + Günlük nağd satış − Kassa xərcləri = Gün sonu nağd kassa
+                              {reportData.openingCashUpdatedBy ? ` • Qeyd edən: ${reportData.openingCashUpdatedBy}` : ''}
+                            </div>
+                          </div>
+                        </div>
+
+                        {!editingOpeningCash ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpeningCashInput(String(reportData.openingCash || 0));
+                              setEditingOpeningCash(true);
+                            }}
+                            className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-sky-50 text-sky-700 border border-sky-200 text-xs font-black transition-colors shadow-2xs"
+                          >
+                            {reportData.openingCashSet ? 'Səhər qalığını düzəlt' : '+ Səhər qalığını daxil et'}
+                          </button>
+                        ) : (
+                          <form onSubmit={handleSaveReportOpeningCash} className="flex items-center gap-2">
+                            <div className="relative w-36">
+                              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-black text-sky-700">₼</span>
+                              <input
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                autoFocus
+                                value={openingCashInput}
+                                onChange={(e) => setOpeningCashInput(e.target.value)}
+                                placeholder="0.00"
+                                className="w-full pl-7 pr-2.5 py-1.5 bg-white border border-sky-300 rounded-xl text-sm font-black text-slate-900 focus:outline-none focus:border-sky-600"
+                              />
+                            </div>
+                            <button
+                              type="submit"
+                              disabled={savingOpeningCash}
+                              className="px-3.5 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-black transition-colors disabled:opacity-50"
+                            >
+                              {savingOpeningCash ? '...' : 'Saxla'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingOpeningCash(false)}
+                              className="px-2.5 py-1.5 rounded-xl bg-white border border-gray-200 text-gray-500 hover:text-gray-700 text-xs font-bold"
+                            >
+                              Ləğv
+                            </button>
+                          </form>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                        <div className="bg-white/90 rounded-2xl p-3.5 border border-sky-100">
+                          <div className="text-[10px] font-black uppercase tracking-wider text-sky-700">Səhər Açılış (Nağd)</div>
+                          <div className="text-lg font-black text-sky-950 mt-0.5">{Number(reportData.openingCash || 0).toFixed(2)} ₼</div>
+                        </div>
+                        <div className="bg-white/90 rounded-2xl p-3.5 border border-emerald-100">
+                          <div className="text-[10px] font-black uppercase tracking-wider text-emerald-700">+ Günlük Nağd Satış</div>
+                          <div className="text-lg font-black text-emerald-700 mt-0.5">+{Number(reportData.totalCash || 0).toFixed(2)} ₼</div>
+                        </div>
+                        <div className="bg-white/90 rounded-2xl p-3.5 border border-rose-100">
+                          <div className="text-[10px] font-black uppercase tracking-wider text-rose-700">− Kassa Xərcləri</div>
+                          <div className="text-lg font-black text-rose-600 mt-0.5">−{Number(reportData.storeCashExpenses || 0).toFixed(2)} ₼</div>
+                        </div>
+                        <div className="bg-emerald-600 text-white rounded-2xl p-3.5 shadow-sm">
+                          <div className="text-[10px] font-black uppercase tracking-wider text-emerald-100">= Gün Sonu Nağd Kassa</div>
+                          <div className="text-xl font-black text-white mt-0.5">{Number(reportData.netCashInHand ?? 0).toFixed(2)} ₼</div>
+                        </div>
                       </div>
                     </div>
 

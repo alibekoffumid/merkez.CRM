@@ -34,6 +34,12 @@ import { productService, getActiveUserId } from '../services/productService';
 import { useAuth } from '../context/AuthContext';
 import { Warehouse, Product } from '../types';
 import { WarehousePickerModal } from '../components/WarehousePickerModal';
+import {
+  openingCashService,
+  getLocalDateStr,
+  OPENING_CASH_FALLBACK_CATEGORY,
+} from '../services/openingCashService';
+import { OpeningCashModal } from '../components/OpeningCashModal';
 
 type PeriodType = 'today' | '7days' | '30days' | 'thisMonth' | 'all';
 
@@ -275,7 +281,7 @@ function parseSaleNote(note = '', product: any = null, quantity = 1, isAdmin = t
 }
 
 export const ReportsScreen: React.FC = () => {
-  const { permissions } = useAuth();
+  const { permissions, profile, currentStaff } = useAuth();
   const canSeeCostPrices = permissions?.canViewCostPrices !== false;
 
   const [loading, setLoading] = useState(true);
@@ -292,6 +298,11 @@ export const ReportsScreen: React.FC = () => {
   // Raw data from Supabase (matching web WarehouseReports.jsx)
   const [products, setProducts] = useState<Product[]>([]);
   const [dispatches, setDispatches] = useState<DispatchItem[]>([]);
+  const [openingCash, setOpeningCash] = useState<number>(0);
+  const [openingCashSet, setOpeningCashSet] = useState<boolean>(false);
+  const [openingCashUpdatedBy, setOpeningCashUpdatedBy] = useState<string | null>(null);
+  const [todayCashExpenses, setTodayCashExpenses] = useState<number>(0);
+  const [openingCashModalVisible, setOpeningCashModalVisible] = useState<boolean>(false);
 
   useEffect(() => {
     loadInitialData();
@@ -397,6 +408,41 @@ export const ReportsScreen: React.FC = () => {
         }
       }
       setDispatches(allDisps);
+
+      // 3. Fetch today's opening cash & cash expenses for Cash Register Balance
+      const todayStr = getLocalDateStr();
+      try {
+        const ocWh = targetWId && targetWId !== 'ALL' ? targetWId : undefined;
+        const oc = await openingCashService.getOpeningCash(ocWh, todayStr);
+        setOpeningCash(oc.opening_cash || 0);
+        setOpeningCashSet(Boolean(oc.is_set));
+        setOpeningCashUpdatedBy(oc.updated_by || null);
+      } catch (ocErr) {
+        console.warn('Reports opening cash error:', ocErr);
+      }
+
+      try {
+        const startDay = new Date();
+        startDay.setHours(0, 0, 0, 0);
+        const endDay = new Date();
+        endDay.setHours(23, 59, 59, 999);
+        const { data: expData } = await supabase
+          .from('business_expenses')
+          .select('amount, category, description, expense_date, created_at')
+          .eq('user_id', userId)
+          .or(`expense_date.eq.${todayStr},and(created_at.gte.${startDay.toISOString()},created_at.lte.${endDay.toISOString()})`);
+
+        let cashExpSum = 0;
+        (expData || []).forEach((exp: any) => {
+          if (exp.category === OPENING_CASH_FALLBACK_CATEGORY) return;
+          const desc = String(exp.description || '');
+          if (desc.includes('Bank') || desc.includes('Kart')) return;
+          cashExpSum += Number(exp.amount || 0);
+        });
+        setTodayCashExpenses(cashExpSum);
+      } catch (expErr) {
+        console.warn('Reports business_expenses error:', expErr);
+      }
     } catch (err) {
       console.warn('fetchReportsData error:', err);
     }
@@ -1394,6 +1440,59 @@ export const ReportsScreen: React.FC = () => {
             </View>
           </View>
 
+          {/* 5.2. Cash Register Balance (Today, Cash-Only) */}
+          {period === 'today' && (
+            <View style={[styles.cardBox, styles.cashRegisterCard]}>
+              <View style={styles.cardHeaderRow}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                  <Banknote size={18} color="#0284C7" />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.cardHeaderTitle}>Nağd Kassa Balansı (Bugün)</Text>
+                    {openingCashUpdatedBy ? (
+                      <Text style={{ fontSize: 10, color: '#0369A1', fontWeight: '600' }}>
+                        Açılışı qeyd etdi: {openingCashUpdatedBy}
+                      </Text>
+                    ) : null}
+                  </View>
+                </View>
+                <TouchableOpacity
+                  style={styles.openingEditPill}
+                  onPress={() => setOpeningCashModalVisible(true)}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.openingEditPillText}>
+                    {openingCashSet ? 'Düzəlt' : '+ Açılış daxil et'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.payMethodsList}>
+                <View style={styles.payRow}>
+                  <Text style={styles.payName}>Səhər açılış qalığı (Nağd):</Text>
+                  <Text style={[styles.payVal, { color: '#0369A1' }]}>₼{openingCash.toFixed(2)}</Text>
+                </View>
+                <View style={styles.payRow}>
+                  <Text style={styles.payName}>+ Günlük nağd satış:</Text>
+                  <Text style={[styles.payVal, { color: '#059669' }]}>
+                    +₼{stats.paymentBreakdown.cash.toFixed(2)}
+                  </Text>
+                </View>
+                <View style={styles.payRow}>
+                  <Text style={styles.payName}>− Kassa xərcləri (Nağd):</Text>
+                  <Text style={[styles.payVal, { color: '#DC2626' }]}>
+                    −₼{todayCashExpenses.toFixed(2)}
+                  </Text>
+                </View>
+                <View style={styles.cashBalanceTotalRow}>
+                  <Text style={styles.cashBalanceTotalLabel}>= Kassada yekun nağd:</Text>
+                  <Text style={styles.cashBalanceTotalVal}>
+                    ₼{Math.max(0, openingCash + stats.paymentBreakdown.cash - todayCashExpenses).toFixed(2)}
+                  </Text>
+                </View>
+              </View>
+            </View>
+          )}
+
           {/* 5.5. Sales Channels Breakdown Card */}
           {stats.channelsBreakdown.length > 0 && (
             <View style={styles.cardBox}>
@@ -1526,6 +1625,25 @@ export const ReportsScreen: React.FC = () => {
         activeWarehouseId={selectedWarehouseId}
         onSelectWarehouse={handleSelectWarehouse}
         onClose={() => setWarehousePickerVisible(false)}
+      />
+
+      <OpeningCashModal
+        visible={openingCashModalVisible}
+        onClose={() => setOpeningCashModalVisible(false)}
+        warehouseId={selectedWarehouseId !== 'ALL' ? selectedWarehouseId : undefined}
+        warehouseName={currentWarehouseName}
+        initialAmount={openingCash}
+        updatedBy={openingCashUpdatedBy}
+        staffName={
+          currentStaff === 'owner'
+            ? (profile?.full_name || 'Sahib')
+            : (currentStaff ? currentStaff.name : (profile?.full_name || 'Kassir'))
+        }
+        onSaved={(saved) => {
+          setOpeningCash(saved.opening_cash);
+          setOpeningCashSet(true);
+          setOpeningCashUpdatedBy(saved.updated_by);
+        }}
       />
     </ScrollView>
   );
@@ -1799,6 +1917,43 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '800',
     color: '#111827',
+  },
+  cashRegisterCard: {
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+  },
+  openingEditPill: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#7DD3FC',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  openingEditPillText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#0369A1',
+  },
+  cashBalanceTotalRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 6,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#86EFAC',
+  },
+  cashBalanceTotalLabel: {
+    fontSize: 13,
+    fontWeight: '900',
+    color: '#065F46',
+  },
+  cashBalanceTotalVal: {
+    fontSize: 16,
+    fontWeight: '900',
+    color: '#047857',
   },
   topProdRow: {
     flexDirection: 'row',

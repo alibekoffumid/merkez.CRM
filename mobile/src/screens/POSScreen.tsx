@@ -51,6 +51,8 @@ import { salesService, POSPaymentMethod } from '../services/salesService';
 import { salesChannelService, DEFAULT_SALES_CHANNELS } from '../services/salesChannelService';
 import { SalesChannelPickerModal } from '../components/SalesChannelPickerModal';
 import { RentProductModal } from '../components/RentProductModal';
+import { openingCashService, getLocalDateStr } from '../services/openingCashService';
+import { OpeningCashModal } from '../components/OpeningCashModal';
 import {
   CREDIT_BANKS,
   CreditBank,
@@ -180,6 +182,10 @@ export const POSScreen: React.FC<POSScreenProps> = ({
   const [customChannels, setCustomChannels] = useState<string[]>([]);
   const [channelPickerVisible, setChannelPickerVisible] = useState(false);
   const [rentModalVisible, setRentModalVisible] = useState(false);
+  const [openingCash, setOpeningCash] = useState(0);
+  const [openingCashSet, setOpeningCashSet] = useState(false);
+  const [openingCashUpdatedBy, setOpeningCashUpdatedBy] = useState<string | null>(null);
+  const [openingCashModalVisible, setOpeningCashModalVisible] = useState(false);
 
   const handleOpenRentModal = () => {
     if (cart.length === 0) {
@@ -191,7 +197,20 @@ export const POSScreen: React.FC<POSScreenProps> = ({
 
   useEffect(() => {
     loadSalesChannels();
+    loadOpeningCash();
   }, []);
+
+  const loadOpeningCash = async () => {
+    try {
+      const whId = await productService.getActiveWarehouseId();
+      const oc = await openingCashService.getOpeningCash(whId, getLocalDateStr());
+      setOpeningCash(oc.opening_cash || 0);
+      setOpeningCashSet(Boolean(oc.is_set));
+      setOpeningCashUpdatedBy(oc.updated_by || null);
+    } catch (e) {
+      console.warn('Failed to load opening cash in POSScreen:', e);
+    }
+  };
 
   const loadSalesChannels = async () => {
     try {
@@ -750,6 +769,20 @@ export const POSScreen: React.FC<POSScreenProps> = ({
             <Text style={styles.sub}>Cari çekdə {cart.length} məhsul</Text>
           </View>
           <View style={styles.headerActions}>
+            <TouchableOpacity
+              style={[styles.openingCashBtn, openingCashSet && styles.openingCashBtnSet]}
+              onPress={() => {
+                loadOpeningCash();
+                setOpeningCashModalVisible(true);
+              }}
+              activeOpacity={0.8}
+            >
+              <Banknote size={14} color={openingCashSet ? '#0369A1' : '#475569'} />
+              <Text style={[styles.openingCashBtnText, openingCashSet && styles.openingCashBtnTextSet]}>
+                {openingCashSet ? `Açılış: ₼${openingCash.toFixed(0)}` : 'Səhər kassa'}
+              </Text>
+            </TouchableOpacity>
+
             <TouchableOpacity
               style={styles.printerBtn}
               onPress={() => setPrinterModalVisible(true)}
@@ -2101,6 +2134,23 @@ export const POSScreen: React.FC<POSScreenProps> = ({
           onClearCart();
         }}
       />
+      <OpeningCashModal
+        visible={openingCashModalVisible}
+        onClose={() => setOpeningCashModalVisible(false)}
+        warehouseName={currentWarehouseName}
+        initialAmount={openingCash}
+        updatedBy={openingCashUpdatedBy}
+        staffName={
+          currentStaff === 'owner'
+            ? (profile?.full_name || 'Sahib')
+            : (currentStaff ? currentStaff.name : (profile?.full_name || 'Kassir'))
+        }
+        onSaved={(saved) => {
+          setOpeningCash(saved.opening_cash);
+          setOpeningCashSet(true);
+          setOpeningCashUpdatedBy(saved.updated_by);
+        }}
+      />
     </View>
   );
 };
@@ -2143,6 +2193,29 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+  openingCashBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    height: 38,
+    paddingHorizontal: 10,
+    borderRadius: 12,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+  },
+  openingCashBtnSet: {
+    backgroundColor: '#E0F2FE',
+    borderColor: '#7DD3FC',
+  },
+  openingCashBtnText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#475569',
+  },
+  openingCashBtnTextSet: {
+    color: '#0369A1',
   },
   printerBtn: {
     width: 38,
