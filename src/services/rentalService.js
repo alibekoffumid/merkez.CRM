@@ -182,6 +182,70 @@ export const rentalService = {
   },
 
   /**
+   * Lightweight overdue rentals counter for sidebar/header badges (avoids pulling photos/full catalog)
+   */
+  async getOverdueRentalsCount(warehouseId) {
+    const nowIso = new Date().toISOString();
+    const now = new Date();
+
+    if (hasDedicatedTable) {
+      try {
+        let query = supabase
+          .from('warehouse_rentals')
+          .select('id', { count: 'exact', head: true })
+          .eq('status', 'ACTIVE')
+          .lt('due_date', nowIso);
+
+        if (warehouseId) {
+          query = query.eq('warehouse_id', warehouseId);
+        }
+
+        const { count, error } = await query;
+        if (!error && typeof count === 'number') {
+          if (count > 0) return count;
+          // If warehouse_rentals exists but is empty, also check local cache before fallback
+          const localOverdue = getLocalCache().filter(
+            (r) => (!warehouseId || r.warehouse_id === warehouseId) && r.status === 'ACTIVE' && r.due_date && new Date(r.due_date) < now
+          ).length;
+          return localOverdue;
+        }
+        if (error) hasDedicatedTable = false;
+      } catch (e) {
+        hasDedicatedTable = false;
+      }
+    }
+
+    try {
+      let dQuery = supabase
+        .from('stock_dispatches')
+        .select('id, notes')
+        .eq('reason', 'RENTAL')
+        .order('created_at', { ascending: false })
+        .limit(100);
+
+      if (warehouseId) {
+        dQuery = dQuery.eq('warehouse_id', warehouseId);
+      }
+
+      const { data: dispatches, error: dErr } = await dQuery;
+      if (!dErr && dispatches) {
+        return dispatches.filter((d) => {
+          try {
+            const parsed = typeof d.notes === 'string' && d.notes.startsWith('{') ? JSON.parse(d.notes) : null;
+            return parsed && (parsed.status || 'ACTIVE') === 'ACTIVE' && parsed.due_date && new Date(parsed.due_date) < now;
+          } catch (e) {
+            return false;
+          }
+        }).length;
+      }
+    } catch (e) {}
+
+    return getLocalCache().filter(
+      (r) => (!warehouseId || r.warehouse_id === warehouseId) && r.status === 'ACTIVE' && r.due_date && new Date(r.due_date) < now
+    ).length;
+  },
+
+  /**
    * Create a new rental transaction
    */
   async createRental(rentalData) {

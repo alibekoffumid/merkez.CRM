@@ -455,6 +455,12 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
   currentWarehouseIdRef.current = currentWarehouseId;
   const profileRef = useRef(profile);
   profileRef.current = profile;
+  const activeTabRef = useRef(activeTab);
+  activeTabRef.current = activeTab;
+  const categoriesRef = useRef(categories);
+  categoriesRef.current = categories;
+  const initialFetchWarehouseRef = useRef(null);
+  const loadedHistoryKeyRef = useRef(null);
 
   // Auto-recover data when returning to tab/window if products are empty
   useEffect(() => {
@@ -526,13 +532,34 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
   }, [profile?.id]);
 
   useEffect(() => {
-    if (currentWarehouseId) {
-      fetchProducts();
-      fetchIngredients();
-      fetchReceipts();
-      fetchDispatches();
+    if (!currentWarehouseId) return;
+    if (initialFetchWarehouseRef.current === currentWarehouseId) {
+      initialFetchWarehouseRef.current = null;
+      return;
+    }
+    fetchProducts(currentWarehouseId);
+    if (isRestaurantActive) {
+      fetchIngredients(currentWarehouseId);
+    }
+    loadedHistoryKeyRef.current = null;
+    if (activeTabRef.current === 'history' && profileRef.current?.id) {
+      loadedHistoryKeyRef.current = `${profileRef.current.id}_${currentWarehouseId}`;
+      fetchReceipts(currentWarehouseId);
+      fetchDispatches(currentWarehouseId);
     }
   }, [currentWarehouseId]);
+
+  // Lazy-load history (dispatches & receipts) only when the History tab is opened
+  useEffect(() => {
+    if (activeTab === 'history' && profile?.id && currentWarehouseId) {
+      const hKey = `${profile.id}_${currentWarehouseId}`;
+      if (loadedHistoryKeyRef.current !== hKey) {
+        loadedHistoryKeyRef.current = hKey;
+        fetchReceipts(currentWarehouseId);
+        fetchDispatches(currentWarehouseId);
+      }
+    }
+  }, [activeTab, currentWarehouseId, profile?.id]);
 
   useEffect(() => {
     if (!isRestaurantActive && activeTab === 'raw') {
@@ -565,59 +592,139 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
     }
   }, [warehouses.length]);
 
-  // Realtime updates for products, categories, dispatches and receipts
+  // Scoped, debounced Realtime updates (in-place product patch on UPDATE to avoid full-catalog egress)
   useEffect(() => {
+    if (!profile?.id || !currentWarehouseId) return;
+
+    let prodTimer = null;
+    let catTimer = null;
+    let dispTimer = null;
+    let recTimer = null;
+
+    const scheduleFetch = (timerRefSetter, getter, fn, delay = 2500) => {
+      const existing = getter();
+      if (existing) clearTimeout(existing);
+      timerRefSetter(setTimeout(fn, delay));
+    };
+
     const prodChannel = supabase
-      .channel('warehouse-products')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, () => {
-        fetchProducts();
-      })
+      .channel(`warehouse-products-${currentWarehouseId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'products', filter: `warehouse_id=eq.${currentWarehouseId}` },
+        (payload) => {
+          if (payload?.eventType === 'UPDATE' && payload.new?.id) {
+            const updatedRow = { ...payload.new };
+            if (!canSeeCostAndFactoryPrices) {
+              delete updatedRow.purchase_price;
+              delete updatedRow.factory_price;
+            }
+            if (updatedRow.is_deleted) {
+              setProducts(prev => prev.filter(p => p.id !== updatedRow.id));
+              return;
+            }
+            let foundInState = false;
+            setProducts(prev => prev.map(p => {
+              if (p.id !== updatedRow.id) return p;
+              foundInState = true;
+              const matchedCat = updatedRow.category_id && updatedRow.category_id !== p.category_id
+                ? (categoriesRef.current || []).find(c => c.id === updatedRow.category_id)
+                : null;
+              return {
+                ...p,
+                ...updatedRow,
+                categories: matchedCat ? { name: matchedCat.name } : p.categories
+              };
+            }));
+            if (foundInState) return;
+          }
+          scheduleFetch((t) => { prodTimer = t; }, () => prodTimer, () => fetchProducts(currentWarehouseId), 3000);
+        }
+      )
       .subscribe();
 
     const catChannel = supabase
-      .channel('warehouse-categories')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, () => {
-        fetchCategories();
-      })
+      .channel(`warehouse-categories-${profile.id}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'categories', filter: `user_id=eq.${profile.id}` },
+        () => {
+          scheduleFetch((t) => { catTimer = t; }, () => catTimer, () => fetchCategories(), 3000);
+        }
+      )
       .subscribe();
 
     const dispatchChannel = supabase
-      .channel('warehouse-dispatches')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'stock_dispatches' }, () => {
-        fetchDispatches();
-      })
+      .channel(`warehouse-dispatches-${currentWarehouseId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'stock_dispatches', filter: `warehouse_id=eq.${currentWarehouseId}` },
+        () => {
+          if (activeTabRef.current === 'history') {
+            scheduleFetch((t) => { dispTimer = t; }, () => dispTimer, () => fetchDispatches(currentWarehouseId), 2500);
+          } else {
+            loadedHistoryKeyRef.current = null;
+          }
+        }
+      )
       .subscribe();
 
     const receiptChannel = supabase
-      .channel('warehouse-receipts')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'stock_receipts' }, () => {
-        fetchReceipts();
-      })
+      .channel(`warehouse-receipts-${currentWarehouseId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'stock_receipts', filter: `warehouse_id=eq.${currentWarehouseId}` },
+        () => {
+          if (activeTabRef.current === 'history') {
+            scheduleFetch((t) => { recTimer = t; }, () => recTimer, () => fetchReceipts(currentWarehouseId), 2500);
+          } else {
+            loadedHistoryKeyRef.current = null;
+          }
+        }
+      )
       .subscribe();
 
     return () => {
+      if (prodTimer) clearTimeout(prodTimer);
+      if (catTimer) clearTimeout(catTimer);
+      if (dispTimer) clearTimeout(dispTimer);
+      if (recTimer) clearTimeout(recTimer);
       supabase.removeChannel(prodChannel);
       supabase.removeChannel(catChannel);
       supabase.removeChannel(dispatchChannel);
       supabase.removeChannel(receiptChannel);
     };
-  }, []);
+  }, [profile?.id, currentWarehouseId, canSeeCostAndFactoryPrices]);
 
   const fetchAll = async () => {
     setLoading(true);
     setLoadingProducts(true);
     // Fetch warehouses first to get the current context
     const activeWId = await fetchWarehouses();
-    await Promise.all([
+    if (activeWId) {
+      initialFetchWarehouseRef.current = activeWId;
+    }
+
+    const tasks = [
       fetchCategories(),
       fetchProducts(activeWId),
-      fetchIngredients(activeWId),
-      fetchSuppliers(),
-      fetchReceipts(activeWId),
-      fetchDispatches(activeWId),
-      fetchTransfers(),
-      fetchActiveRepairs()
-    ]);
+      fetchSuppliers()
+    ];
+
+    if (isRestaurantActive) {
+      tasks.push(fetchIngredients(activeWId));
+    }
+    if (canViewRepairsAndRentals) {
+      tasks.push(fetchActiveRepairs());
+    }
+    if (activeTabRef.current === 'history' && profile?.id && activeWId) {
+      loadedHistoryKeyRef.current = `${profile.id}_${activeWId}`;
+      tasks.push(fetchReceipts(activeWId), fetchDispatches(activeWId));
+    } else {
+      loadedHistoryKeyRef.current = null;
+    }
+
+    await Promise.all(tasks);
     setLoading(false);
   };
 
@@ -1559,10 +1666,14 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
       const dStep = 1000;
       let dHasMore = true;
 
+      const dispatchProductCols = canSeeCostAndFactoryPrices
+        ? 'id, name, barcode, category_id, price, purchase_price, unit, stock_quantity'
+        : 'id, name, barcode, category_id, price, unit, stock_quantity';
+
       while (dHasMore) {
         const { data: chunk, error: chunkErr } = await supabase
           .from('stock_dispatches')
-          .select('*, products(id, name, barcode, category_id, price, purchase_price, unit, image_url, stock_quantity)')
+          .select(`*, products(${dispatchProductCols})`)
           .eq('user_id', pId)
           .eq('warehouse_id', wId)
           .order('created_at', { ascending: false })
@@ -1621,7 +1732,6 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                 price: p.price,
                 purchase_price: p.purchase_price,
                 unit: p.unit,
-                image_url: p.image_url,
                 stock_quantity: p.stock_quantity
               } : null
             };
@@ -5096,7 +5206,8 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
           isOpen={showSellProduct}
           onClose={() => setShowSellProduct(false)}
           onSaleComplete={() => {
-            fetchAll();
+            loadedHistoryKeyRef.current = null;
+            fetchProducts(currentWarehouseId);
             setSelectedItems([]);
           }}
           warehouseId={currentWarehouseId}
@@ -5111,7 +5222,8 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
         warehouseId={currentWarehouseId}
         selectedProducts={selectedProductsList}
         onSuccess={() => {
-          fetchAll();
+          loadedHistoryKeyRef.current = null;
+          fetchProducts(currentWarehouseId);
           setSelectedItems([]);
           setShowRentProduct(false);
         }}

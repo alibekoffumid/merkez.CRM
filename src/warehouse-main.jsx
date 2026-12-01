@@ -78,21 +78,30 @@ const WarehouseAppContent = () => {
 
   useEffect(() => {
     if (!profile) return;
+    const isRestaurant = Array.isArray(activeModules) && activeModules.includes('restaurant');
     const fetchLowStockCount = async () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       try {
         const { data: productsData } = await supabase
           .from('products')
-          .select('id, stock_quantity, critical_stock')
+          .select('stock_quantity, critical_stock')
           .eq('user_id', profile.id)
           .eq('is_deleted', false);
-        
-        const { data: ingredientsData } = await supabase
-          .from('ingredients')
-          .select('id, quantity, min_quantity')
-          .eq('user_id', profile.id);
 
-        const lowProducts = (productsData || []).filter(p => parseFloat(p.stock_quantity || 0) < parseFloat(p.critical_stock || 15)).length;
-        const lowIngredients = (ingredientsData || []).filter(i => parseFloat(i.quantity || 0) < parseFloat(i.min_quantity || 10)).length;
+        const lowProducts = (productsData || []).filter(
+          p => parseFloat(p.stock_quantity || 0) < parseFloat(p.critical_stock || 15)
+        ).length;
+
+        let lowIngredients = 0;
+        if (isRestaurant) {
+          const { data: ingredientsData } = await supabase
+            .from('ingredients')
+            .select('quantity, min_quantity')
+            .eq('user_id', profile.id);
+          lowIngredients = (ingredientsData || []).filter(
+            i => parseFloat(i.quantity || 0) < parseFloat(i.min_quantity || 10)
+          ).length;
+        }
 
         setLowStockCount(lowProducts + lowIngredients);
       } catch (err) {
@@ -100,25 +109,22 @@ const WarehouseAppContent = () => {
       }
     };
     fetchLowStockCount();
-    
-    const interval = setInterval(fetchLowStockCount, 30000);
+
+    const interval = setInterval(fetchLowStockCount, 300000);
     return () => clearInterval(interval);
-  }, [profile]);
+  }, [profile, activeModules]);
 
   useEffect(() => {
     if (!profile) return;
     const fetchRentalsBadge = async () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       try {
-        const list = await rentalService.getRentals();
-        const now = new Date();
-        const count = (list || []).filter(
-          (r) => r.status === 'ACTIVE' && r.due_date && new Date(r.due_date) < now
-        ).length;
-        setOverdueRentalsCount(count);
+        const count = await rentalService.getOverdueRentalsCount();
+        setOverdueRentalsCount(count || 0);
       } catch (e) {}
     };
     fetchRentalsBadge();
-    const interval = setInterval(fetchRentalsBadge, 30000);
+    const interval = setInterval(fetchRentalsBadge, 300000);
     return () => clearInterval(interval);
   }, [profile]);
 
