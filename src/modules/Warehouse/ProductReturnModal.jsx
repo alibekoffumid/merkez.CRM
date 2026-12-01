@@ -819,18 +819,18 @@ const ProductReturnModal = ({
           if (e.target === e.currentTarget && !loading) onClose();
         }}
       >
-        <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full border border-gray-100 overflow-hidden flex flex-col my-auto animate-in zoom-in-95 duration-200 max-h-[94vh]">
+        <div className="bg-white rounded-2xl shadow-2xl max-w-6xl w-full border border-gray-100 overflow-hidden flex flex-col my-auto animate-in zoom-in-95 duration-200 max-h-[94vh] lg:h-[90vh] lg:max-h-[840px]">
           
           {/* Header */}
-          <div className="bg-gradient-to-r from-[#0d1326] via-[#161f3d] to-[#1e2a52] text-white p-5 sm:p-6 relative shrink-0">
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex items-center gap-3.5">
-                <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-amber-500/20 to-orange-500/20 border border-amber-400/30 flex items-center justify-center text-amber-400 shadow-inner shrink-0">
-                  <RotateCcw className="w-6 h-6" />
+          <div className="bg-gradient-to-r from-[#0d1326] via-[#161f3d] to-[#1e2a52] text-white px-5 py-4 relative shrink-0">
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500/20 to-orange-500/20 border border-amber-400/30 flex items-center justify-center text-amber-400 shadow-inner shrink-0">
+                  <RotateCcw className="w-5 h-5" />
                 </div>
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h2 className="text-lg sm:text-xl font-black tracking-tight text-white">
+                    <h2 className="text-base sm:text-lg font-black tracking-tight text-white">
                       {i18n.language === 'az' ? 'Məhsulun Qaytarılması və Dəyişdirilməsi' : 
                        i18n.language === 'ru' ? 'Возврат и обмен товара' : 
                        'Product Return & Exchange'}
@@ -839,7 +839,7 @@ const ProductReturnModal = ({
                       #{sale.id.slice(0, 8).toUpperCase()}
                     </span>
                   </div>
-                  <div className="flex items-center gap-2 mt-1 text-xs text-gray-300 font-medium flex-wrap">
+                  <div className="flex items-center gap-2 mt-0.5 text-xs text-gray-300 font-medium flex-wrap">
                     <span>
                       {i18n.language === 'az' ? 'İlkin Satış Tarixi' : 'Дата продажи'}: {new Date(sale.issued_at || sale.created_at || Date.now()).toLocaleDateString()}
                     </span>
@@ -864,640 +864,664 @@ const ProductReturnModal = ({
             </div>
           </div>
 
-          {/* Modal Body */}
-          <div className="p-4 sm:p-6 overflow-y-auto space-y-5 flex-1">
-            
-            {/* 1. Operation Mode Selection Cards */}
-            <div>
-              <label className="text-[11px] font-black uppercase tracking-wider text-gray-500 mb-2 block">
-                {i18n.language === 'az' ? '1. Əməliyyat Növünü Seçin' : '1. Выберите тип операции'}
-              </label>
+          {/* Modal Body: Split Two-Column Layout on Desktop */}
+          <div className="flex-1 overflow-y-auto lg:overflow-hidden p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 bg-slate-50/40">
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {/* Mode A: Refund */}
-                <button
-                  type="button"
-                  onClick={() => setOperationType('refund')}
-                  className={`p-4 rounded-xl border-2 text-left transition-all flex items-start gap-3 relative ${
-                    operationType === 'refund'
-                      ? 'border-amber-500 bg-amber-50/60 shadow-md shadow-amber-500/10'
-                      : 'border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50/50'
-                  }`}
-                >
-                  <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${
-                    operationType === 'refund' ? 'bg-amber-500 text-white shadow-sm' : 'bg-gray-100 text-gray-500'
-                  }`}>
-                    <Coins className="w-5 h-5" />
-                  </div>
-                  <div className="flex-1">
-                    <div className="flex items-center justify-between">
-                      <span className="font-black text-sm text-gray-900">
-                        {i18n.language === 'az' ? 'Pulu Geri Qaytarmaq' : 'Возврат денег (Refund)'}
-                      </span>
-                      {operationType === 'refund' && (
-                        <CheckCircle2 className="w-4 h-4 text-amber-600" />
-                      )}
-                    </div>
-                    <p className="text-xs text-gray-500 mt-1 leading-snug">
-                      {i18n.language === 'az' 
-                        ? 'Müştəri məhsulu qaytarır və pulunu nağd/kart/borcdan geri alır' 
-                        : 'Клиент возвращает товар и забирает деньги'}
-                    </p>
-                  </div>
-                </button>
-
-                {/* Mode B: Exchange */}
-                <button
-                  type="button"
-                  onClick={() => setOperationType('exchange')}
-                  className={`p-4 rounded-xl border-2 text-left transition-all flex items-start gap-3 relative ${
-                    operationType === 'exchange'
-                      ? 'border-blue-600 bg-blue-50/60 shadow-md shadow-blue-500/10'
-                      : 'border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50/50'
-                  }`}
-                >
-                  <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${
-                    operationType === 'exchange' ? 'bg-blue-600 text-white shadow-sm' : 'bg-gray-100 text-gray-500'
-                  }`}>
-                    <ArrowLeftRight className="w-5 h-5" />
-                  </div>
-                  <div className="flex-1">
-                    <div className="flex items-center justify-between">
-                      <span className="font-black text-sm text-gray-900">
-                        {i18n.language === 'az' ? 'Məhsulu Dəyişdirmək' : 'Обмен на другой товар'}
-                      </span>
-                      {operationType === 'exchange' && (
-                        <CheckCircle2 className="w-4 h-4 text-blue-600" />
-                      )}
-                    </div>
-                    <p className="text-xs text-gray-500 mt-1 leading-snug">
-                      {i18n.language === 'az' 
-                        ? 'Müştəri səhv mal götürüb və yerinə anbardakı başqa məhsulu götürür' 
-                        : 'Клиент ошибся и меняет товар на нужный со склада'}
-                    </p>
-                  </div>
-                </button>
-              </div>
-            </div>
-
-            {/* 2. Original Sold Product Card & Return Quantity */}
-            <div className="bg-gray-50 rounded-xl p-4 border border-gray-200">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-[10px] font-black text-gray-500 uppercase tracking-wider flex items-center gap-1">
-                  <Package className="w-3.5 h-3.5 text-gray-400" />
-                  {i18n.language === 'az' ? 'Qaytarılan Məhsul Məlumatı' : 'Возвращаемый товар'}
-                </span>
-                <span className="text-xs font-bold text-gray-600">
-                  {i18n.language === 'az' ? 'Satış qiyməti' : 'Цена продажи'}: <strong>₼{netPaidPerUnit.toFixed(2)}</strong> / {formatUnitName(prod?.unit, i18n.language)}
-                </span>
-              </div>
-
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-3 rounded-lg border border-gray-200/80">
-                <div>
-                  <h4 className="font-bold text-sm text-gray-900">{prod?.name || 'Məhsul'}</h4>
-                  <div className="flex items-center gap-2 mt-1 text-xs text-gray-500 font-mono">
-                    <span>Barkod: {prod?.barcode || '—'}</span>
-                    <span>•</span>
-                    <span>Satılıb: {soldQty} {formatUnitName(prod?.unit, i18n.language)}</span>
-                    {saleInfo.discount > 0 && (
-                      <>
-                        <span>•</span>
-                        <span className="text-rose-600 font-sans font-bold">Endirim: -₼{saleInfo.discount.toFixed(2)}</span>
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-gray-100">
-                  <div className="flex flex-col items-end">
-                    <span className="text-[10px] font-bold text-gray-400 uppercase">
-                      {i18n.language === 'az' ? 'Qaytarılan say' : 'Кол-во возврата'}
-                    </span>
-                    {soldQty > 1 ? (
-                      <div className="flex items-center gap-1.5 mt-0.5">
-                        <button
-                          type="button"
-                          onClick={() => setReturnQuantity(Math.max(1, returnQuantity - 1))}
-                          className="w-7 h-7 rounded border border-gray-300 bg-gray-50 hover:bg-gray-100 font-bold text-sm flex items-center justify-center"
-                        >
-                          -
-                        </button>
-                        <input
-                          type="number"
-                          min={1}
-                          max={soldQty}
-                          value={returnQuantity}
-                          onChange={(e) => {
-                            const val = parseInt(e.target.value, 10);
-                            if (!isNaN(val)) {
-                              setReturnQuantity(Math.max(1, Math.min(soldQty, val)));
-                            }
-                          }}
-                          className="w-12 h-7 text-center font-black text-sm border border-gray-300 rounded focus:outline-none focus:border-blue-500"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setReturnQuantity(Math.min(soldQty, returnQuantity + 1))}
-                          className="w-7 h-7 rounded border border-gray-300 bg-gray-50 hover:bg-gray-100 font-bold text-sm flex items-center justify-center"
-                        >
-                          +
-                        </button>
-                        <span className="text-xs text-gray-500 ml-1">{formatUnitName(prod?.unit, i18n.language)}</span>
-                      </div>
-                    ) : (
-                      <span className="text-sm font-black text-gray-800">
-                        1 {formatUnitName(prod?.unit, i18n.language)}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="pl-3 border-l border-gray-200 text-right">
-                    <span className="text-[10px] font-bold text-gray-400 uppercase">
-                      {i18n.language === 'az' ? 'Qaytarılan Dəyər' : 'Сумма к возврату'}
-                    </span>
-                    <div className="text-base font-black text-amber-700">
-                      ₼{returnValue.toFixed(2)}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* 3. Reason Selection */}
-            <div>
-              <label className="text-[11px] font-black uppercase tracking-wider text-gray-500 mb-2 block">
-                {i18n.language === 'az' ? '2. Qaytarılma Səbəbini Seçin' : '2. Причина возврата / обмена'}
-              </label>
-
-              <div className="space-y-1.5">
-                {RETURN_REASONS.map((r) => (
-                  <label 
-                    key={r.id}
-                    className={`flex items-center gap-3 p-2.5 rounded-xl border transition-all cursor-pointer text-xs font-bold ${
-                      selectedReasonId === r.id 
-                        ? 'bg-amber-50/70 border-amber-400 text-amber-950 shadow-sm' 
-                        : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="returnReason"
-                      value={r.id}
-                      checked={selectedReasonId === r.id}
-                      onChange={() => setSelectedReasonId(r.id)}
-                      className="text-amber-600 focus:ring-amber-500"
-                    />
-                    <span>{i18n.language === 'az' ? r.labelAz : r.labelRu}</span>
-                  </label>
-                ))}
-              </div>
-
-              {selectedReasonId === 'other' && (
-                <div className="mt-2.5 animate-in fade-in duration-200">
-                  <input
-                    type="text"
-                    placeholder={i18n.language === 'az' ? 'Səbəbi dəqiq qeyd edin...' : 'Укажите точную причину...'}
-                    value={customReasonText}
-                    onChange={(e) => setCustomReasonText(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-amber-300 rounded-xl text-xs focus:outline-none focus:border-amber-500 focus:bg-white transition-all font-medium"
-                    autoFocus
-                  />
-                </div>
-              )}
-            </div>
-
-            {/* 4. DYNAMIC SECTION: Refund Options vs Exchange Options */}
-            {operationType === 'refund' ? (
-              <div className="space-y-4 pt-2 border-t border-gray-100">
-                <label className="text-[11px] font-black uppercase tracking-wider text-gray-500 block">
-                  {i18n.language === 'az' ? '3. Pulun Qaytarılma Üsulu və Anbar Hərəkəti' : '3. Способ возврата денег и склад'}
+            {/* LEFT COLUMN: Operation Mode, Returned Product, Reason & Notes */}
+            <div className="lg:col-span-5 lg:overflow-y-auto lg:pr-1 space-y-3.5">
+              {/* 1. Operation Mode Selection Cards */}
+              <div>
+                <label className="text-[11px] font-black uppercase tracking-wider text-gray-500 mb-1.5 block">
+                  {i18n.language === 'az' ? '1. Əməliyyat Növünü Seçin' : '1. Выберите тип операции'}
                 </label>
 
-                {/* Refund Method Radio Buttons */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <label className={`p-3 rounded-xl border text-center cursor-pointer transition-all ${
-                    refundMethod === 'cash' ? 'border-amber-500 bg-amber-50 font-bold text-amber-900 shadow-sm' : 'border-gray-200 hover:bg-gray-50 text-gray-700'
-                  }`}>
-                    <input
-                      type="radio"
-                      name="refundMethod"
-                      value="cash"
-                      checked={refundMethod === 'cash'}
-                      onChange={() => setRefundMethod('cash')}
-                      className="sr-only"
-                    />
-                    <Coins className="w-4 h-4 mx-auto mb-1 text-amber-600" />
-                    <span className="text-xs">{i18n.language === 'az' ? 'Nağd Kassa' : 'Наличные из кассы'}</span>
-                  </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {/* Mode A: Refund */}
+                  <button
+                    type="button"
+                    onClick={() => setOperationType('refund')}
+                    className={`p-3 rounded-xl border-2 text-left transition-all flex items-start gap-2.5 relative ${
+                      operationType === 'refund'
+                        ? 'border-amber-500 bg-amber-50/70 shadow-sm shadow-amber-500/10'
+                        : 'border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50/50'
+                    }`}
+                  >
+                    <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                      operationType === 'refund' ? 'bg-amber-500 text-white shadow-sm' : 'bg-gray-100 text-gray-500'
+                    }`}>
+                      <Coins className="w-4 h-4" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="font-black text-xs text-gray-900 leading-tight">
+                          {i18n.language === 'az' ? 'Pulu Geri Qaytarmaq' : 'Возврат денег'}
+                        </span>
+                        {operationType === 'refund' && (
+                          <CheckCircle2 className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                        )}
+                      </div>
+                      <p className="text-[11px] text-gray-500 mt-0.5 leading-snug">
+                        {i18n.language === 'az' 
+                          ? 'Müştəri malı qaytarıb pulunu alır' 
+                          : 'Клиент возвращает товар за деньги'}
+                      </p>
+                    </div>
+                  </button>
 
-                  <label className={`p-3 rounded-xl border text-center cursor-pointer transition-all ${
-                    refundMethod === 'card' ? 'border-amber-500 bg-amber-50 font-bold text-amber-900 shadow-sm' : 'border-gray-200 hover:bg-gray-50 text-gray-700'
-                  }`}>
-                    <input
-                      type="radio"
-                      name="refundMethod"
-                      value="card"
-                      checked={refundMethod === 'card'}
-                      onChange={() => setRefundMethod('card')}
-                      className="sr-only"
-                    />
-                    <CreditCard className="w-4 h-4 mx-auto mb-1 text-blue-600" />
-                    <span className="text-xs">{i18n.language === 'az' ? 'Kart / Hesab' : 'Карта / Счет'}</span>
-                  </label>
+                  {/* Mode B: Exchange */}
+                  <button
+                    type="button"
+                    onClick={() => setOperationType('exchange')}
+                    className={`p-3 rounded-xl border-2 text-left transition-all flex items-start gap-2.5 relative ${
+                      operationType === 'exchange'
+                        ? 'border-blue-600 bg-blue-50/70 shadow-sm shadow-blue-500/10'
+                        : 'border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50/50'
+                    }`}
+                  >
+                    <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                      operationType === 'exchange' ? 'bg-blue-600 text-white shadow-sm' : 'bg-gray-100 text-gray-500'
+                    }`}>
+                      <ArrowLeftRight className="w-4 h-4" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="font-black text-xs text-gray-900 leading-tight">
+                          {i18n.language === 'az' ? 'Məhsulu Dəyişdirmək' : 'Обмен товара'}
+                        </span>
+                        {operationType === 'exchange' && (
+                          <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                        )}
+                      </div>
+                      <p className="text-[11px] text-gray-500 mt-0.5 leading-snug">
+                        {i18n.language === 'az' 
+                          ? 'Yerinə başqa məhsul(lar) götürür' 
+                          : 'Меняет на один или несколько товаров'}
+                      </p>
+                    </div>
+                  </button>
+                </div>
+              </div>
 
-                  <label className={`p-3 rounded-xl border text-center cursor-pointer transition-all ${
-                    refundMethod === 'debt' ? 'border-amber-500 bg-amber-50 font-bold text-amber-900 shadow-sm' : 'border-gray-200 hover:bg-gray-50 text-gray-700'
-                  }`}>
-                    <input
-                      type="radio"
-                      name="refundMethod"
-                      value="debt"
-                      checked={refundMethod === 'debt'}
-                      onChange={() => setRefundMethod('debt')}
-                      className="sr-only"
-                    />
-                    <User className="w-4 h-4 mx-auto mb-1 text-purple-600" />
-                    <span className="text-xs">{i18n.language === 'az' ? 'Müştəri Borcundan' : 'Списать с долга'}</span>
-                  </label>
+              {/* 2. Original Sold Product Card & Return Quantity */}
+              <div className="bg-white rounded-xl p-3 border border-gray-200 shadow-2xs">
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-[10px] font-black text-gray-500 uppercase tracking-wider flex items-center gap-1">
+                    <Package className="w-3.5 h-3.5 text-gray-400" />
+                    {i18n.language === 'az' ? 'Qaytarılan Məhsul Məlumatı' : 'Возвращаемый товар'}
+                  </span>
+                  <span className="text-[11px] font-bold text-gray-600">
+                    {i18n.language === 'az' ? 'Satış qiyməti' : 'Цена'}: <strong>₼{netPaidPerUnit.toFixed(2)}</strong> / {formatUnitName(prod?.unit, i18n.language)}
+                  </span>
                 </div>
 
-                {/* Warehouse Stock Checkboxes */}
-                <div className="bg-amber-50/50 rounded-xl p-3 border border-amber-200/60 space-y-2">
-                  <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-gray-800">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-gray-50/80 p-2.5 rounded-lg border border-gray-200/80">
+                  <div className="min-w-0">
+                    <h4 className="font-bold text-xs sm:text-sm text-gray-900 truncate">{prod?.name || 'Məhsul'}</h4>
+                    <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-gray-500 font-mono flex-wrap">
+                      <span>Barkod: {prod?.barcode || '—'}</span>
+                      <span>•</span>
+                      <span>Satılıb: {soldQty} {formatUnitName(prod?.unit, i18n.language)}</span>
+                      {saleInfo.discount > 0 && (
+                        <>
+                          <span>•</span>
+                          <span className="text-rose-600 font-sans font-bold">Endirim: -₼{saleInfo.discount.toFixed(2)}</span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2.5 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-gray-200">
+                    <div className="flex flex-col items-end">
+                      <span className="text-[9px] font-bold text-gray-400 uppercase">
+                        {i18n.language === 'az' ? 'Qaytarılan say' : 'Кол-во'}
+                      </span>
+                      {soldQty > 1 ? (
+                        <div className="flex items-center gap-1 mt-0.5">
+                          <button
+                            type="button"
+                            onClick={() => setReturnQuantity(Math.max(1, returnQuantity - 1))}
+                            className="w-6 h-6 rounded border border-gray-300 bg-white hover:bg-gray-100 font-bold text-xs flex items-center justify-center"
+                          >
+                            -
+                          </button>
+                          <input
+                            type="number"
+                            min={1}
+                            max={soldQty}
+                            value={returnQuantity}
+                            onChange={(e) => {
+                              const val = parseInt(e.target.value, 10);
+                              if (!isNaN(val)) {
+                                setReturnQuantity(Math.max(1, Math.min(soldQty, val)));
+                              }
+                            }}
+                            className="w-10 h-6 text-center font-black text-xs border border-gray-300 rounded bg-white focus:outline-none focus:border-blue-500"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setReturnQuantity(Math.min(soldQty, returnQuantity + 1))}
+                            className="w-6 h-6 rounded border border-gray-300 bg-white hover:bg-gray-100 font-bold text-xs flex items-center justify-center"
+                          >
+                            +
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="text-xs font-black text-gray-800">
+                          1 {formatUnitName(prod?.unit, i18n.language)}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="pl-2.5 border-l border-gray-200 text-right">
+                      <span className="text-[9px] font-bold text-gray-400 uppercase">
+                        {i18n.language === 'az' ? 'Dəyər' : 'Сумма'}
+                      </span>
+                      <div className="text-sm font-black text-amber-700">
+                        ₼{returnValue.toFixed(2)}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* 3. Reason Selection */}
+              <div>
+                <label className="text-[11px] font-black uppercase tracking-wider text-gray-500 mb-1.5 block">
+                  {i18n.language === 'az' ? '2. Qaytarılma Səbəbini Seçin' : '2. Причина возврата / обмена'}
+                </label>
+
+                <div className="space-y-1">
+                  {RETURN_REASONS.map((r) => (
+                    <label 
+                      key={r.id}
+                      className={`flex items-center gap-2.5 px-3 py-2 rounded-xl border transition-all cursor-pointer text-xs font-bold ${
+                        selectedReasonId === r.id 
+                          ? 'bg-amber-50/80 border-amber-400 text-amber-950 shadow-2xs' 
+                          : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="returnReason"
+                        value={r.id}
+                        checked={selectedReasonId === r.id}
+                        onChange={() => setSelectedReasonId(r.id)}
+                        className="text-amber-600 focus:ring-amber-500"
+                      />
+                      <span>{i18n.language === 'az' ? r.labelAz : r.labelRu}</span>
+                    </label>
+                  ))}
+                </div>
+
+                {selectedReasonId === 'other' && (
+                  <div className="mt-2 animate-in fade-in duration-200">
                     <input
-                      type="checkbox"
-                      checked={restoreStock}
-                      onChange={(e) => setRestoreStock(e.target.checked)}
-                      className="rounded text-amber-600 focus:ring-amber-500 w-4 h-4"
+                      type="text"
+                      placeholder={i18n.language === 'az' ? 'Səbəbi dəqiq qeyd edin...' : 'Укажите точную причину...'}
+                      value={customReasonText}
+                      onChange={(e) => setCustomReasonText(e.target.value)}
+                      className="w-full px-3 py-2 bg-white border border-amber-300 rounded-xl text-xs focus:outline-none focus:border-amber-500 transition-all font-medium"
+                      autoFocus
                     />
-                    <span>
-                      {i18n.language === 'az' 
-                        ? `Məhsulu yenidən anbar qalığına qaytar (+${returnQuantity} ${formatUnitName(prod?.unit, i18n.language)})` 
-                        : `Вернуть товар на склад (+${returnQuantity} ${formatUnitName(prod?.unit, i18n.language)})`}
-                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Staff Notes */}
+              <div>
+                <label className="text-[10px] font-black uppercase tracking-wider text-gray-400 mb-1 flex items-center gap-1">
+                  <FileText className="w-3.5 h-3.5" />
+                  {i18n.language === 'az' ? 'Əlavə qeyd və ya şərh (isteğe bağlı)' : 'Примечание (необязательно)'}
+                </label>
+                <textarea
+                  rows={2}
+                  value={staffNote}
+                  onChange={(e) => setStaffNote(e.target.value)}
+                  placeholder={i18n.language === 'az' ? 'Qaytarılma ilə bağlı daxili qeydlər...' : 'Внутренние заметки к возврату...'}
+                  className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs focus:outline-none focus:border-blue-500 transition-all font-medium"
+                />
+              </div>
+            </div>
+
+            {/* RIGHT COLUMN: Dynamic Action Panel (Refund Options OR Exchange Product Picker + Settlement) */}
+            <div className="lg:col-span-7 flex flex-col lg:overflow-y-auto lg:pr-1 bg-white rounded-2xl border border-gray-200/80 p-4 shadow-2xs">
+              {operationType === 'refund' ? (
+                <div className="space-y-4">
+                  <label className="text-[11px] font-black uppercase tracking-wider text-gray-500 block pb-2 border-b border-gray-100">
+                    {i18n.language === 'az' ? '3. Pulun Qaytarılma Üsulu və Anbar Hərəkəti' : '3. Способ возврата денег и склад'}
                   </label>
 
-                  {selectedReasonId === 'defective' && (
-                    <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-red-700 pt-1 border-t border-amber-200/50">
+                  {/* Refund Method Radio Buttons */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <label className={`p-3.5 rounded-xl border text-center cursor-pointer transition-all ${
+                      refundMethod === 'cash' ? 'border-amber-500 bg-amber-50 font-bold text-amber-900 shadow-sm' : 'border-gray-200 hover:bg-gray-50 text-gray-700'
+                    }`}>
+                      <input
+                        type="radio"
+                        name="refundMethod"
+                        value="cash"
+                        checked={refundMethod === 'cash'}
+                        onChange={() => setRefundMethod('cash')}
+                        className="sr-only"
+                      />
+                      <Coins className="w-5 h-5 mx-auto mb-1.5 text-amber-600" />
+                      <span className="text-xs">{i18n.language === 'az' ? 'Nağd Kassa' : 'Наличные из кассы'}</span>
+                    </label>
+
+                    <label className={`p-3.5 rounded-xl border text-center cursor-pointer transition-all ${
+                      refundMethod === 'card' ? 'border-amber-500 bg-amber-50 font-bold text-amber-900 shadow-sm' : 'border-gray-200 hover:bg-gray-50 text-gray-700'
+                    }`}>
+                      <input
+                        type="radio"
+                        name="refundMethod"
+                        value="card"
+                        checked={refundMethod === 'card'}
+                        onChange={() => setRefundMethod('card')}
+                        className="sr-only"
+                      />
+                      <CreditCard className="w-5 h-5 mx-auto mb-1.5 text-blue-600" />
+                      <span className="text-xs">{i18n.language === 'az' ? 'Kart / Hesab' : 'Карта / Счет'}</span>
+                    </label>
+
+                    <label className={`p-3.5 rounded-xl border text-center cursor-pointer transition-all ${
+                      refundMethod === 'debt' ? 'border-amber-500 bg-amber-50 font-bold text-amber-900 shadow-sm' : 'border-gray-200 hover:bg-gray-50 text-gray-700'
+                    }`}>
+                      <input
+                        type="radio"
+                        name="refundMethod"
+                        value="debt"
+                        checked={refundMethod === 'debt'}
+                        onChange={() => setRefundMethod('debt')}
+                        className="sr-only"
+                      />
+                      <User className="w-5 h-5 mx-auto mb-1.5 text-purple-600" />
+                      <span className="text-xs">{i18n.language === 'az' ? 'Müştəri Borcundan' : 'Списать с долга'}</span>
+                    </label>
+                  </div>
+
+                  {/* Warehouse Stock Checkboxes */}
+                  <div className="bg-amber-50/50 rounded-xl p-3.5 border border-amber-200/60 space-y-2.5">
+                    <label className="flex items-center gap-2.5 cursor-pointer text-xs font-bold text-gray-800">
                       <input
                         type="checkbox"
-                        checked={markAsDamaged}
-                        onChange={(e) => setMarkAsDamaged(e.target.checked)}
-                        className="rounded text-red-600 focus:ring-red-500 w-4 h-4"
+                        checked={restoreStock}
+                        onChange={(e) => setRestoreStock(e.target.checked)}
+                        className="rounded text-amber-600 focus:ring-amber-500 w-4 h-4"
                       />
                       <span>
                         {i18n.language === 'az' 
-                          ? 'Məhsulu zədəli/yararsız kimi qeyd et və silinmələrə yaz (Damaged write-off)' 
-                          : 'Списать как дефектный/бракованный товар (Damaged)'}
+                          ? `Məhsulu yenidən anbar qalığına qaytar (+${returnQuantity} ${formatUnitName(prod?.unit, i18n.language)})` 
+                          : `Вернуть товар на склад (+${returnQuantity} ${formatUnitName(prod?.unit, i18n.language)})`}
                       </span>
                     </label>
-                  )}
-                </div>
-              </div>
-            ) : (
-              /* EXCHANGE INTERFACE */
-              <div className="space-y-4 pt-2 border-t border-gray-100">
-                {/* Section Header with Scanner Mode Toggle & Mobile Camera */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-1 border-b border-blue-100/60">
-                  <label className="text-[11px] font-black uppercase tracking-wider text-blue-700 flex items-center gap-1.5">
-                    <Repeat className="w-3.5 h-3.5 text-blue-600" />
-                    <span>{i18n.language === 'az' ? '3. Əvəzinə Götürüləcək Yeni Məhsulları Seçin' : '3. Выберите новый товар (или товары) взамен'}</span>
-                  </label>
 
-                  <div className="flex items-center gap-2.5 self-end sm:self-auto">
-                    {/* Mobile Camera Scan Button */}
-                    <button
-                      type="button"
-                      onClick={() => setShowCameraScanner(true)}
-                      className="flex items-center gap-1.5 bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 px-2.5 py-1 rounded-lg text-xs font-bold transition-all shadow-2xs"
-                      title={i18n.language === 'az' ? 'Kamera ilə skan et' : 'Сканировать камерой'}
-                    >
-                      <Camera className="w-3.5 h-3.5" />
-                      <span>{i18n.language === 'az' ? 'Kamera' : 'Камера'}</span>
-                    </button>
-
-                    {/* Skaner rejimi toggle switch */}
-                    <label className="flex items-center gap-2 cursor-pointer select-none">
-                      <span className="text-xs font-bold text-gray-600">
-                        {i18n.language === 'az' ? 'Skaner rejimi' : 'Режим сканера'}
-                      </span>
-                      <div className="relative">
-                        <input 
+                    {selectedReasonId === 'defective' && (
+                      <label className="flex items-center gap-2.5 cursor-pointer text-xs font-bold text-red-700 pt-2 border-t border-amber-200/50">
+                        <input
                           type="checkbox"
-                          checked={barcodeMode}
-                          onChange={(e) => {
-                            const isChecked = e.target.checked;
-                            setBarcodeMode(isChecked);
-                            try {
-                              localStorage.setItem('crm_exchange_scanner_mode', String(isChecked));
-                            } catch (err) {}
-                            if (isChecked) {
-                              const isMobile = typeof window !== 'undefined' && (window.innerWidth <= 768 || /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent));
-                              if (isMobile) {
-                                setShowCameraScanner(true);
-                              }
-                              setTimeout(() => barcodeInputRef.current?.focus(), 100);
-                            }
-                          }}
-                          className="sr-only peer"
+                          checked={markAsDamaged}
+                          onChange={(e) => setMarkAsDamaged(e.target.checked)}
+                          className="rounded text-red-600 focus:ring-red-500 w-4 h-4"
                         />
-                        <div className="w-8 h-4 bg-gray-200 rounded-full peer peer-checked:bg-blue-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:after:translate-x-4"></div>
-                      </div>
-                    </label>
-                  </div>
-                </div>
-
-                {/* Search / Scan Bar for Exchange */}
-                {barcodeMode ? (
-                  <form onSubmit={handleBarcodeSubmit} className="space-y-2">
-                    <div className="relative">
-                      <Search className="w-4 h-4 text-blue-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                      <input
-                        ref={barcodeInputRef}
-                        type="text"
-                        value={exchangeSearch}
-                        onChange={(e) => setExchangeSearch(e.target.value)}
-                        placeholder={i18n.language === 'az' ? 'Skan edin və ya barkodu yazın (Enter)...' : 'Отсканируйте штрихкод (Enter)...'}
-                        className="w-full pl-10 pr-10 py-3 bg-blue-50/50 border-2 border-blue-400 focus:border-blue-600 rounded-xl text-xs font-bold text-gray-900 placeholder:text-gray-400 focus:outline-none focus:bg-white shadow-2xs transition-all"
-                        autoFocus
-                      />
-                      {searchingProducts && (
-                        <Loader2 className="w-4 h-4 text-blue-600 animate-spin absolute right-3.5 top-1/2 -translate-y-1/2" />
-                      )}
-                    </div>
-                    <p className="text-[11px] text-blue-700 font-medium text-center flex items-center justify-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-blue-500" />
-                      <span>{i18n.language === 'az' ? 'Skaneri məhsula yönəldin və oxudun. O, avtomatik seçiləcək.' : 'Направьте сканер на штрихкод. Товар автоматически выберется на обмен.'}</span>
-                    </p>
-                  </form>
-                ) : (
-                  <div className="relative">
-                    <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      placeholder={i18n.language === 'az' ? 'Yeni məhsulun adı və ya barkodu ilə axtarın...' : 'Поиск нового товара по названию или штрихкоду...'}
-                      value={exchangeSearch}
-                      onChange={(e) => setExchangeSearch(e.target.value)}
-                      className="w-full pl-9 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs focus:outline-none focus:border-blue-500 focus:bg-white transition-all font-medium"
-                    />
-                    {searchingProducts && (
-                      <Loader2 className="w-4 h-4 text-blue-600 animate-spin absolute right-3 top-1/2 -translate-y-1/2" />
+                        <span>
+                          {i18n.language === 'az' 
+                            ? 'Məhsulu zədəli/yararsız kimi qeyd et və silinmələrə yaz (Damaged write-off)' 
+                            : 'Списать как дефектный/бракованный товар (Damaged)'}
+                        </span>
+                      </label>
                     )}
                   </div>
-                )}
 
-                {/* Product Search Results Dropdown List (always available to add 1 or multiple products) */}
-                <div className="border border-gray-200 rounded-xl max-h-44 overflow-y-auto divide-y divide-gray-100 bg-white shadow-inner">
-                  {filteredNewProducts.length === 0 ? (
-                    <div className="p-4 text-center text-xs text-gray-400 font-medium">
-                      {i18n.language === 'az' ? 'Məhsul tapılmadı' : 'Товары не найдены'}
-                    </div>
-                  ) : (
-                    filteredNewProducts.map(p => {
-                      const existingEntry = exchangeItems.find(it => it.product.id === p.id);
-                      return (
-                        <div
-                          key={p.id}
-                          onClick={() => {
-                            addExchangeProduct(p);
-                            setExchangeSearch('');
-                            if (barcodeMode) {
-                              setTimeout(() => barcodeInputRef.current?.focus(), 60);
-                            }
-                          }}
-                          className={`p-2.5 px-3.5 cursor-pointer flex items-center justify-between transition-colors group ${
-                            existingEntry ? 'bg-blue-50/60 hover:bg-blue-100/60' : 'hover:bg-blue-50/70'
-                          }`}
-                        >
-                          <div className="min-w-0 pr-2">
-                            <div className="font-bold text-xs text-gray-900 group-hover:text-blue-700 flex items-center gap-1.5 flex-wrap">
-                              <span className="truncate">{p.name}</span>
-                              {existingEntry && (
-                                <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-blue-600 text-white text-[9px] font-black">
-                                  x{existingEntry.quantity}
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-[10px] text-gray-400 font-mono flex items-center gap-2">
-                              <span>Barkod: {p.barcode || '—'}</span>
-                              <span>•</span>
-                              <span>Qalıq: {Number(p.stock_quantity || 0).toFixed(0)} {formatUnitName(p.unit, i18n.language)}</span>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <div className="text-right font-black text-xs text-gray-900 group-hover:text-blue-700">
-                              ₼{Number(p.price || 0).toFixed(2)}
-                            </div>
-                            <span className="w-6 h-6 rounded-lg bg-blue-50 text-blue-600 group-hover:bg-blue-600 group-hover:text-white flex items-center justify-center transition-colors">
-                              <Plus className="w-3.5 h-3.5" />
-                            </span>
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-
-                {/* Selected Replacement Products Cart */}
-                {exchangeItems.length > 0 && (
-                  <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-3.5 space-y-2.5 animate-in fade-in duration-200">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-black text-blue-700 uppercase tracking-wider">
-                        {i18n.language === 'az'
-                          ? `Seçilmiş Yeni Məhsullar (${exchangeItems.length} növ, ${totalExchangeQty} əd)`
-                          : `Выбранные товары для обмена (${exchangeItems.length} поз., ${totalExchangeQty} шт)`}
+                  {/* Refund Summary Banner */}
+                  <div className="p-4 rounded-xl border border-amber-200 bg-amber-50/40 flex items-center justify-between">
+                    <div>
+                      <div className="text-xs font-black text-amber-900">
+                        {i18n.language === 'az' ? 'Müştəriyə Qaytarılacaq Yekun Məbləğ:' : 'Итоговая сумма возврата:'}
+                      </div>
+                      <span className="text-[11px] text-amber-700 font-medium">
+                        {refundMethod === 'cash'
+                          ? (i18n.language === 'az' ? 'Nağd kassadan çıxılacaq' : 'Будет выдано наличными из кассы')
+                          : refundMethod === 'card'
+                          ? (i18n.language === 'az' ? 'Kart / hesaba qaytarılacaq' : 'Возврат на карту / счёт')
+                          : (i18n.language === 'az' ? 'Müştərinin borcundan silinəcək' : 'Будет списано с долга клиента')}
                       </span>
+                    </div>
+                    <div className="text-2xl font-black text-amber-700">
+                      -₼{returnValue.toFixed(2)}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                /* EXCHANGE INTERFACE */
+                <div className="space-y-3 flex-1 flex flex-col">
+                  {/* Section Header with Scanner Mode Toggle & Mobile Camera */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-blue-100/80">
+                    <label className="text-[11px] font-black uppercase tracking-wider text-blue-700 flex items-center gap-1.5">
+                      <Repeat className="w-3.5 h-3.5 text-blue-600" />
+                      <span>{i18n.language === 'az' ? '3. Əvəzinə Götürüləcək Yeni Məhsulları Seçin' : '3. Выберите новый товар (или товары) взамен'}</span>
+                    </label>
+
+                    <div className="flex items-center gap-2.5 self-end sm:self-auto">
+                      {/* Mobile Camera Scan Button */}
                       <button
                         type="button"
-                        onClick={() => {
-                          setExchangeItems([]);
-                          if (barcodeMode) setTimeout(() => barcodeInputRef.current?.focus(), 80);
-                        }}
-                        className="text-[11px] font-bold text-rose-600 hover:text-rose-700 bg-white border border-rose-200 hover:bg-rose-50 px-2 py-0.5 rounded-lg transition-colors"
+                        onClick={() => setShowCameraScanner(true)}
+                        className="flex items-center gap-1.5 bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 px-2.5 py-1 rounded-lg text-xs font-bold transition-all shadow-2xs"
+                        title={i18n.language === 'az' ? 'Kamera ilə skan et' : 'Сканировать камерой'}
                       >
-                        {i18n.language === 'az' ? 'Hamısını sil' : 'Очистить'}
+                        <Camera className="w-3.5 h-3.5" />
+                        <span>{i18n.language === 'az' ? 'Kamera' : 'Камера'}</span>
                       </button>
-                    </div>
 
-                    <div className="space-y-2">
-                      {exchangeItems.map((exItem) => {
-                        const unitPr = Number(exItem.product?.price || 0);
-                        const rowTotal = Math.round(unitPr * exItem.quantity * 100) / 100;
+                      {/* Skaner rejimi toggle switch */}
+                      <label className="flex items-center gap-2 cursor-pointer select-none">
+                        <span className="text-xs font-bold text-gray-600">
+                          {i18n.language === 'az' ? 'Skaner rejimi' : 'Режим сканера'}
+                        </span>
+                        <div className="relative">
+                          <input 
+                            type="checkbox"
+                            checked={barcodeMode}
+                            onChange={(e) => {
+                              const isChecked = e.target.checked;
+                              setBarcodeMode(isChecked);
+                              try {
+                                localStorage.setItem('crm_exchange_scanner_mode', String(isChecked));
+                              } catch (err) {}
+                              if (isChecked) {
+                                const isMobile = typeof window !== 'undefined' && (window.innerWidth <= 768 || /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent));
+                                if (isMobile) {
+                                  setShowCameraScanner(true);
+                                }
+                                setTimeout(() => barcodeInputRef.current?.focus(), 100);
+                              }
+                            }}
+                            className="sr-only peer"
+                          />
+                          <div className="w-8 h-4 bg-gray-200 rounded-full peer peer-checked:bg-blue-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:after:translate-x-4"></div>
+                        </div>
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* Search / Scan Bar for Exchange */}
+                  {barcodeMode ? (
+                    <form onSubmit={handleBarcodeSubmit} className="space-y-1">
+                      <div className="relative">
+                        <Search className="w-4 h-4 text-blue-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                        <input
+                          ref={barcodeInputRef}
+                          type="text"
+                          value={exchangeSearch}
+                          onChange={(e) => setExchangeSearch(e.target.value)}
+                          placeholder={i18n.language === 'az' ? 'Skan edin və ya məhsul adı / barkod yazın (Enter)...' : 'Отсканируйте штрихкод или введите название (Enter)...'}
+                          className="w-full pl-10 pr-10 py-2.5 bg-blue-50/50 border-2 border-blue-400 focus:border-blue-600 rounded-xl text-xs font-bold text-gray-900 placeholder:text-gray-400 focus:outline-none focus:bg-white shadow-2xs transition-all"
+                          autoFocus
+                        />
+                        {searchingProducts && (
+                          <Loader2 className="w-4 h-4 text-blue-600 animate-spin absolute right-3.5 top-1/2 -translate-y-1/2" />
+                        )}
+                      </div>
+                    </form>
+                  ) : (
+                    <div className="relative">
+                      <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        placeholder={i18n.language === 'az' ? 'Yeni məhsulun adı və ya barkodu ilə axtarın...' : 'Поиск нового товара по названию или штрихкоду...'}
+                        value={exchangeSearch}
+                        onChange={(e) => setExchangeSearch(e.target.value)}
+                        className="w-full pl-9 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs focus:outline-none focus:border-blue-500 focus:bg-white transition-all font-medium"
+                      />
+                      {searchingProducts && (
+                        <Loader2 className="w-4 h-4 text-blue-600 animate-spin absolute right-3 top-1/2 -translate-y-1/2" />
+                      )}
+                    </div>
+                  )}
+
+                  {/* Product Search Results Dropdown List (always available to add 1 or multiple products) */}
+                  <div className="border border-gray-200 rounded-xl max-h-40 overflow-y-auto divide-y divide-gray-100 bg-white shadow-inner">
+                    {filteredNewProducts.length === 0 ? (
+                      <div className="p-4 text-center text-xs text-gray-400 font-medium">
+                        {i18n.language === 'az' ? 'Məhsul tapılmadı' : 'Товары не найдены'}
+                      </div>
+                    ) : (
+                      filteredNewProducts.map(p => {
+                        const existingEntry = exchangeItems.find(it => it.product.id === p.id);
                         return (
                           <div
-                            key={exItem.product.id}
-                            className="bg-white border border-blue-200/80 rounded-lg p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-2xs"
+                            key={p.id}
+                            onClick={() => {
+                              addExchangeProduct(p);
+                              setExchangeSearch('');
+                              if (barcodeMode) {
+                                setTimeout(() => barcodeInputRef.current?.focus(), 60);
+                              }
+                            }}
+                            className={`p-2 px-3 cursor-pointer flex items-center justify-between transition-colors group ${
+                              existingEntry ? 'bg-blue-50/60 hover:bg-blue-100/60' : 'hover:bg-blue-50/70'
+                            }`}
                           >
-                            <div className="min-w-0">
-                              <div className="font-black text-xs sm:text-sm text-gray-900 truncate">
-                                {exItem.product.name}
+                            <div className="min-w-0 pr-2">
+                              <div className="font-bold text-xs text-gray-900 group-hover:text-blue-700 flex items-center gap-1.5 flex-wrap">
+                                <span className="truncate">{p.name}</span>
+                                {existingEntry && (
+                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-blue-600 text-white text-[9px] font-black">
+                                    x{existingEntry.quantity}
+                                  </span>
+                                )}
                               </div>
-                              <div className="text-[10px] text-gray-500 font-mono mt-0.5">
-                                Barkod: {exItem.product.barcode || '—'} • Qalıq: {Number(exItem.product.stock_quantity || 0).toFixed(0)} {formatUnitName(exItem.product.unit, i18n.language)} • ₼{unitPr.toFixed(2)}/{formatUnitName(exItem.product.unit, i18n.language)}
+                              <div className="text-[10px] text-gray-400 font-mono flex items-center gap-2">
+                                <span>Barkod: {p.barcode || '—'}</span>
+                                <span>•</span>
+                                <span>Qalıq: {Number(p.stock_quantity || 0).toFixed(0)} {formatUnitName(p.unit, i18n.language)}</span>
                               </div>
                             </div>
-
-                            <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0">
-                              <div className="flex items-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => updateExchangeItemQty(exItem.product.id, exItem.quantity - 1)}
-                                  className="w-6 h-6 rounded border border-blue-300 bg-white hover:bg-blue-100 font-bold text-xs flex items-center justify-center"
-                                >
-                                  -
-                                </button>
-                                <input
-                                  type="number"
-                                  min={1}
-                                  value={exItem.quantity}
-                                  onChange={(e) => {
-                                    const val = parseInt(e.target.value, 10);
-                                    if (!isNaN(val) && val >= 1) {
-                                      updateExchangeItemQty(exItem.product.id, val);
-                                    }
-                                  }}
-                                  className="w-10 h-6 text-center font-black text-xs border border-blue-300 rounded bg-white"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => updateExchangeItemQty(exItem.product.id, exItem.quantity + 1)}
-                                  className="w-6 h-6 rounded border border-blue-300 bg-white hover:bg-blue-100 font-bold text-xs flex items-center justify-center"
-                                >
-                                  +
-                                </button>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <div className="text-right font-black text-xs text-gray-900 group-hover:text-blue-700">
+                                ₼{Number(p.price || 0).toFixed(2)}
                               </div>
-
-                              <div className="pl-2.5 border-l border-blue-100 text-right min-w-[68px]">
-                                <div className="text-xs sm:text-sm font-black text-blue-900">
-                                  ₼{rowTotal.toFixed(2)}
-                                </div>
-                              </div>
-
-                              <button
-                                type="button"
-                                onClick={() => removeExchangeItem(exItem.product.id)}
-                                className="text-gray-400 hover:text-rose-600 p-1 rounded-md transition-colors"
-                                title={i18n.language === 'az' ? 'Siyahıdan çıxar' : 'Удалить'}
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
+                              <span className="w-6 h-6 rounded-lg bg-blue-50 text-blue-600 group-hover:bg-blue-600 group-hover:text-white flex items-center justify-center transition-colors">
+                                <Plus className="w-3.5 h-3.5" />
+                              </span>
                             </div>
                           </div>
                         );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                {/* Real-Time Price Difference & Settlement Card */}
-                {exchangeItems.length > 0 && (
-                  <div className="p-4 rounded-xl border border-gray-200 bg-gray-50/70 space-y-3">
-                    <div className="flex items-center justify-between text-xs font-bold text-gray-600 pb-2 border-b border-gray-200">
-                      <span>{i18n.language === 'az' ? 'Qaytarılan məhsulun dəyəri:' : 'Сумма возвращаемого товара:'}</span>
-                      <span className="text-gray-900 font-black">₼{returnValue.toFixed(2)}</span>
-                    </div>
-
-                    <div className="flex items-center justify-between text-xs font-bold text-gray-600 pb-2 border-b border-gray-200">
-                      <span>
-                        {exchangeItems.length > 1
-                          ? (i18n.language === 'az' ? `Yeni məhsulların dəyəri (${exchangeItems.length} növ):` : `Сумма новых товаров (${exchangeItems.length}):`)
-                          : (i18n.language === 'az' ? 'Yeni məhsulun dəyəri:' : 'Сумма нового товара:')}
-                      </span>
-                      <span className="text-gray-900 font-black">₼{newProductTotal.toFixed(2)}</span>
-                    </div>
-
-                    {/* DIFFERENCE DISPLAY */}
-                    {priceDifference > 0 ? (
-                      <div className="bg-amber-50 border border-amber-200 p-3 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                        <div>
-                          <div className="text-xs font-black text-amber-900 flex items-center gap-1.5">
-                            <Coins className="w-4 h-4 text-amber-600" />
-                            {i18n.language === 'az' ? 'Müştəri Əlavə Ödəməlidir (Fərq):' : 'Клиент должен доплатить:'}
-                          </div>
-                          <span className="text-[11px] text-amber-700 font-medium">Yeni məhsul daha bahadır</span>
-                        </div>
-                        <div className="text-lg font-black text-amber-800">
-                          +₼{priceDifference.toFixed(2)}
-                        </div>
-                      </div>
-                    ) : priceDifference < 0 ? (
-                      <div className="bg-emerald-50 border border-emerald-200 p-3 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                        <div>
-                          <div className="text-xs font-black text-emerald-900 flex items-center gap-1.5">
-                            <Banknote className="w-4 h-4 text-emerald-600" />
-                            {i18n.language === 'az' ? 'Müştəriyə Qaytarılacaq Qalıq (Fərq):' : 'Магазин возвращает сдачу:'}
-                          </div>
-                          <span className="text-[11px] text-emerald-700 font-medium">Yeni məhsul daha ucuzdur</span>
-                        </div>
-                        <div className="text-lg font-black text-emerald-800">
-                          -₼{Math.abs(priceDifference).toFixed(2)}
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="bg-blue-50 border border-blue-200 p-3 rounded-lg flex items-center justify-between">
-                        <span className="text-xs font-black text-blue-900">
-                          {i18n.language === 'az' ? 'Qiymətlər bərabərdir (Əlavə ödəniş yoxdur)' : 'Цены равны (Доплата 0)'}
-                        </span>
-                        <span className="text-base font-black text-blue-800">₼0.00</span>
-                      </div>
+                      })
                     )}
+                  </div>
 
-                    {/* Payment / Refund Method for Price Difference */}
-                    {priceDifference !== 0 && (
-                      <div className="pt-2">
-                        <span className="text-[10px] font-bold text-gray-500 uppercase block mb-1.5">
-                          {priceDifference > 0 
-                            ? (i18n.language === 'az' ? 'Fərqin ödənilmə üsulu:' : 'Способ доплаты разницы:')
-                            : (i18n.language === 'az' ? 'Qalığın qaytarılma üsulu:' : 'Способ возврата сдачи:')}
+                  {/* Selected Replacement Products Cart */}
+                  {exchangeItems.length > 0 && (
+                    <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-3 space-y-2 animate-in fade-in duration-200">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-black text-blue-700 uppercase tracking-wider">
+                          {i18n.language === 'az'
+                            ? `Seçilmiş Yeni Məhsullar (${exchangeItems.length} növ, ${totalExchangeQty} əd)`
+                            : `Выбранные товары для обмена (${exchangeItems.length} поз., ${totalExchangeQty} шт)`}
                         </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setExchangeItems([]);
+                            if (barcodeMode) setTimeout(() => barcodeInputRef.current?.focus(), 80);
+                          }}
+                          className="text-[11px] font-bold text-rose-600 hover:text-rose-700 bg-white border border-rose-200 hover:bg-rose-50 px-2 py-0.5 rounded-lg transition-colors"
+                        >
+                          {i18n.language === 'az' ? 'Hamısını sil' : 'Очистить'}
+                        </button>
+                      </div>
 
-                        <div className="grid grid-cols-3 gap-2 text-xs">
-                          {['cash', 'card', 'debt'].map((m) => (
-                            <button
-                              key={m}
-                              type="button"
-                              onClick={() => {
-                                if (priceDifference > 0) setDiffPaymentMethod(m);
-                                else setDiffRefundMethod(m);
-                              }}
-                              className={`py-2 px-2.5 rounded-lg border font-bold text-center transition-all ${
-                                (priceDifference > 0 ? diffPaymentMethod === m : diffRefundMethod === m)
-                                  ? 'border-blue-600 bg-blue-50 text-blue-900 shadow-sm'
-                                  : 'border-gray-200 bg-white hover:bg-gray-50 text-gray-600'
-                              }`}
+                      <div className="space-y-1.5 max-h-40 overflow-y-auto pr-0.5">
+                        {exchangeItems.map((exItem) => {
+                          const unitPr = Number(exItem.product?.price || 0);
+                          const rowTotal = Math.round(unitPr * exItem.quantity * 100) / 100;
+                          return (
+                            <div
+                              key={exItem.product.id}
+                              className="bg-white border border-blue-200/80 rounded-lg p-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-2xs"
                             >
-                              {m === 'cash' ? (i18n.language === 'az' ? 'Nağd' : 'Наличные') :
-                               m === 'card' ? (i18n.language === 'az' ? 'Kart' : 'Карта') :
-                               (i18n.language === 'az' ? 'Nisyə/Borc' : 'Долг')}
-                            </button>
-                          ))}
+                              <div className="min-w-0">
+                                <div className="font-black text-xs text-gray-900 truncate">
+                                  {exItem.product.name}
+                                </div>
+                                <div className="text-[10px] text-gray-500 font-mono">
+                                  Barkod: {exItem.product.barcode || '—'} • Qalıq: {Number(exItem.product.stock_quantity || 0).toFixed(0)} • ₼{unitPr.toFixed(2)}/{formatUnitName(exItem.product.unit, i18n.language)}
+                                </div>
+                              </div>
+
+                              <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => updateExchangeItemQty(exItem.product.id, exItem.quantity - 1)}
+                                    className="w-6 h-6 rounded border border-blue-300 bg-white hover:bg-blue-100 font-bold text-xs flex items-center justify-center"
+                                  >
+                                    -
+                                  </button>
+                                  <input
+                                    type="number"
+                                    min={1}
+                                    value={exItem.quantity}
+                                    onChange={(e) => {
+                                      const val = parseInt(e.target.value, 10);
+                                      if (!isNaN(val) && val >= 1) {
+                                        updateExchangeItemQty(exItem.product.id, val);
+                                      }
+                                    }}
+                                    className="w-10 h-6 text-center font-black text-xs border border-blue-300 rounded bg-white"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => updateExchangeItemQty(exItem.product.id, exItem.quantity + 1)}
+                                    className="w-6 h-6 rounded border border-blue-300 bg-white hover:bg-blue-100 font-bold text-xs flex items-center justify-center"
+                                  >
+                                    +
+                                  </button>
+                                </div>
+
+                                <div className="pl-2 border-l border-blue-100 text-right min-w-[64px]">
+                                  <div className="text-xs font-black text-blue-900">
+                                    ₼{rowTotal.toFixed(2)}
+                                  </div>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  onClick={() => removeExchangeItem(exItem.product.id)}
+                                  className="text-gray-400 hover:text-rose-600 p-1 rounded-md transition-colors"
+                                  title={i18n.language === 'az' ? 'Siyahıdan çıxar' : 'Удалить'}
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Real-Time Price Difference & Settlement Card */}
+                  {exchangeItems.length > 0 && (
+                    <div className="p-3.5 rounded-xl border border-gray-200 bg-gray-50/70 space-y-2.5">
+                      <div className="grid grid-cols-2 gap-3 pb-2 border-b border-gray-200 text-xs">
+                        <div className="flex items-center justify-between font-bold text-gray-600">
+                          <span>{i18n.language === 'az' ? 'Qaytarılan:' : 'Возврат:'}</span>
+                          <span className="text-gray-900 font-black">₼{returnValue.toFixed(2)}</span>
+                        </div>
+                        <div className="flex items-center justify-between font-bold text-gray-600 pl-3 border-l border-gray-200">
+                          <span>
+                            {exchangeItems.length > 1
+                              ? (i18n.language === 'az' ? `Yeni (${exchangeItems.length} növ):` : `Новые (${exchangeItems.length}):`)
+                              : (i18n.language === 'az' ? 'Yeni məhsul:' : 'Новый товар:')}
+                          </span>
+                          <span className="text-gray-900 font-black">₼{newProductTotal.toFixed(2)}</span>
                         </div>
                       </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
 
-            {/* 5. Additional Staff Notes */}
-            <div>
-              <label className="text-[10px] font-black uppercase tracking-wider text-gray-400 mb-1 flex items-center gap-1">
-                <FileText className="w-3.5 h-3.5" />
-                {i18n.language === 'az' ? 'Əlavə qeyd və ya şərh (isteğe bağlı)' : 'Примечание (необязательно)'}
-              </label>
-              <textarea
-                rows={2}
-                value={staffNote}
-                onChange={(e) => setStaffNote(e.target.value)}
-                placeholder={i18n.language === 'az' ? 'Qaytarılma ilə bağlı daxili qeydlər...' : 'Внутренние заметки к возврату...'}
-                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs focus:outline-none focus:border-blue-500 focus:bg-white transition-all font-medium"
-              />
+                      {/* DIFFERENCE DISPLAY */}
+                      {priceDifference > 0 ? (
+                        <div className="bg-amber-50 border border-amber-200 p-2.5 rounded-lg flex items-center justify-between gap-2">
+                          <div>
+                            <div className="text-xs font-black text-amber-900 flex items-center gap-1.5">
+                              <Coins className="w-4 h-4 text-amber-600" />
+                              {i18n.language === 'az' ? 'Müştəri Əlavə Ödəməlidir (Fərq):' : 'Клиент должен доплатить:'}
+                            </div>
+                            <span className="text-[10px] text-amber-700 font-medium">
+                              {exchangeItems.length > 1 ? 'Yeni məhsulların cəmi daha bahadır' : 'Yeni məhsul daha bahadır'}
+                            </span>
+                          </div>
+                          <div className="text-lg font-black text-amber-800">
+                            +₼{priceDifference.toFixed(2)}
+                          </div>
+                        </div>
+                      ) : priceDifference < 0 ? (
+                        <div className="bg-emerald-50 border border-emerald-200 p-2.5 rounded-lg flex items-center justify-between gap-2">
+                          <div>
+                            <div className="text-xs font-black text-emerald-900 flex items-center gap-1.5">
+                              <Banknote className="w-4 h-4 text-emerald-600" />
+                              {i18n.language === 'az' ? 'Müştəriyə Qaytarılacaq Qalıq (Fərq):' : 'Магазин возвращает сдачу:'}
+                            </div>
+                            <span className="text-[10px] text-emerald-700 font-medium">
+                              {exchangeItems.length > 1 ? 'Yeni məhsulların cəmi daha ucuzdur' : 'Yeni məhsul daha ucuzdur'}
+                            </span>
+                          </div>
+                          <div className="text-lg font-black text-emerald-800">
+                            -₼{Math.abs(priceDifference).toFixed(2)}
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="bg-blue-50 border border-blue-200 p-2.5 rounded-lg flex items-center justify-between">
+                          <span className="text-xs font-black text-blue-900">
+                            {i18n.language === 'az' ? 'Qiymətlər bərabərdir (Əlavə ödəniş yoxdur)' : 'Цены равны (Доплата 0)'}
+                          </span>
+                          <span className="text-base font-black text-blue-800">₼0.00</span>
+                        </div>
+                      )}
+
+                      {/* Payment / Refund Method for Price Difference */}
+                      {priceDifference !== 0 && (
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+                          <span className="text-[10px] font-bold text-gray-500 uppercase shrink-0">
+                            {priceDifference > 0 
+                              ? (i18n.language === 'az' ? 'Fərqin ödənilmə üsulu:' : 'Способ доплаты:')
+                              : (i18n.language === 'az' ? 'Qalığın qaytarılma üsulu:' : 'Способ возврата:')}
+                          </span>
+
+                          <div className="grid grid-cols-3 gap-2 text-xs flex-1 sm:max-w-xs">
+                            {['cash', 'card', 'debt'].map((m) => (
+                              <button
+                                key={m}
+                                type="button"
+                                onClick={() => {
+                                  if (priceDifference > 0) setDiffPaymentMethod(m);
+                                  else setDiffRefundMethod(m);
+                                }}
+                                className={`py-1.5 px-2 rounded-lg border font-bold text-center transition-all ${
+                                  (priceDifference > 0 ? diffPaymentMethod === m : diffRefundMethod === m)
+                                    ? 'border-blue-600 bg-blue-50 text-blue-900 shadow-sm'
+                                    : 'border-gray-200 bg-white hover:bg-gray-50 text-gray-600'
+                                }`}
+                              >
+                                {m === 'cash' ? (i18n.language === 'az' ? 'Nağd' : 'Наличные') :
+                                 m === 'card' ? (i18n.language === 'az' ? 'Kart' : 'Карта') :
+                                 (i18n.language === 'az' ? 'Nisyə/Borc' : 'Долг')}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
           </div>
 
           {/* Modal Footer */}
-          <div className="bg-gray-50 border-t border-gray-100 px-4 sm:px-6 py-4 flex items-center justify-between gap-3 shrink-0">
+          <div className="bg-gray-50 border-t border-gray-100 px-5 py-3.5 flex items-center justify-between gap-3 shrink-0">
             <button
               type="button"
               onClick={onClose}
