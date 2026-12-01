@@ -663,6 +663,7 @@ export function printThermalReturnReceipt57mm(returnData) {
     refundAmount = 0,
     refundMethod = 'Nağd',
     exchangeItem = null, // { name, barcode, quantity, unit, price, total }
+    exchangeItems = null, // Array of { name, barcode, quantity, unit, price, total }
     priceDifference = 0,
     diffPaymentMethod = 'Nağd',
     notes = '',
@@ -671,6 +672,10 @@ export function printThermalReturnReceipt57mm(returnData) {
   } = returnData;
 
   const isExchange = operationType === 'exchange';
+  const normalizedExchangeItems = Array.isArray(exchangeItems) && exchangeItems.length > 0
+    ? exchangeItems
+    : (exchangeItem ? [exchangeItem] : []);
+  const exchangeTotalValue = normalizedExchangeItems.reduce((sum, it) => sum + Number(it?.total || 0), 0);
   const is80mm = paperWidth === '80mm';
   const widthMm = is80mm ? '72mm' : '48mm';
   const pageSize = is80mm ? '80mm auto' : '58mm auto';
@@ -882,16 +887,24 @@ export function printThermalReturnReceipt57mm(returnData) {
         ` : '<div>—</div>'}
       </div>
 
-      <!-- Exchanged Replacement Item (if exchange) -->
-      ${isExchange && exchangeItem ? `
+      <!-- Exchanged Replacement Items (if exchange) -->
+      ${isExchange && normalizedExchangeItems.length > 0 ? `
         <div class="box-section" style="background: #f0fdf4; border-color: #bbf7d0;">
-          <div class="section-header" style="color: #15803d;">▲ ƏVƏZİNƏ VERİLƏN MƏHSUL</div>
-          <div class="item-row bold">${escapeHtml(exchangeItem.name || 'Yeni Məhsul')}</div>
-          ${exchangeItem.barcode ? `<div style="font-size: 8px; font-family: monospace; color: #555;">Barkod: ${escapeHtml(exchangeItem.barcode)}</div>` : ''}
-          <div class="meta-line" style="margin-top: 2px;">
-            <span>${exchangeItem.quantity || 1} ${exchangeItem.unit || 'əd'} x ₼${Number(exchangeItem.price || 0).toFixed(2)}</span>
-            <span class="bold" style="color: #15803d;">+₼${Number(exchangeItem.total || 0).toFixed(2)}</span>
+          <div class="section-header" style="color: #15803d;">
+            ${normalizedExchangeItems.length > 1
+              ? `▲ ƏVƏZİNƏ VERİLƏN MƏHSULLAR (${normalizedExchangeItems.length})`
+              : '▲ ƏVƏZİNƏ VERİLƏN MƏHSUL'}
           </div>
+          ${normalizedExchangeItems.map((exIt, exIdx) => `
+            <div style="${exIdx > 0 ? 'margin-top: 4px; padding-top: 4px; border-top: 1px dashed #bbf7d0;' : ''}">
+              <div class="item-row bold">${escapeHtml(exIt.name || 'Yeni Məhsul')}</div>
+              ${exIt.barcode ? `<div style="font-size: 8px; font-family: monospace; color: #555;">Barkod: ${escapeHtml(exIt.barcode)}</div>` : ''}
+              <div class="meta-line" style="margin-top: 2px;">
+                <span>${exIt.quantity || 1} ${exIt.unit || 'əd'} x ₼${Number(exIt.price || 0).toFixed(2)}</span>
+                <span class="bold" style="color: #15803d;">+₼${Number(exIt.total || 0).toFixed(2)}</span>
+              </div>
+            </div>
+          `).join('')}
         </div>
       ` : ''}
 
@@ -903,8 +916,8 @@ export function printThermalReturnReceipt57mm(returnData) {
             <span class="bold">₼${Number(returnedItem?.total || refundAmount || 0).toFixed(2)}</span>
           </div>
           <div class="meta-line">
-            <span>Yeni məhsulun dəyəri:</span>
-            <span class="bold">₼${Number(exchangeItem?.total || 0).toFixed(2)}</span>
+            <span>${normalizedExchangeItems.length > 1 ? 'Yeni məhsulların dəyəri:' : 'Yeni məhsulun dəyəri:'}</span>
+            <span class="bold">₼${Number(exchangeTotalValue || 0).toFixed(2)}</span>
           </div>
           <div class="dashed-sep"></div>
           ${priceDifference > 0 ? `

@@ -23,7 +23,9 @@ import {
   Loader2,
   Sparkles,
   Info,
-  Camera
+  Camera,
+  Trash2,
+  Plus
 } from 'lucide-react';
 import ModalPortal from '../../components/Common/ModalPortal';
 import CameraScannerModal from '../../components/Common/CameraScannerModal';
@@ -64,11 +66,10 @@ const ProductReturnModal = ({
   const [markAsDamaged, setMarkAsDamaged] = useState(false);
   const [staffNote, setStaffNote] = useState('');
 
-  // Exchange details
+  // Exchange details (supports 1 or multiple replacement items)
   const [exchangeSearch, setExchangeSearch] = useState('');
   const [warehouseProducts, setWarehouseProducts] = useState(availableProducts);
-  const [selectedNewProduct, setSelectedNewProduct] = useState(null);
-  const [exchangeQuantity, setExchangeQuantity] = useState(1);
+  const [exchangeItems, setExchangeItems] = useState([]); // [{ product, quantity }]
   const [diffPaymentMethod, setDiffPaymentMethod] = useState('cash'); // when customer pays extra
   const [diffRefundMethod, setDiffRefundMethod] = useState('cash');   // when customer receives change
 
@@ -109,6 +110,30 @@ const ProductReturnModal = ({
     } catch (e) {}
   };
 
+  const addExchangeProduct = (productObj) => {
+    if (!productObj?.id) return;
+    setExchangeItems(prev => {
+      const existingIdx = prev.findIndex(it => it.product.id === productObj.id);
+      if (existingIdx >= 0) {
+        return prev.map((it, idx) =>
+          idx === existingIdx ? { ...it, quantity: it.quantity + 1 } : it
+        );
+      }
+      return [...prev, { product: productObj, quantity: 1 }];
+    });
+  };
+
+  const updateExchangeItemQty = (productId, nextQty) => {
+    const qty = Math.max(1, parseInt(nextQty, 10) || 1);
+    setExchangeItems(prev =>
+      prev.map(it => (it.product.id === productId ? { ...it, quantity: qty } : it))
+    );
+  };
+
+  const removeExchangeItem = (productId) => {
+    setExchangeItems(prev => prev.filter(it => it.product.id !== productId));
+  };
+
   // Barcode scan handler for replacement product
   const handleBarcodeScan = async (scannedCode) => {
     const code = String(scannedCode || '').trim();
@@ -145,14 +170,16 @@ const ProductReturnModal = ({
 
     if (matched) {
       playBeep();
-      setSelectedNewProduct(matched);
-      setExchangeQuantity(1);
+      addExchangeProduct(matched);
       setExchangeSearch('');
       toast.success(
         i18n.language === 'az' 
-          ? `Məhsul seçildi: ${matched.name}` 
-          : `Товар выбран: ${matched.name}`
+          ? `Əlavə edildi: ${matched.name}` 
+          : `Добавлен товар: ${matched.name}`
       );
+      if (barcodeMode) {
+        setTimeout(() => barcodeInputRef.current?.focus(), 80);
+      }
     } else {
       toast.error(
         i18n.language === 'az'
@@ -171,10 +198,10 @@ const ProductReturnModal = ({
 
   // Focus barcode input when in exchange mode
   useEffect(() => {
-    if (operationType === 'exchange' && barcodeMode && !selectedNewProduct) {
+    if (operationType === 'exchange' && barcodeMode) {
       setTimeout(() => barcodeInputRef.current?.focus(), 150);
     }
-  }, [operationType, barcodeMode, selectedNewProduct]);
+  }, [operationType, barcodeMode]);
 
   // Parse original sale
   const prod = sale?.products;
@@ -202,8 +229,9 @@ const ProductReturnModal = ({
       setRestoreStock(true);
       setMarkAsDamaged(false);
       setStaffNote('');
-      setSelectedNewProduct(null);
-      setExchangeQuantity(1);
+      setExchangeItems([]);
+      setDiffPaymentMethod('cash');
+      setDiffRefundMethod('cash');
       setExchangeSearch('');
 
       // Fetch warehouse products if needed
@@ -267,10 +295,21 @@ const ProductReturnModal = ({
     ).slice(0, 25);
   }, [warehouseProducts, exchangeSearch]);
 
-  // Financial calculations for exchange
-  const newProductPrice = Number(selectedNewProduct?.price || 0);
-  const newProductTotal = newProductPrice * exchangeQuantity;
-  const priceDifference = newProductTotal - returnValue; // positive = customer pays extra, negative = refund to customer
+  // Financial calculations for exchange (sum of all selected replacement items)
+  const newProductTotal = useMemo(() => {
+    const raw = exchangeItems.reduce((sum, item) => {
+      const price = Number(item.product?.price || 0);
+      const qty = Math.max(1, Number(item.quantity || 1));
+      return sum + price * qty;
+    }, 0);
+    return Math.round(raw * 100) / 100;
+  }, [exchangeItems]);
+
+  const totalExchangeQty = useMemo(() => {
+    return exchangeItems.reduce((sum, item) => sum + Math.max(1, Number(item.quantity || 1)), 0);
+  }, [exchangeItems]);
+
+  const priceDifference = Math.round((newProductTotal - returnValue) * 100) / 100; // positive = customer pays extra, negative = refund to customer
 
   // Reason text
   const getReasonText = () => {
@@ -285,8 +324,8 @@ const ProductReturnModal = ({
 
   // Execute Return or Exchange
   const handleConfirmSubmit = async () => {
-    if (operationType === 'exchange' && !selectedNewProduct) {
-      toast.error(i18n.language === 'az' ? 'Zəhmət olmasa dəyişdiriləcək yeni məhsulu seçin' : 'Пожалуйста, выберите новый товар для обмена');
+    if (operationType === 'exchange' && exchangeItems.length === 0) {
+      toast.error(i18n.language === 'az' ? 'Zəhmət olmasa əvəzinə veriləcək yeni məhsulu (və ya məhsulları) seçin' : 'Пожалуйста, выберите новый товар (или товары) для обмена');
       return;
     }
 
@@ -295,7 +334,7 @@ const ProductReturnModal = ({
       return;
     }
 
-    if (operationType === 'exchange' && exchangeQuantity <= 0) {
+    if (operationType === 'exchange' && exchangeItems.some(it => !it.quantity || it.quantity <= 0)) {
       toast.error(i18n.language === 'az' ? 'Yeni məhsulun miqdarı düzgün deyil' : 'Некорректное количество нового товара');
       return;
     }
@@ -523,9 +562,14 @@ const ProductReturnModal = ({
       }
 
       // ==========================================
-      // FLOW 2: EXCHANGE (Məhsulu Dəyişdirmək)
+      // FLOW 2: EXCHANGE (Məhsulu Dəyişdirmək - 1 və ya bir neçə məhsulla)
       // ==========================================
       if (operationType === 'exchange') {
+        const oldName = prod?.name || 'Məhsul';
+        const allNewNamesSummary = exchangeItems
+          .map(it => `${it.product.name}${it.quantity > 1 ? ` (x${it.quantity})` : ''}`)
+          .join(' + ');
+
         // 1. Return old product stock to warehouse
         if (sale.product_id) {
           const { data: currentOldP } = await supabase
@@ -541,21 +585,23 @@ const ProductReturnModal = ({
             .eq('id', sale.product_id);
         }
 
-        // 2. Decrement replacement product stock in warehouse
-        const { data: currentNewP } = await supabase
-          .from('products')
-          .select('stock_quantity')
-          .eq('id', selectedNewProduct.id)
-          .single();
+        // 2. Decrement replacement products stock in warehouse
+        for (const exItem of exchangeItems) {
+          const { data: currentNewP } = await supabase
+            .from('products')
+            .select('stock_quantity')
+            .eq('id', exItem.product.id)
+            .single();
 
-        const curNewStock = currentNewP ? Number(currentNewP.stock_quantity || 0) : Number(selectedNewProduct.stock_quantity || 0);
-        await supabase
-          .from('products')
-          .update({ stock_quantity: curNewStock - exchangeQuantity })
-          .eq('id', selectedNewProduct.id);
+          const curNewStock = currentNewP ? Number(currentNewP.stock_quantity || 0) : Number(exItem.product.stock_quantity || 0);
+          await supabase
+            .from('products')
+            .update({ stock_quantity: curNewStock - exItem.quantity })
+            .eq('id', exItem.product.id);
+        }
 
         // 3. Log Inbound Receipt (stock_receipts) for the returned item
-        const exchangeReceiptNote = `[Dəyişdirmə - Geri qəbul] Səbəb: ${reasonText} | Əvəzinə verilən məhsul: ${selectedNewProduct.name} (${exchangeQuantity} əd) | Fərq: ₼${priceDifference.toFixed(2)} | Əlaqəli satış: #${sale.id.slice(0, 8).toUpperCase()}`;
+        const exchangeReceiptNote = `[Dəyişdirmə - Geri qəbul] Səbəb: ${reasonText} | Əvəzinə verilən məhsul(lar): ${allNewNamesSummary} | Fərq: ₼${priceDifference.toFixed(2)} | Əlaqəli satış: #${sale.id.slice(0, 8).toUpperCase()}`;
 
         await supabase
           .from('stock_receipts')
@@ -569,11 +615,12 @@ const ProductReturnModal = ({
             warehouse_id: targetWarehouseId
           }]);
 
-        // 4. Update the SAME original ticket (sale.id) in stock_dispatches
-        // NO NEW DISPATCH INSERT! Everything stays inside this ONE main ticket!
-        const payLabel = priceDifference > 0 
+        // 4. Update primary dispatch row (sale.id) with first item & insert extra dispatch rows if > 1 item
+        const payLabel = priceDifference > 0
           ? (diffPaymentMethod === 'cash' ? 'Nağd' : diffPaymentMethod === 'card' ? 'Kart' : 'Nisyə')
-          : (diffRefundMethod === 'cash' ? 'Nağd' : diffRefundMethod === 'card' ? 'Kart' : 'Borc');
+          : priceDifference < 0
+          ? (diffRefundMethod === 'cash' ? 'Nağd' : diffRefundMethod === 'card' ? 'Kart' : 'Borc')
+          : (saleInfo.paymentMethod || 'Nağd');
 
         const diffText = priceDifference > 0
           ? `+₼${priceDifference.toFixed(2)} (Müştəri əlavə ödədi - ${payLabel})`
@@ -581,28 +628,88 @@ const ProductReturnModal = ({
           ? `-₼${Math.abs(priceDifference).toFixed(2)} (Müştəriyə qaytarıldı - ${payLabel})`
           : `₼0.00 (Fərqsiz)`;
 
-        const singleTicketExchangeNote = `[Kanal: ${saleInfo.channel || 'Mağaza'}] Məhsul Satışı (Ödəniş: ${payLabel}) [Qiymət: ₼${newProductPrice.toFixed(2)}] [Məbləğ: ₼${newProductTotal.toFixed(2)}] [STATUS: EXCHANGED] [Dəyişdirilib: ${prod?.name || 'Məhsul'} ➔ ${selectedNewProduct.name}] [Köhnə Məhsul: ${prod?.name || 'Məhsul'} (${prod?.barcode || 'Barkodsuz'})] [Köhnə Qiymət: ₼${unitPrice.toFixed(2)}] [Köhnə Miqdar: ${returnQuantity}] [Köhnə Məbləğ: ₼${returnValue.toFixed(2)}] [Yeni Məhsul: ${selectedNewProduct.name} (${selectedNewProduct.barcode || 'Barkodsuz'})] [Yeni Qiymət: ₼${newProductPrice.toFixed(2)}] [Yeni Miqdar: ${exchangeQuantity}] [Yeni Məbləğ: ₼${newProductTotal.toFixed(2)}] [Fərq: ₼${priceDifference.toFixed(2)}] [Fərq İzahı: ${diffText}] [Səbəb: ${reasonText}] [Dəyişdirilmə Tarixi: ${nowIso}] [Kassir: ${cashierIdentifier}]` + (saleInfo.customerName ? ` [Müştəri: ${saleInfo.customerName}${saleInfo.customerPhone ? ` (${saleInfo.customerPhone})` : ''}]` : '') + (staffNote ? ` | Qeyd: ${staffNote}` : '');
+        const existingSaleIdMatch = (sale.notes || '').match(/\[SaleID:\s*([a-zA-Z0-9_-]+)\]/i);
+        const existingSaleRefMatch = (sale.notes || '').match(/#SALE-([0-9A-Za-z]+)/i);
+        const linkedSaleId = existingSaleIdMatch?.[1] || null;
+        const exchangeRefCode = existingSaleRefMatch
+          ? existingSaleRefMatch[0]
+          : (exchangeItems.length > 1 ? `#SALE-EX${sale.id.replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase()}` : '');
 
+        const buildExchangeDispatchNote = (exItem) => {
+          const itemPrice = Number(exItem.product?.price || 0);
+          const itemTotal = Math.round(itemPrice * exItem.quantity * 100) / 100;
+          return `[Kanal: ${saleInfo.channel || 'Mağaza'}] ${exchangeRefCode ? `POS Satış ${exchangeRefCode}` : 'Məhsul Satışı'} (Ödəniş: ${payLabel}) [Qiymət: ₼${itemPrice.toFixed(2)}] [Məbləğ: ₼${itemTotal.toFixed(2)}] [STATUS: EXCHANGED] [Dəyişdirilib: ${oldName} ➔ ${allNewNamesSummary}] [Köhnə Məhsul: ${oldName} (${prod?.barcode || 'Barkodsuz'})] [Köhnə Qiymət: ₼${unitPrice.toFixed(2)}] [Köhnə Miqdar: ${returnQuantity}] [Köhnə Məbləğ: ₼${returnValue.toFixed(2)}] [Yeni Məhsul: ${allNewNamesSummary}] [Yeni Qiymət: ₼${itemPrice.toFixed(2)}] [Yeni Miqdar: ${exItem.quantity}] [Yeni Məbləğ: ₼${itemTotal.toFixed(2)}] [Fərq: ₼${priceDifference.toFixed(2)}] [Fərq İzahı: ${diffText}] [Səbəb: ${reasonText}] [Dəyişdirilmə Tarixi: ${nowIso}] [Kassir: ${cashierIdentifier}]`
+            + (saleInfo.customerName ? ` [Müştəri: ${saleInfo.customerName}${saleInfo.customerPhone ? ` (${saleInfo.customerPhone})` : ''}]` : '')
+            + (linkedSaleId ? ` [SaleID: ${linkedSaleId}]` : '')
+            + (staffNote ? ` | Qeyd: ${staffNote}` : '');
+        };
+
+        const firstEx = exchangeItems[0];
         await supabase
           .from('stock_dispatches')
           .update({
-            product_id: selectedNewProduct.id,
-            quantity: exchangeQuantity,
-            notes: singleTicketExchangeNote
+            product_id: firstEx.product.id,
+            quantity: firstEx.quantity,
+            notes: buildExchangeDispatchNote(firstEx)
           })
           .eq('id', sale.id);
 
-        // 5. If linked retail_sales exists, update it to the new product total and notes
+        if (exchangeItems.length > 1) {
+          const extraRows = exchangeItems.slice(1).map((exItem) => ({
+            product_id: exItem.product.id,
+            quantity: exItem.quantity,
+            issued_at: sale.issued_at || sale.created_at || nowIso,
+            reason: 'sale',
+            notes: buildExchangeDispatchNote(exItem),
+            user_id: currentUserId,
+            warehouse_id: targetWarehouseId
+          }));
+
+          const { error: extraInsErr } = await supabase
+            .from('stock_dispatches')
+            .insert(extraRows);
+          if (extraInsErr) throw extraInsErr;
+        }
+
+        // 5. If linked retail_sales exists, update its items & total_amount cleanly
         try {
-          const saleIdMatch = (sale.notes || '').match(/\[SaleID:\s*([a-zA-Z0-9_-]+)\]/i);
-          if (saleIdMatch && saleIdMatch[1]) {
+          if (linkedSaleId) {
+            if (sale.product_id) {
+              await supabase
+                .from('retail_sale_items')
+                .delete()
+                .eq('sale_id', linkedSaleId)
+                .eq('product_id', sale.product_id);
+            }
+
+            const newRetailItems = exchangeItems.map((exItem) => {
+              const pPrice = Number(exItem.product?.price || 0);
+              return {
+                sale_id: linkedSaleId,
+                product_id: exItem.product.id,
+                product_name: exItem.product.name,
+                quantity: exItem.quantity,
+                price_at_sale: pPrice,
+                total: Math.round(pPrice * exItem.quantity * 100) / 100
+              };
+            });
+            await supabase.from('retail_sale_items').insert(newRetailItems);
+
+            const { data: remItems } = await supabase
+              .from('retail_sale_items')
+              .select('id, total')
+              .eq('sale_id', linkedSaleId);
+            const updatedSaleTotal = (remItems && remItems.length > 0)
+              ? remItems.reduce((sum, it) => sum + Number(it.total || 0), 0)
+              : newProductTotal;
+
             await supabase
               .from('retail_sales')
               .update({
-                total_amount: newProductTotal,
-                notes: `[STATUS: EXCHANGED] Dəyişdirildi: ${prod?.name || 'Məhsul'} ➔ ${selectedNewProduct.name} (Fərq: ₼${priceDifference.toFixed(2)})`
+                total_amount: Number(updatedSaleTotal.toFixed(2)),
+                notes: `[STATUS: EXCHANGED] Dəyişdirildi: ${oldName} ➔ ${allNewNamesSummary} (Fərq: ₼${priceDifference.toFixed(2)})`
               })
-              .eq('id', saleIdMatch[1]);
+              .eq('id', linkedSaleId);
           }
         } catch (rErr) {
           console.warn('Could not update retail_sales exchange status:', rErr);
@@ -624,7 +731,7 @@ const ProductReturnModal = ({
                 customer_id: customerData.id,
                 type: 'debt',
                 amount: priceDifference,
-                description: `Məhsul dəyişdirmə fərqi (${prod?.name} -> ${selectedNewProduct.name}): Borca əlavə edildi`
+                description: `Məhsul dəyişdirmə fərqi (${oldName} -> ${allNewNamesSummary}): Borca əlavə edildi`
               }]);
           } else if (priceDifference < 0 && diffRefundMethod === 'debt') {
             const currentDebt = Number(customerData.debt_balance || 0);
@@ -641,16 +748,28 @@ const ProductReturnModal = ({
                 customer_id: customerData.id,
                 type: 'payment',
                 amount: deductAmt,
-                description: `Məhsul dəyişdirmə qalığı: Borcdan silindi`
+                description: `Məhsul dəyişdirmə qalığı (${oldName} -> ${allNewNamesSummary}): Borcdan silindi`
               }]);
           }
         }
 
         toast.success(
-          i18n.language === 'az' 
-            ? `Məhsul uğurla dəyişdirildi! (Yeni: ${selectedNewProduct.name})` 
-            : `Товар успешно обменен! (Новый: ${selectedNewProduct.name})`
+          i18n.language === 'az'
+            ? `Məhsul uğurla dəyişdirildi! (Yeni: ${allNewNamesSummary})`
+            : `Товар успешно обменен! (Новый: ${allNewNamesSummary})`
         );
+
+        const mappedExchangeReceiptItems = exchangeItems.map((exItem) => {
+          const pr = Number(exItem.product?.price || 0);
+          return {
+            name: exItem.product.name,
+            barcode: exItem.product.barcode || '',
+            quantity: exItem.quantity,
+            unit: formatUnitName(exItem.product.unit, i18n.language),
+            price: pr,
+            total: Math.round(pr * exItem.quantity * 100) / 100
+          };
+        });
 
         // Print thermal receipt for exchange
         printThermalReturnReceipt57mm({
@@ -664,23 +783,17 @@ const ProductReturnModal = ({
           operationType: 'exchange',
           reason: reasonText,
           returnedItem: {
-            name: prod?.name || 'Məhsul',
+            name: oldName,
             barcode: prod?.barcode || '',
             quantity: returnQuantity,
             unit: formatUnitName(prod?.unit, i18n.language),
             price: netPaidPerUnit,
             total: returnValue
           },
-          exchangeItem: {
-            name: selectedNewProduct.name,
-            barcode: selectedNewProduct.barcode || '',
-            quantity: exchangeQuantity,
-            unit: formatUnitName(selectedNewProduct.unit, i18n.language),
-            price: newProductPrice,
-            total: newProductTotal
-          },
+          exchangeItem: mappedExchangeReceiptItems[0],
+          exchangeItems: mappedExchangeReceiptItems,
           priceDifference: priceDifference,
-          diffPaymentMethod: priceDifference > 0 
+          diffPaymentMethod: priceDifference > 0
             ? (diffPaymentMethod === 'cash' ? 'Nağd' : diffPaymentMethod === 'card' ? 'Kart' : 'Borc')
             : (diffRefundMethod === 'cash' ? 'Nağd' : diffRefundMethod === 'card' ? 'Kart' : 'Borcdan silinmə'),
           notes: staffNote,
@@ -1048,7 +1161,7 @@ const ProductReturnModal = ({
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-1 border-b border-blue-100/60">
                   <label className="text-[11px] font-black uppercase tracking-wider text-blue-700 flex items-center gap-1.5">
                     <Repeat className="w-3.5 h-3.5 text-blue-600" />
-                    <span>{i18n.language === 'az' ? '3. Əvəzinə Götürüləcək Yeni Məhsulu Seçin' : '3. Выберите новый товар взамен'}</span>
+                    <span>{i18n.language === 'az' ? '3. Əvəzinə Götürüləcək Yeni Məhsulları Seçin' : '3. Выберите новый товар (или товары) взамен'}</span>
                   </label>
 
                   <div className="flex items-center gap-2.5 self-end sm:self-auto">
@@ -1133,27 +1246,37 @@ const ProductReturnModal = ({
                   </div>
                 )}
 
-                {/* Product Search Results Dropdown List */}
-                {!selectedNewProduct && (
-                  <div className="border border-gray-200 rounded-xl max-h-48 overflow-y-auto divide-y divide-gray-100 bg-white shadow-inner">
-                    {filteredNewProducts.length === 0 ? (
-                      <div className="p-4 text-center text-xs text-gray-400 font-medium">
-                        {i18n.language === 'az' ? 'Məhsul tapılmadı' : 'Товары не найдены'}
-                      </div>
-                    ) : (
-                      filteredNewProducts.map(p => (
+                {/* Product Search Results Dropdown List (always available to add 1 or multiple products) */}
+                <div className="border border-gray-200 rounded-xl max-h-44 overflow-y-auto divide-y divide-gray-100 bg-white shadow-inner">
+                  {filteredNewProducts.length === 0 ? (
+                    <div className="p-4 text-center text-xs text-gray-400 font-medium">
+                      {i18n.language === 'az' ? 'Məhsul tapılmadı' : 'Товары не найдены'}
+                    </div>
+                  ) : (
+                    filteredNewProducts.map(p => {
+                      const existingEntry = exchangeItems.find(it => it.product.id === p.id);
+                      return (
                         <div
                           key={p.id}
                           onClick={() => {
-                            setSelectedNewProduct(p);
-                            setExchangeQuantity(1);
+                            addExchangeProduct(p);
                             setExchangeSearch('');
+                            if (barcodeMode) {
+                              setTimeout(() => barcodeInputRef.current?.focus(), 60);
+                            }
                           }}
-                          className="p-2.5 px-3.5 hover:bg-blue-50/70 cursor-pointer flex items-center justify-between transition-colors group"
+                          className={`p-2.5 px-3.5 cursor-pointer flex items-center justify-between transition-colors group ${
+                            existingEntry ? 'bg-blue-50/60 hover:bg-blue-100/60' : 'hover:bg-blue-50/70'
+                          }`}
                         >
-                          <div>
-                            <div className="font-bold text-xs text-gray-900 group-hover:text-blue-700">
-                              {p.name}
+                          <div className="min-w-0 pr-2">
+                            <div className="font-bold text-xs text-gray-900 group-hover:text-blue-700 flex items-center gap-1.5 flex-wrap">
+                              <span className="truncate">{p.name}</span>
+                              {existingEntry && (
+                                <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-blue-600 text-white text-[9px] font-black">
+                                  x{existingEntry.quantity}
+                                </span>
+                              )}
                             </div>
                             <div className="text-[10px] text-gray-400 font-mono flex items-center gap-2">
                               <span>Barkod: {p.barcode || '—'}</span>
@@ -1161,102 +1284,113 @@ const ProductReturnModal = ({
                               <span>Qalıq: {Number(p.stock_quantity || 0).toFixed(0)} {formatUnitName(p.unit, i18n.language)}</span>
                             </div>
                           </div>
-                          <div className="text-right font-black text-xs text-gray-900 group-hover:text-blue-700">
-                            ₼{Number(p.price || 0).toFixed(2)}
+                          <div className="flex items-center gap-2 shrink-0">
+                            <div className="text-right font-black text-xs text-gray-900 group-hover:text-blue-700">
+                              ₼{Number(p.price || 0).toFixed(2)}
+                            </div>
+                            <span className="w-6 h-6 rounded-lg bg-blue-50 text-blue-600 group-hover:bg-blue-600 group-hover:text-white flex items-center justify-center transition-colors">
+                              <Plus className="w-3.5 h-3.5" />
+                            </span>
                           </div>
                         </div>
-                      ))
-                    )}
-                  </div>
-                )}
+                      );
+                    })
+                  )}
+                </div>
 
-                {/* Selected Replacement Product Card */}
-                {selectedNewProduct && (
-                  <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-3.5 relative animate-in fade-in duration-200">
-                    <div className="absolute right-3 top-3 flex items-center gap-1.5">
+                {/* Selected Replacement Products Cart */}
+                {exchangeItems.length > 0 && (
+                  <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-3.5 space-y-2.5 animate-in fade-in duration-200">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-black text-blue-700 uppercase tracking-wider">
+                        {i18n.language === 'az'
+                          ? `Seçilmiş Yeni Məhsullar (${exchangeItems.length} növ, ${totalExchangeQty} əd)`
+                          : `Выбранные товары для обмена (${exchangeItems.length} поз., ${totalExchangeQty} шт)`}
+                      </span>
                       <button
                         type="button"
                         onClick={() => {
-                          setSelectedNewProduct(null);
-                          if (barcodeMode) {
-                            setTimeout(() => barcodeInputRef.current?.focus(), 100);
-                          }
+                          setExchangeItems([]);
+                          if (barcodeMode) setTimeout(() => barcodeInputRef.current?.focus(), 80);
                         }}
-                        className="text-[11px] font-bold text-blue-700 hover:text-blue-900 bg-white border border-blue-200 hover:bg-blue-100/50 px-2 py-1 rounded-lg transition-colors flex items-center gap-1 shadow-2xs"
+                        className="text-[11px] font-bold text-rose-600 hover:text-rose-700 bg-white border border-rose-200 hover:bg-rose-50 px-2 py-0.5 rounded-lg transition-colors"
                       >
-                        <Repeat className="w-3 h-3" />
-                        <span>{i18n.language === 'az' ? 'Yenidən skan et' : 'Пересканировать'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedNewProduct(null)}
-                        className="text-gray-400 hover:text-red-500 p-1 rounded-md"
-                        title={i18n.language === 'az' ? 'Ləğv et' : 'Отменить выбор'}
-                      >
-                        <X className="w-4 h-4" />
+                        {i18n.language === 'az' ? 'Hamısını sil' : 'Очистить'}
                       </button>
                     </div>
 
-                    <div className="text-[10px] font-black text-blue-700 uppercase tracking-wider mb-1">
-                      {i18n.language === 'az' ? 'Seçilmiş Yeni Məhsul' : 'Выбранный товар для обмена'}
-                    </div>
+                    <div className="space-y-2">
+                      {exchangeItems.map((exItem) => {
+                        const unitPr = Number(exItem.product?.price || 0);
+                        const rowTotal = Math.round(unitPr * exItem.quantity * 100) / 100;
+                        return (
+                          <div
+                            key={exItem.product.id}
+                            className="bg-white border border-blue-200/80 rounded-lg p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-2xs"
+                          >
+                            <div className="min-w-0">
+                              <div className="font-black text-xs sm:text-sm text-gray-900 truncate">
+                                {exItem.product.name}
+                              </div>
+                              <div className="text-[10px] text-gray-500 font-mono mt-0.5">
+                                Barkod: {exItem.product.barcode || '—'} • Qalıq: {Number(exItem.product.stock_quantity || 0).toFixed(0)} {formatUnitName(exItem.product.unit, i18n.language)} • ₼{unitPr.toFixed(2)}/{formatUnitName(exItem.product.unit, i18n.language)}
+                              </div>
+                            </div>
 
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div>
-                        <div className="font-black text-sm text-gray-900">{selectedNewProduct.name}</div>
-                        <div className="text-[10px] text-gray-500 font-mono mt-0.5">
-                          Barkod: {selectedNewProduct.barcode || '—'} • Qalıq: {Number(selectedNewProduct.stock_quantity || 0).toFixed(0)} {formatUnitName(selectedNewProduct.unit, i18n.language)}
-                        </div>
-                      </div>
+                            <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0">
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => updateExchangeItemQty(exItem.product.id, exItem.quantity - 1)}
+                                  className="w-6 h-6 rounded border border-blue-300 bg-white hover:bg-blue-100 font-bold text-xs flex items-center justify-center"
+                                >
+                                  -
+                                </button>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  value={exItem.quantity}
+                                  onChange={(e) => {
+                                    const val = parseInt(e.target.value, 10);
+                                    if (!isNaN(val) && val >= 1) {
+                                      updateExchangeItemQty(exItem.product.id, val);
+                                    }
+                                  }}
+                                  className="w-10 h-6 text-center font-black text-xs border border-blue-300 rounded bg-white"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => updateExchangeItemQty(exItem.product.id, exItem.quantity + 1)}
+                                  className="w-6 h-6 rounded border border-blue-300 bg-white hover:bg-blue-100 font-bold text-xs flex items-center justify-center"
+                                >
+                                  +
+                                </button>
+                              </div>
 
-                      <div className="flex items-center gap-3 shrink-0">
-                        <div className="flex flex-col items-end">
-                          <span className="text-[9px] font-bold text-gray-500 uppercase">
-                            {i18n.language === 'az' ? 'Miqdar' : 'Кол-во'}
-                          </span>
-                          <div className="flex items-center gap-1 mt-0.5">
-                            <button
-                              type="button"
-                              onClick={() => setExchangeQuantity(Math.max(1, exchangeQuantity - 1))}
-                              className="w-6 h-6 rounded border border-blue-300 bg-white hover:bg-blue-100 font-bold text-xs flex items-center justify-center"
-                            >
-                              -
-                            </button>
-                            <input
-                              type="number"
-                              min={1}
-                              value={exchangeQuantity}
-                              onChange={(e) => {
-                                const val = parseInt(e.target.value, 10);
-                                if (!isNaN(val) && val >= 1) setExchangeQuantity(val);
-                              }}
-                              className="w-10 h-6 text-center font-black text-xs border border-blue-300 rounded bg-white"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => setExchangeQuantity(exchangeQuantity + 1)}
-                              className="w-6 h-6 rounded border border-blue-300 bg-white hover:bg-blue-100 font-bold text-xs flex items-center justify-center"
-                            >
-                              +
-                            </button>
+                              <div className="pl-2.5 border-l border-blue-100 text-right min-w-[68px]">
+                                <div className="text-xs sm:text-sm font-black text-blue-900">
+                                  ₼{rowTotal.toFixed(2)}
+                                </div>
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={() => removeExchangeItem(exItem.product.id)}
+                                className="text-gray-400 hover:text-rose-600 p-1 rounded-md transition-colors"
+                                title={i18n.language === 'az' ? 'Siyahıdan çıxar' : 'Удалить'}
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
                           </div>
-                        </div>
-
-                        <div className="pl-3 border-l border-blue-200 text-right">
-                          <span className="text-[9px] font-bold text-gray-500 uppercase">
-                            {i18n.language === 'az' ? 'Yeni Cəmi' : 'Новая сумма'}
-                          </span>
-                          <div className="text-sm font-black text-blue-900">
-                            ₼{newProductTotal.toFixed(2)}
-                          </div>
-                        </div>
-                      </div>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
 
                 {/* Real-Time Price Difference & Settlement Card */}
-                {selectedNewProduct && (
+                {exchangeItems.length > 0 && (
                   <div className="p-4 rounded-xl border border-gray-200 bg-gray-50/70 space-y-3">
                     <div className="flex items-center justify-between text-xs font-bold text-gray-600 pb-2 border-b border-gray-200">
                       <span>{i18n.language === 'az' ? 'Qaytarılan məhsulun dəyəri:' : 'Сумма возвращаемого товара:'}</span>
@@ -1264,7 +1398,11 @@ const ProductReturnModal = ({
                     </div>
 
                     <div className="flex items-center justify-between text-xs font-bold text-gray-600 pb-2 border-b border-gray-200">
-                      <span>{i18n.language === 'az' ? 'Yeni məhsulun dəyəri:' : 'Сумма нового товара:'}</span>
+                      <span>
+                        {exchangeItems.length > 1
+                          ? (i18n.language === 'az' ? `Yeni məhsulların dəyəri (${exchangeItems.length} növ):` : `Сумма новых товаров (${exchangeItems.length}):`)
+                          : (i18n.language === 'az' ? 'Yeni məhsulun dəyəri:' : 'Сумма нового товара:')}
+                      </span>
                       <span className="text-gray-900 font-black">₼{newProductTotal.toFixed(2)}</span>
                     </div>
 
@@ -1372,7 +1510,7 @@ const ProductReturnModal = ({
             <button
               type="button"
               onClick={handleConfirmSubmit}
-              disabled={loading || (operationType === 'exchange' && !selectedNewProduct)}
+              disabled={loading || (operationType === 'exchange' && exchangeItems.length === 0)}
               className={`px-5 py-2.5 rounded-xl text-xs font-black text-white shadow-md transition-all flex items-center gap-2 active:scale-95 disabled:opacity-50 disabled:pointer-events-none ${
                 operationType === 'exchange'
                   ? 'bg-blue-600 hover:bg-blue-700 shadow-blue-500/20'
