@@ -28,7 +28,8 @@ import {
   Utensils,
   Package,
   Wrench,
-  Briefcase
+  Briefcase,
+  RotateCcw
 } from 'lucide-react';
 import ModalPortal from '../../components/Common/ModalPortal';
 import Dropdown from '../../components/Common/Dropdown';
@@ -95,6 +96,15 @@ const EXPENSE_CATEGORIES = [
     labelRu: 'Зарплата / Аванс', 
     shortRu: 'Зарплата',
     color: 'text-purple-600 bg-purple-50 border-purple-200' 
+  },
+  { 
+    id: 'Müştəri qaytarışı', 
+    icon: RotateCcw, 
+    labelAz: 'Müştəri qaytarışı', 
+    shortAz: 'Qaytarış',
+    labelRu: 'Возврат клиенту', 
+    shortRu: 'Возврат',
+    color: 'text-rose-600 bg-rose-50 border-rose-200' 
   },
   { 
     id: 'Digər', 

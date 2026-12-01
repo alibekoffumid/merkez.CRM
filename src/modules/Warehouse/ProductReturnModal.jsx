@@ -35,6 +35,15 @@ import { supabase } from '../../supabaseClient';
 import { parseSaleNote, formatUnitName } from './SaleDetailModal';
 import { printThermalReturnReceipt57mm } from './thermalReceiptService';
 
+const getLocalDateStr = (input = new Date()) => {
+  const dt = input instanceof Date ? input : new Date(input);
+  if (isNaN(dt.getTime())) return getLocalDateStr(new Date());
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const day = String(dt.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+};
+
 const RETURN_REASONS = [
   { id: 'wrong_product', labelAz: 'Müştəri səhv mal seçib / Yanlış alınıb', labelRu: 'Клиент ошибся с выбором / Куплен не тот товар' },
   { id: 'not_suitable', labelAz: 'Məhsul uyğun gəlmədi (ölçü, model, rəng)', labelRu: 'Не подошло (размер, модель, цвет)' },
@@ -225,7 +234,12 @@ const ProductReturnModal = ({
       setOperationType('refund');
       setSelectedReasonId('wrong_product');
       setCustomReasonText('');
-      setRefundMethod(saleInfo.paymentMethod === 'Kart' || saleInfo.paymentMethod === 'Kartdan karta(Hesab)' || saleInfo.paymentMethod === 'Terminal' ? 'card' : 'cash');
+      const origPay = String(saleInfo.paymentMethod || '').toLowerCase();
+      setRefundMethod(
+        origPay.includes('kartdan karta') ? 'card_transfer'
+          : (origPay.includes('kart') || origPay.includes('terminal')) ? 'card'
+          : 'cash'
+      );
       setRestoreStock(true);
       setMarkAsDamaged(false);
       setStaffNote('');
@@ -344,9 +358,52 @@ const ProductReturnModal = ({
     try {
       const reasonText = getReasonText();
       const nowIso = new Date().toISOString();
+      const todayStr = getLocalDateStr(new Date());
+      const saleDateStr = getLocalDateStr(sale.issued_at || sale.created_at || new Date());
+      const isOriginalSaleToday = saleDateStr === todayStr;
+      const origPayLower = String(saleInfo.paymentMethod || '').toLowerCase();
+      const originalWasCash = origPayLower === 'nağd' || origPayLower === 'nəqd' || origPayLower === 'cash';
+
       const currentUserId = sale.user_id || (await supabase.auth.getUser()).data?.user?.id;
       const targetWarehouseId = warehouseId || sale.warehouse_id;
       const cashierIdentifier = currentStaff?.name || currentStaff?.username || 'Kassir';
+
+      const getMethodLabel = (method, isDebtDeduct = false) => {
+        if (method === 'cash') return 'Nağd Kassa';
+        if (method === 'card_transfer') return 'Kartdan-karta';
+        if (method === 'card') return 'POS / Kart';
+        return isDebtDeduct ? 'Borcdan silinmə' : 'Nisyə/Borc';
+      };
+
+      const logCashboxRefundExpenseIfNeeded = async ({ amount, method, summaryText }) => {
+        const amt = Number(amount || 0);
+        if (amt <= 0 || method === 'debt') return;
+
+        // Same-day cash sale refund is already excluded from `todayCashSalesTotal` via `stock_dispatches`.
+        // Only write to `business_expenses` when cash comes out today for a past-day sale or non-cash original sale,
+        // or when a card/card-to-card refund is issued for a past-day (or originally cash) sale.
+        const shouldRecordCashExpense = method === 'cash' && (!isOriginalSaleToday || !originalWasCash);
+        const shouldRecordBankExpense = (method === 'card_transfer' || method === 'card') && (!isOriginalSaleToday || originalWasCash);
+
+        if (!shouldRecordCashExpense && !shouldRecordBankExpense) return;
+
+        const sourceTag = method === 'cash' ? 'Nağd Kassa' : 'Bank / Kart hesabı';
+        const partyLabel = saleInfo.customerName || customerData?.name || cashierIdentifier;
+        try {
+          const { error: expErr } = await supabase
+            .from('business_expenses')
+            .insert([{
+              user_id: currentUserId,
+              category: 'Müştəri qaytarışı',
+              amount: Number(amt.toFixed(2)),
+              expense_date: todayStr,
+              description: `${summaryText} [Xərcləyən: ${partyLabel}] [Mənbə: ${sourceTag}]`
+            }]);
+          if (expErr) throw expErr;
+        } catch (expErr) {
+          console.warn('Could not log refund expense in cashbox:', expErr);
+        }
+      };
 
       // ==========================================
       // FLOW 1: REFUND (Pulu Geri Qaytarmaq)
@@ -370,7 +427,8 @@ const ProductReturnModal = ({
         }
 
         // 2. Log Inbound Receipt (stock_receipts) for accounting audit
-        const receiptNote = `[Müştəri Qaytarışı / Возврат от клиента] Səbəb: ${reasonText} | Qaytarılan məbləğ: ₼${returnValue.toFixed(2)} (${refundMethod === 'cash' ? 'Nağd' : refundMethod === 'card' ? 'Kart' : 'Nisyə/Borc'}) | Satıcı: ${cashierIdentifier} | Əlaqəli satış: #${sale.id.slice(0, 8).toUpperCase()}` + (staffNote ? ` | Qeyd: ${staffNote}` : '');
+        const refundMethodLabel = getMethodLabel(refundMethod, false);
+        const receiptNote = `[Müştəri Qaytarışı / Возврат от клиента] Səbəb: ${reasonText} | Qaytarılan məbləğ: ₼${returnValue.toFixed(2)} (${refundMethodLabel}) | Satıcı: ${cashierIdentifier} | Əlaqəli satış: #${sale.id.slice(0, 8).toUpperCase()}` + (staffNote ? ` | Qeyd: ${staffNote}` : '');
 
         await supabase
           .from('stock_receipts')
@@ -403,7 +461,6 @@ const ProductReturnModal = ({
         let updatedNotes = sale.notes || '';
         const isFullReturn = returnQuantity === soldQty;
 
-        const refundMethodLabel = refundMethod === 'cash' ? 'Nağd' : refundMethod === 'card' ? 'Kart' : 'Nisyə/Borc';
         const returnMeta = `[STATUS: REFUNDED] [Qaytarıldı: ${returnQuantity} əd, ₼${returnValue.toFixed(2)}] [Qaytarılan Məhsul: ${prod?.name || 'Məhsul'} (${prod?.barcode || 'Barkodsuz'})] [Qaytarılan Miqdar: ${returnQuantity}] [Qaytarılan Məbləğ: ₼${returnValue.toFixed(2)}] [Səbəb: ${reasonText}] [Üsul: ${refundMethodLabel}] [Qaytarılma Tarixi: ${nowIso}] [Kassir: ${cashierIdentifier}]`;
 
         if (isFullReturn) {
@@ -529,6 +586,13 @@ const ProductReturnModal = ({
             }]);
         }
 
+        // 6.5. Log refund payout into today's cashbox/bank expenses when applicable (no double deduction on same-day cash sales)
+        await logCashboxRefundExpenseIfNeeded({
+          amount: returnValue,
+          method: refundMethod,
+          summaryText: `Müştəri qaytarışı: ${prod?.name || 'Məhsul'} (${returnQuantity} əd) — ${refundMethodLabel} | Satış: ${saleDateStr} #${sale.id.slice(0, 8).toUpperCase()}`
+        });
+
         toast.success(
           i18n.language === 'az' 
             ? `Məhsul uğurla qaytarıldı (₼${returnValue.toFixed(2)} qaytarıldı)` 
@@ -555,7 +619,7 @@ const ProductReturnModal = ({
             total: returnValue
           },
           refundAmount: returnValue,
-          refundMethod: refundMethod === 'cash' ? 'Nağd' : refundMethod === 'card' ? 'Kart' : 'Borcdan silinmə',
+          refundMethod: getMethodLabel(refundMethod, true),
           notes: staffNote,
           transactionId: sale.id
         });
@@ -616,10 +680,16 @@ const ProductReturnModal = ({
           }]);
 
         // 4. Update primary dispatch row (sale.id) with first item & insert extra dispatch rows if > 1 item
+        const toDispatchPayLabel = (m, isRefundSide = false) => {
+          if (m === 'cash') return 'Nağd';
+          if (m === 'card_transfer') return 'Kartdan karta';
+          if (m === 'card') return 'Kart';
+          return isRefundSide ? 'Borc' : 'Nisyə';
+        };
         const payLabel = priceDifference > 0
-          ? (diffPaymentMethod === 'cash' ? 'Nağd' : diffPaymentMethod === 'card' ? 'Kart' : 'Nisyə')
+          ? toDispatchPayLabel(diffPaymentMethod, false)
           : priceDifference < 0
-          ? (diffRefundMethod === 'cash' ? 'Nağd' : diffRefundMethod === 'card' ? 'Kart' : 'Borc')
+          ? toDispatchPayLabel(diffRefundMethod, true)
           : (saleInfo.paymentMethod || 'Nağd');
 
         const diffText = priceDifference > 0
@@ -753,6 +823,15 @@ const ProductReturnModal = ({
           }
         }
 
+        // 6.5. Log cash/card change refund when priceDifference < 0 for past-day or non-cash sales
+        if (priceDifference < 0) {
+          await logCashboxRefundExpenseIfNeeded({
+            amount: Math.abs(priceDifference),
+            method: diffRefundMethod,
+            summaryText: `Dəyişdirmə fərqi qaytarışı (${oldName} ➔ ${allNewNamesSummary}) — ${getMethodLabel(diffRefundMethod, true)} | Satış: ${saleDateStr} #${sale.id.slice(0, 8).toUpperCase()}`
+          });
+        }
+
         toast.success(
           i18n.language === 'az'
             ? `Məhsul uğurla dəyişdirildi! (Yeni: ${allNewNamesSummary})`
@@ -794,8 +873,8 @@ const ProductReturnModal = ({
           exchangeItems: mappedExchangeReceiptItems,
           priceDifference: priceDifference,
           diffPaymentMethod: priceDifference > 0
-            ? (diffPaymentMethod === 'cash' ? 'Nağd' : diffPaymentMethod === 'card' ? 'Kart' : 'Borc')
-            : (diffRefundMethod === 'cash' ? 'Nağd' : diffRefundMethod === 'card' ? 'Kart' : 'Borcdan silinmə'),
+            ? getMethodLabel(diffPaymentMethod, false)
+            : getMethodLabel(diffRefundMethod, true),
           notes: staffNote,
           transactionId: sale.id
         });
@@ -1092,8 +1171,8 @@ const ProductReturnModal = ({
                   </label>
 
                   {/* Refund Method Radio Buttons */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    <label className={`p-3.5 rounded-xl border text-center cursor-pointer transition-all ${
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <label className={`p-3 rounded-xl border text-center cursor-pointer transition-all ${
                       refundMethod === 'cash' ? 'border-amber-500 bg-amber-50 font-bold text-amber-900 shadow-sm' : 'border-gray-200 hover:bg-gray-50 text-gray-700'
                     }`}>
                       <input
@@ -1104,11 +1183,26 @@ const ProductReturnModal = ({
                         onChange={() => setRefundMethod('cash')}
                         className="sr-only"
                       />
-                      <Coins className="w-5 h-5 mx-auto mb-1.5 text-amber-600" />
-                      <span className="text-xs">{i18n.language === 'az' ? 'Nağd Kassa' : 'Наличные из кассы'}</span>
+                      <Coins className="w-5 h-5 mx-auto mb-1 text-amber-600" />
+                      <span className="text-xs block leading-tight">{i18n.language === 'az' ? 'Nağd Kassa' : 'Наличные'}</span>
                     </label>
 
-                    <label className={`p-3.5 rounded-xl border text-center cursor-pointer transition-all ${
+                    <label className={`p-3 rounded-xl border text-center cursor-pointer transition-all ${
+                      refundMethod === 'card_transfer' ? 'border-amber-500 bg-amber-50 font-bold text-amber-900 shadow-sm' : 'border-gray-200 hover:bg-gray-50 text-gray-700'
+                    }`}>
+                      <input
+                        type="radio"
+                        name="refundMethod"
+                        value="card_transfer"
+                        checked={refundMethod === 'card_transfer'}
+                        onChange={() => setRefundMethod('card_transfer')}
+                        className="sr-only"
+                      />
+                      <ArrowLeftRight className="w-5 h-5 mx-auto mb-1 text-indigo-600" />
+                      <span className="text-xs block leading-tight">{i18n.language === 'az' ? 'Kartdan-karta' : 'С карты на карту'}</span>
+                    </label>
+
+                    <label className={`p-3 rounded-xl border text-center cursor-pointer transition-all ${
                       refundMethod === 'card' ? 'border-amber-500 bg-amber-50 font-bold text-amber-900 shadow-sm' : 'border-gray-200 hover:bg-gray-50 text-gray-700'
                     }`}>
                       <input
@@ -1119,11 +1213,11 @@ const ProductReturnModal = ({
                         onChange={() => setRefundMethod('card')}
                         className="sr-only"
                       />
-                      <CreditCard className="w-5 h-5 mx-auto mb-1.5 text-blue-600" />
-                      <span className="text-xs">{i18n.language === 'az' ? 'Kart / Hesab' : 'Карта / Счет'}</span>
+                      <CreditCard className="w-5 h-5 mx-auto mb-1 text-blue-600" />
+                      <span className="text-xs block leading-tight">{i18n.language === 'az' ? 'POS / Bank' : 'POS / Банк'}</span>
                     </label>
 
-                    <label className={`p-3.5 rounded-xl border text-center cursor-pointer transition-all ${
+                    <label className={`p-3 rounded-xl border text-center cursor-pointer transition-all ${
                       refundMethod === 'debt' ? 'border-amber-500 bg-amber-50 font-bold text-amber-900 shadow-sm' : 'border-gray-200 hover:bg-gray-50 text-gray-700'
                     }`}>
                       <input
@@ -1134,8 +1228,8 @@ const ProductReturnModal = ({
                         onChange={() => setRefundMethod('debt')}
                         className="sr-only"
                       />
-                      <User className="w-5 h-5 mx-auto mb-1.5 text-purple-600" />
-                      <span className="text-xs">{i18n.language === 'az' ? 'Müştəri Borcundan' : 'Списать с долга'}</span>
+                      <User className="w-5 h-5 mx-auto mb-1 text-purple-600" />
+                      <span className="text-xs block leading-tight">{i18n.language === 'az' ? 'Borcdan sil' : 'С долга'}</span>
                     </label>
                   </div>
 
@@ -1173,20 +1267,26 @@ const ProductReturnModal = ({
                   </div>
 
                   {/* Refund Summary Banner */}
-                  <div className="p-4 rounded-xl border border-amber-200 bg-amber-50/40 flex items-center justify-between">
+                  <div className="p-4 rounded-xl border border-amber-200 bg-amber-50/40 flex items-center justify-between gap-3">
                     <div>
                       <div className="text-xs font-black text-amber-900">
                         {i18n.language === 'az' ? 'Müştəriyə Qaytarılacaq Yekun Məbləğ:' : 'Итоговая сумма возврата:'}
                       </div>
-                      <span className="text-[11px] text-amber-700 font-medium">
+                      <span className="text-[11px] text-amber-700 font-medium block mt-0.5">
                         {refundMethod === 'cash'
-                          ? (i18n.language === 'az' ? 'Nağd kassadan çıxılacaq' : 'Будет выдано наличными из кассы')
+                          ? (i18n.language === 'az'
+                              ? 'Bugünkü nağd kassadan (Kassa Xərcləri / Z-Hesabat) avtomatik çıxılacaq'
+                              : 'Автоматически спишется из сегодняшней наличной кассы')
+                          : refundMethod === 'card_transfer'
+                          ? (i18n.language === 'az'
+                              ? 'Kartdan-karta köçürmə (Bank / Kart hesabı) kimi qeydə alınacaq'
+                              : 'Запишется как перевод с карты на карту (счёт/карта)')
                           : refundMethod === 'card'
-                          ? (i18n.language === 'az' ? 'Kart / hesaba qaytarılacaq' : 'Возврат на карту / счёт')
+                          ? (i18n.language === 'az' ? 'POS Terminal / Bank hesabından qaytarılacaq' : 'Возврат через POS / банковский счёт')
                           : (i18n.language === 'az' ? 'Müştərinin borcundan silinəcək' : 'Будет списано с долга клиента')}
                       </span>
                     </div>
-                    <div className="text-2xl font-black text-amber-700">
+                    <div className="text-2xl font-black text-amber-700 shrink-0">
                       -₼{returnValue.toFixed(2)}
                     </div>
                   </div>
@@ -1489,8 +1589,8 @@ const ProductReturnModal = ({
                               : (i18n.language === 'az' ? 'Qalığın qaytarılma üsulu:' : 'Способ возврата:')}
                           </span>
 
-                          <div className="grid grid-cols-3 gap-2 text-xs flex-1 sm:max-w-xs">
-                            {['cash', 'card', 'debt'].map((m) => (
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-xs flex-1 sm:max-w-md">
+                            {['cash', 'card_transfer', 'card', 'debt'].map((m) => (
                               <button
                                 key={m}
                                 type="button"
@@ -1498,14 +1598,15 @@ const ProductReturnModal = ({
                                   if (priceDifference > 0) setDiffPaymentMethod(m);
                                   else setDiffRefundMethod(m);
                                 }}
-                                className={`py-1.5 px-2 rounded-lg border font-bold text-center transition-all ${
+                                className={`py-1.5 px-2 rounded-lg border font-bold text-center transition-all text-[11px] ${
                                   (priceDifference > 0 ? diffPaymentMethod === m : diffRefundMethod === m)
                                     ? 'border-blue-600 bg-blue-50 text-blue-900 shadow-sm'
                                     : 'border-gray-200 bg-white hover:bg-gray-50 text-gray-600'
                                 }`}
                               >
-                                {m === 'cash' ? (i18n.language === 'az' ? 'Nağd' : 'Наличные') :
-                                 m === 'card' ? (i18n.language === 'az' ? 'Kart' : 'Карта') :
+                                {m === 'cash' ? (i18n.language === 'az' ? 'Nağd' : 'Нал') :
+                                 m === 'card_transfer' ? (i18n.language === 'az' ? 'Kartdan-karta' : 'Карта-карта') :
+                                 m === 'card' ? (i18n.language === 'az' ? 'POS / Kart' : 'POS / Карта') :
                                  (i18n.language === 'az' ? 'Nisyə/Borc' : 'Долг')}
                               </button>
                             ))}

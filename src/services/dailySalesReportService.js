@@ -751,7 +751,15 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
       storeExpensesList.forEach(exp => {
         const amt = Number(exp.amount || 0);
         const desc = String(exp.description || '');
-        if (desc.includes('Bank') || desc.includes('Kart')) {
+        const sourceMatch = desc.match(/\[Mənbə:\s*([^\]]+)\]/i);
+        if (sourceMatch) {
+          const srcLower = sourceMatch[1].toLowerCase();
+          if (srcLower.includes('bank') || srcLower.includes('kart')) {
+            storeBankExpenses += amt;
+          } else {
+            storeCashExpenses += amt;
+          }
+        } else if (desc.includes('Bank') || desc.includes('Kart')) {
           storeBankExpenses += amt;
         } else {
           storeCashExpenses += amt;
