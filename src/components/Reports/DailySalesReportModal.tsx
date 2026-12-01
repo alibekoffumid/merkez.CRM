@@ -59,6 +59,86 @@ interface DailySalesReportModalProps {
   warehouseAddress?: string;
 }
 
+const formatIsoShort = (isoStr?: string | null) => {
+  if (!isoStr) return '';
+  const dt = new Date(isoStr);
+  if (isNaN(dt.getTime())) return isoStr;
+  return dt.toLocaleString('az-AZ', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+};
+
+const parseReceiptNoteDetails = (rawNotes?: string | null) => {
+  const raw = String(rawNotes || '').trim();
+  if (!raw) {
+    return { isExchanged: false, isRefunded: false, cleanComment: '' };
+  }
+
+  const isExchanged = /\[STATUS:\s*EXCHANGED\]/i.test(raw) || /\[Dəyişdiril/i.test(raw);
+  const isRefunded = /\[STATUS:\s*REFUNDED\]/i.test(raw) || /\[Qismən Qaytarıldı:/i.test(raw);
+
+  const oldProduct = raw.match(/\[Köhnə Məhsul:\s*([^\]]+)\]/i)?.[1]?.trim() || '';
+  const oldQty = raw.match(/\[Köhnə Miqdar:\s*([^\]]+)\]/i)?.[1]?.trim() || '';
+  const oldAmount = raw.match(/\[Köhnə Məbləğ:\s*([^\]]+)\]/i)?.[1]?.trim() || '';
+  const newProduct =
+    raw.match(/\[Yeni Məhsul:\s*([^\]]+)\]/i)?.[1]?.trim() ||
+    raw.match(/\[Dəyişdirilib:[^➔]*➔\s*([^\]]+)\]/i)?.[1]?.trim() ||
+    '';
+  const diffText =
+    raw.match(/\[Fərq İzahı:\s*([^\]]+)\]/i)?.[1]?.trim() ||
+    raw.match(/\[Fərq:\s*([^\]]+)\]/i)?.[1]?.trim() ||
+    '';
+  const reason = raw.match(/\[Səbəb:\s*([^\]]+)\]/i)?.[1]?.trim() || '';
+  const eventDateRaw =
+    raw.match(/\[Dəyişdirilmə Tarixi:\s*([^\]]+)\]/i)?.[1]?.trim() ||
+    raw.match(/\[Qaytarılma Tarixi:\s*([^\]]+)\]/i)?.[1]?.trim() ||
+    '';
+  const refundSummary =
+    raw.match(/\[Qaytarıldı:\s*([^\]]+)\]/i)?.[1]?.trim() ||
+    raw.match(/\[Qismən Qaytarıldı:\s*([^\]]+)\]/i)?.[1]?.trim() ||
+    '';
+  const refundMethod = raw.match(/\[Üsul:\s*([^\]]+)\]/i)?.[1]?.trim() || '';
+  const cashier = raw.match(/\[(?:Kassir|Satıcı):\s*([^\]]+)\]/i)?.[1]?.trim() || '';
+
+  // Strip technical brackets & repetitive receipt prefixes, then deduplicate across items
+  const cleanedSegments: string[] = [];
+  const seen = new Set<string>();
+  raw.split(/\s*\|\s*/).forEach((seg) => {
+    const cleaned = seg
+      .replace(/\[[^\]]+\]/g, ' ')
+      .replace(/POS Satış #[0-9A-Za-z-]+\s*\(Ödəniş:[^)]+\)/gi, ' ')
+      .replace(/Məhsul Satışı\s*\(Ödəniş:[^)]+\)/gi, ' ')
+      .replace(/^Qeyd:\s*/i, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    if (cleaned && cleaned !== '—' && !seen.has(cleaned.toLowerCase())) {
+      seen.add(cleaned.toLowerCase());
+      cleanedSegments.push(cleaned);
+    }
+  });
+
+  return {
+    isExchanged,
+    isRefunded,
+    oldProduct,
+    oldQty,
+    oldAmount,
+    newProduct,
+    diffText,
+    reason,
+    eventDate: formatIsoShort(eventDateRaw),
+    refundSummary,
+    refundMethod,
+    cashier,
+    cleanComment: cleanedSegments.join(' • ')
+  };
+};
+
 const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
   isOpen,
   onClose,
@@ -1661,7 +1741,9 @@ const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
       </div>
 
       {/* INDIVIDUAL SALE RECEIPT DETAIL MODAL */}
-      {selectedReceipt && (
+      {selectedReceipt && (() => {
+        const noteInfo = parseReceiptNoteDetails(selectedReceipt.notes);
+        return (
         <div 
           className="fixed inset-0 z-[100005] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in"
           onClick={() => setSelectedReceipt(null)}
@@ -1783,9 +1865,86 @@ const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
                   </div>
                 )}
 
-                {selectedReceipt.notes && (
-                  <div className="pt-2 border-t border-slate-200 text-slate-500 text-[10px] italic">
-                    Qeyd: {selectedReceipt.notes}
+                {noteInfo.isExchanged && (
+                  <div className="pt-2.5 border-t border-slate-200 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-100 text-blue-800 text-[10px] font-black uppercase tracking-wider">
+                        Dəyişdirmə / Обмен
+                      </span>
+                      {noteInfo.eventDate && (
+                        <span className="text-[10px] font-semibold text-slate-400">{noteInfo.eventDate}</span>
+                      )}
+                    </div>
+                    <div className="bg-white rounded-xl border border-blue-100 p-2.5 space-y-1 text-[11px]">
+                      {noteInfo.oldProduct && (
+                        <div className="flex justify-between gap-2">
+                          <span className="text-slate-400 shrink-0">Qaytarılan:</span>
+                          <span className="font-bold text-rose-700 text-right">
+                            {noteInfo.oldProduct.replace(/\s*\([^)]*\)\s*$/, '')}
+                            {noteInfo.oldQty ? ` (${noteInfo.oldQty} əd` : ''}
+                            {noteInfo.oldAmount ? `${noteInfo.oldQty ? ' · ' : ' ('}${noteInfo.oldAmount})` : (noteInfo.oldQty ? ')' : '')}
+                          </span>
+                        </div>
+                      )}
+                      {noteInfo.newProduct && (
+                        <div className="flex justify-between gap-2">
+                          <span className="text-slate-400 shrink-0">Əvəzinə:</span>
+                          <span className="font-bold text-emerald-700 text-right">{noteInfo.newProduct}</span>
+                        </div>
+                      )}
+                      {noteInfo.diffText && (
+                        <div className="flex justify-between gap-2">
+                          <span className="text-slate-400 shrink-0">Fərq:</span>
+                          <span className="font-black text-slate-800 text-right">{noteInfo.diffText}</span>
+                        </div>
+                      )}
+                      {noteInfo.reason && (
+                        <div className="flex justify-between gap-2">
+                          <span className="text-slate-400 shrink-0">Səbəb:</span>
+                          <span className="font-medium text-slate-700 text-right">{noteInfo.reason}</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {!noteInfo.isExchanged && noteInfo.isRefunded && (
+                  <div className="pt-2.5 border-t border-slate-200 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 text-[10px] font-black uppercase tracking-wider">
+                        Qaytarılma / Возврат
+                      </span>
+                      {noteInfo.eventDate && (
+                        <span className="text-[10px] font-semibold text-slate-400">{noteInfo.eventDate}</span>
+                      )}
+                    </div>
+                    <div className="bg-white rounded-xl border border-rose-100 p-2.5 space-y-1 text-[11px]">
+                      {noteInfo.refundSummary && (
+                        <div className="flex justify-between gap-2">
+                          <span className="text-slate-400 shrink-0">Qaytarılıb:</span>
+                          <span className="font-bold text-rose-700 text-right">{noteInfo.refundSummary}</span>
+                        </div>
+                      )}
+                      {noteInfo.refundMethod && (
+                        <div className="flex justify-between gap-2">
+                          <span className="text-slate-400 shrink-0">Üsul:</span>
+                          <span className="font-bold text-slate-800 text-right">{noteInfo.refundMethod}</span>
+                        </div>
+                      )}
+                      {noteInfo.reason && (
+                        <div className="flex justify-between gap-2">
+                          <span className="text-slate-400 shrink-0">Səbəb:</span>
+                          <span className="font-medium text-slate-700 text-right">{noteInfo.reason}</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {noteInfo.cleanComment && (
+                  <div className="pt-2 border-t border-slate-200 text-slate-600 text-[11px]">
+                    <span className="font-bold text-slate-500">Qeyd: </span>
+                    <span>{noteInfo.cleanComment}</span>
                   </div>
                 )}
               </div>
@@ -1827,7 +1986,7 @@ const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
                       subtotal: Number(selectedReceipt.total || 0) + Number(selectedReceipt.discount || 0),
                       discountAmount: Number(selectedReceipt.discount || 0),
                       total: Number(selectedReceipt.total || 0),
-                      notes: selectedReceipt.notes || '',
+                      notes: noteInfo.cleanComment || '',
                       paperWidth: '80mm'
                     });
                   }}
@@ -1846,7 +2005,8 @@ const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
     </ModalPortal>
   );
 };
