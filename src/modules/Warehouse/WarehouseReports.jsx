@@ -20,6 +20,7 @@ import { toast } from 'react-hot-toast';
 import WarehouseEfficiencyCharts from './WarehouseEfficiencyCharts';
 import { formatUnitName } from './SaleDetailModal';
 import DailySalesReportModal from '../../components/Reports/DailySalesReportModal';
+import { dedupeRowsById } from '../../services/warehouseLocalBackup';
 
 const WarehouseReports = ({
   warehouseId,
@@ -27,7 +28,12 @@ const WarehouseReports = ({
   warehouseName = '',
   warehouseAddress = '',
   isRestaurantActive = false,
-  refreshTrigger = 0
+  refreshTrigger = 0,
+  products: propProducts = [],
+  categories: propCategories = [],
+  suppliers: propSuppliers = [],
+  ingredients: propIngredients = [],
+  dispatches: propDispatches = null
 }) => {
   const { t, i18n } = useTranslation();
   const { profile, currentStaff } = useUser();
@@ -52,120 +58,157 @@ const WarehouseReports = ({
     lowStockItemsCount: 0
   });
 
+  const prevRefreshRef = React.useRef(refreshTrigger);
+
   useEffect(() => {
     if (profile?.id && warehouseId) {
-      fetchReportData();
+      const forceRefresh = refreshTrigger !== prevRefreshRef.current;
+      prevRefreshRef.current = refreshTrigger;
+      fetchReportData(forceRefresh);
     }
   }, [profile?.id, warehouseId, refreshTrigger]);
 
-  const fetchReportData = async () => {
+  const fetchReportData = async (forceRefresh = false) => {
     // Only show full-screen loader on initial mount if we don't have products yet
-    if (products.length === 0) {
+    const hasMatchingPropProducts =
+      !forceRefresh &&
+      Array.isArray(propProducts) &&
+      propProducts.length > 0 &&
+      propProducts.every(p => !p?.warehouse_id || p.warehouse_id === warehouseId);
+
+    if (products.length === 0 && !hasMatchingPropProducts) {
       setLoading(true);
     }
     try {
-      // Fetch categories
-      const { data: cats } = await supabase
-        .from('categories')
-        .select('id, name')
-        .eq('user_id', profile.id);
-      setCategories(cats || []);
+      // Reuse categories from parent if already loaded
+      if (!forceRefresh && Array.isArray(propCategories) && propCategories.length > 0) {
+        setCategories(propCategories);
+      } else {
+        const { data: cats } = await supabase
+          .from('categories')
+          .select('id, name')
+          .eq('user_id', profile.id);
+        setCategories(cats || []);
+      }
 
-      // Fetch suppliers
-      const { data: sups } = await supabase
-        .from('suppliers')
-        .select('id, name')
-        .eq('user_id', profile.id);
-      setSuppliers(sups || []);
+      // Reuse suppliers from parent if already loaded
+      if (!forceRefresh && Array.isArray(propSuppliers) && propSuppliers.length > 0) {
+        setSuppliers(propSuppliers);
+      } else {
+        const { data: sups } = await supabase
+          .from('suppliers')
+          .select('id, name')
+          .eq('user_id', profile.id);
+        setSuppliers(sups || []);
+      }
 
-      // Fetch products with range pagination batching
-      let allProducts = [];
-      let from = 0;
-      const step = 1000;
-      let hasMore = true;
+      // Reuse already-loaded warehouse products or fetch with deterministic pagination
+      if (hasMatchingPropProducts) {
+        setProducts(dedupeRowsById(propProducts));
+      } else {
+        let allProducts = [];
+        let from = 0;
+        const step = 1000;
+        let hasMore = true;
 
-      const productCols = canSeeCostAndFactoryPrices
-        ? 'id, name, barcode, stock_quantity, critical_stock, purchase_price, price, category_id, supplier_id, unit'
-        : 'id, name, barcode, stock_quantity, critical_stock, price, category_id, supplier_id, unit';
+        const productCols = canSeeCostAndFactoryPrices
+          ? 'id, name, barcode, stock_quantity, critical_stock, purchase_price, price, category_id, supplier_id, unit'
+          : 'id, name, barcode, stock_quantity, critical_stock, price, category_id, supplier_id, unit';
 
-      while (hasMore) {
-        let { data: prods, error: prodErr } = await supabase
-          .from('products')
-          .select(productCols)
-          .eq('user_id', profile.id)
-          .eq('warehouse_id', warehouseId)
-          .eq('is_deleted', false)
-          .range(from, from + step - 1);
-
-        if (prodErr && !canSeeCostAndFactoryPrices) {
-          const fallbackRes = await supabase
+        while (hasMore) {
+          let { data: prods, error: prodErr } = await supabase
             .from('products')
-            .select('*')
+            .select(productCols)
             .eq('user_id', profile.id)
             .eq('warehouse_id', warehouseId)
             .eq('is_deleted', false)
+            .order('name', { ascending: true })
+            .order('id', { ascending: true })
             .range(from, from + step - 1);
-          prods = fallbackRes.data;
-          prodErr = fallbackRes.error;
-        }
 
-        if (prodErr) break;
-
-        if (prods && prods.length > 0) {
-          if (!canSeeCostAndFactoryPrices) {
-            prods.forEach(p => {
-              delete p.purchase_price;
-              delete p.factory_price;
-            });
+          if (prodErr && !canSeeCostAndFactoryPrices) {
+            const fallbackRes = await supabase
+              .from('products')
+              .select('*')
+              .eq('user_id', profile.id)
+              .eq('warehouse_id', warehouseId)
+              .eq('is_deleted', false)
+              .order('name', { ascending: true })
+              .order('id', { ascending: true })
+              .range(from, from + step - 1);
+            prods = fallbackRes.data;
+            prodErr = fallbackRes.error;
           }
-          allProducts = [...allProducts, ...prods];
-          if (prods.length < step) {
-            hasMore = false;
+
+          if (prodErr) break;
+
+          if (prods && prods.length > 0) {
+            if (!canSeeCostAndFactoryPrices) {
+              prods.forEach(p => {
+                delete p.purchase_price;
+                delete p.factory_price;
+              });
+            }
+            allProducts = [...allProducts, ...prods];
+            if (prods.length < step) {
+              hasMore = false;
+            } else {
+              from += step;
+            }
           } else {
-            from += step;
+            hasMore = false;
           }
-        } else {
-          hasMore = false;
         }
+        setProducts(dedupeRowsById(allProducts));
       }
-      setProducts(allProducts);
 
-      // Fetch stock dispatches (sales and movements) with full pagination
-      let allDispatches = [];
-      let dFrom = 0;
-      const dStep = 1000;
-      let dHasMore = true;
-      while (dHasMore) {
-        const { data: dChunk, error: dispErr } = await supabase
-          .from('stock_dispatches')
-          .select('id, product_id, quantity, reason, notes, issued_at, created_at')
+      // Reuse already-loaded dispatches when available, otherwise fetch with deterministic pagination
+      if (!forceRefresh && Array.isArray(propDispatches)) {
+        setDispatches(dedupeRowsById(propDispatches));
+      } else {
+        let allDispatches = [];
+        let dFrom = 0;
+        const dStep = 1000;
+        let dHasMore = true;
+        while (dHasMore) {
+          const { data: dChunk, error: dispErr } = await supabase
+            .from('stock_dispatches')
+            .select('id, product_id, quantity, reason, notes, issued_at, created_at')
+            .eq('user_id', profile.id)
+            .eq('warehouse_id', warehouseId)
+            .order('created_at', { ascending: false })
+            .order('id', { ascending: true })
+            .range(dFrom, dFrom + dStep - 1);
+
+          if (dispErr) {
+            console.warn('WarehouseReports fetch dispatches error:', dispErr);
+            break;
+          }
+          if (dChunk && dChunk.length > 0) {
+            allDispatches.push(...dChunk);
+            if (dChunk.length < dStep) dHasMore = false;
+            else dFrom += dStep;
+          } else {
+            dHasMore = false;
+          }
+        }
+        setDispatches(dedupeRowsById(allDispatches));
+      }
+
+      // Fetch ingredients only when restaurant module is active
+      if (!isRestaurantActive) {
+        setIngredients([]);
+      } else if (!forceRefresh && Array.isArray(propIngredients) && propIngredients.length > 0) {
+        setIngredients(propIngredients);
+      } else {
+        const { data: ings } = await supabase
+          .from('ingredients')
+          .select('id, name, quantity, min_quantity, cost_price, category_id')
           .eq('user_id', profile.id)
           .eq('warehouse_id', warehouseId)
-          .order('created_at', { ascending: false })
-          .range(dFrom, dFrom + dStep - 1);
-
-        if (dispErr) {
-          console.warn('WarehouseReports fetch dispatches error:', dispErr);
-          break;
-        }
-        if (dChunk && dChunk.length > 0) {
-          allDispatches.push(...dChunk);
-          if (dChunk.length < dStep) dHasMore = false;
-          else dFrom += dStep;
-        } else {
-          dHasMore = false;
-        }
+          .eq('is_deleted', false);
+        setIngredients(ings || []);
       }
-      setDispatches(allDispatches);
-
-      // Fetch ingredients
-      const { data: ings } = await supabase
-        .from('ingredients')
-        .select('id, name, quantity, min_quantity, cost_price, category_id')
-        .eq('user_id', profile.id)
-        .eq('warehouse_id', warehouseId)
-        .eq('is_deleted', false);
-      setIngredients(ings || []);
 
     } catch (err) {
       console.error('Error fetching reports data:', err);

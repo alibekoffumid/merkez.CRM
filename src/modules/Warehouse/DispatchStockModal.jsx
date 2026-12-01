@@ -8,6 +8,7 @@ import { toast } from 'react-hot-toast';
 import Dropdown from '../../components/Common/Dropdown';
 import DatePicker from '../../components/Common/DatePicker';
 import { formatCategoriesHierarchically } from './categoryUtils';
+import { dedupeRowsById } from '../../services/warehouseLocalBackup';
 
 const getTodayLocalDate = () => {
   const now = new Date();
@@ -17,7 +18,15 @@ const getTodayLocalDate = () => {
   return `${year}-${month}-${day}`;
 };
 
-const DispatchStockModal = ({ isOpen, onClose, onStockDispatched, type = 'product', warehouseId }) => {
+const DispatchStockModal = ({
+  isOpen,
+  onClose,
+  onStockDispatched,
+  type = 'product',
+  warehouseId,
+  products: propProducts = [],
+  categories: propCategories = []
+}) => {
   const { t } = useTranslation();
   const { profile } = useUser();
   const [loading, setLoading] = useState(false);
@@ -68,8 +77,26 @@ const DispatchStockModal = ({ isOpen, onClose, onStockDispatched, type = 'produc
 
   useEffect(() => {
     if (isOpen && warehouseId) {
-      fetchCategories();
-      fetchProducts();
+      if (Array.isArray(propCategories) && propCategories.length > 0) {
+        setCategories(propCategories);
+      } else {
+        fetchCategories();
+      }
+
+      const qtyField = type === 'product' ? 'stock_quantity' : 'quantity';
+      const hasMatchingProps =
+        Array.isArray(propProducts) &&
+        propProducts.length > 0 &&
+        (type !== 'product' || propProducts.every(p => !p?.warehouse_id || p.warehouse_id === warehouseId));
+
+      if (hasMatchingProps) {
+        const normalized = dedupeRowsById(propProducts)
+          .map(p => ({ ...p, stock_quantity: p[qtyField] ?? p.stock_quantity ?? 0 }))
+          .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+        setProducts(normalized);
+      } else {
+        fetchProducts();
+      }
       setItems([]);
       setSelectedCategoryId('');
       const savedScannerMode = (() => {
@@ -116,7 +143,8 @@ const DispatchStockModal = ({ isOpen, onClose, onStockDispatched, type = 'produc
           .eq('user_id', profile.id)
           .eq('warehouse_id', warehouseId)
           .eq('is_deleted', false)
-          .order('name')
+          .order('name', { ascending: true })
+          .order('id', { ascending: true })
           .range(from, from + step - 1);
 
         if (error) {
@@ -139,7 +167,7 @@ const DispatchStockModal = ({ isOpen, onClose, onStockDispatched, type = 'produc
         }
       }
 
-      setProducts(allItems);
+      setProducts(dedupeRowsById(allItems));
     } catch (err) {
       console.error('Error in fetchProducts DispatchStockModal:', err);
     }

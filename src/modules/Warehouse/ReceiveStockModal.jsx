@@ -9,6 +9,7 @@ import Dropdown from '../../components/Common/Dropdown';
 import DatePicker from '../../components/Common/DatePicker';
 import { formatCategoriesHierarchically } from './categoryUtils';
 import CameraScannerModal from '../../components/Common/CameraScannerModal';
+import { dedupeRowsById } from '../../services/warehouseLocalBackup';
 
 const getTodayLocalDate = () => {
   const now = new Date();
@@ -18,7 +19,16 @@ const getTodayLocalDate = () => {
   return `${year}-${month}-${day}`;
 };
 
-const ReceiveStockModal = ({ isOpen, onClose, onStockReceived, type = 'product', warehouseId }) => {
+const ReceiveStockModal = ({
+  isOpen,
+  onClose,
+  onStockReceived,
+  type = 'product',
+  warehouseId,
+  products: propProducts = [],
+  suppliers: propSuppliers = [],
+  categories: propCategories = []
+}) => {
   if (!isOpen) return null;
 
   const { t, i18n } = useTranslation();
@@ -74,9 +84,35 @@ const ReceiveStockModal = ({ isOpen, onClose, onStockReceived, type = 'product',
 
   useEffect(() => {
     if (isOpen) {
-      fetchCategories();
-      fetchSuppliers();
-      fetchProducts();
+      if (Array.isArray(propCategories) && propCategories.length > 0) {
+        setCategories(propCategories);
+      } else {
+        fetchCategories();
+      }
+
+      if (Array.isArray(propSuppliers) && propSuppliers.length > 0) {
+        setSuppliers(propSuppliers);
+      } else {
+        fetchSuppliers();
+      }
+
+      const hasMatchingProps =
+        Array.isArray(propProducts) &&
+        propProducts.length > 0 &&
+        (type !== 'product' || propProducts.every(p => !p?.warehouse_id || p.warehouse_id === warehouseId));
+
+      if (hasMatchingProps) {
+        const normalized = dedupeRowsById(propProducts)
+          .map(p => ({
+            ...p,
+            stock_quantity: p.stock_quantity ?? p.quantity ?? 0,
+            purchase_price: p.purchase_price ?? p.cost_price ?? 0
+          }))
+          .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+        setProducts(normalized);
+      } else {
+        fetchProducts();
+      }
       setItems([]);
       setSelectedCategoryId('');
       const savedScannerMode = (() => {
@@ -133,7 +169,8 @@ const ReceiveStockModal = ({ isOpen, onClose, onStockReceived, type = 'product',
             .eq('user_id', profile.id)
             .eq('warehouse_id', warehouseId)
             .eq('is_deleted', false)
-            .order('name')
+            .order('name', { ascending: true })
+            .order('id', { ascending: true })
             .range(from, from + step - 1);
 
           if (error) {
@@ -153,7 +190,7 @@ const ReceiveStockModal = ({ isOpen, onClose, onStockReceived, type = 'product',
           }
         }
 
-        setProducts(allProducts);
+        setProducts(dedupeRowsById(allProducts));
       } else {
         const { data, error } = await supabase
           .from('ingredients')

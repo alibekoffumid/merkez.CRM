@@ -3938,6 +3938,11 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
             warehouseAddress={warehouses.find(w => w.id === currentWarehouseId)?.address}
             isRestaurantActive={isRestaurantActive}
             refreshTrigger={reportsRefreshTrigger}
+            products={products}
+            categories={categories}
+            suppliers={suppliers}
+            ingredients={ingredients}
+            dispatches={loadedHistoryKeyRef.current === `${profile?.id}_${currentWarehouseId}` ? dispatches : null}
           />
         ) : (
           <div className="flex flex-1 gap-2 xl:gap-3 2xl:gap-5 overflow-hidden relative">
@@ -5330,6 +5335,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
           onClose={() => setShowReceiveStock(false)}
           products={activeTab === 'finished' ? products : ingredients}
           suppliers={suppliers}
+          categories={categories}
           onStockReceived={fetchAll}
           type={activeTab === 'finished' ? 'product' : 'ingredient'}
           warehouseId={currentWarehouseId}
@@ -5341,6 +5347,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
           isOpen={showDispatchStock}
           onClose={() => setShowDispatchStock(false)}
           products={activeTab === 'finished' ? products : ingredients}
+          categories={categories}
           onStockDispatched={fetchAll}
           type={activeTab === 'finished' ? 'product' : 'ingredient'}
           warehouseId={currentWarehouseId}
@@ -5370,6 +5377,8 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
           warehouseId={currentWarehouseId}
           activeRepairsMap={activeRepairsMap}
           initialProducts={selectedProductsList}
+          products={products}
+          categories={categories}
         />
       </ModalPortal>
 

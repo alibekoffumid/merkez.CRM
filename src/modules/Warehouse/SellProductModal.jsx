@@ -13,6 +13,7 @@ import CameraScannerModal from '../../components/Common/CameraScannerModal';
 import { formatCategoriesHierarchically } from './categoryUtils';
 import { printThermalReceipt57mm } from './thermalReceiptService';
 import { createWarehousePrintJob, isCentralWarehouseName } from '../../services/printJobService';
+import { dedupeRowsById } from '../../services/warehouseLocalBackup';
 
 const BANK_RATES = {
   'ABB Kredit': { 1: 0.0, 2: 0.02, 3: 0.03, 6: 0.055, 9: 0.08, 12: 0.10, 18: 0.17, 24: 0.23 },
@@ -52,7 +53,16 @@ const getTodayLocalDate = () => {
   return `${year}-${month}-${day}`;
 };
 
-const SellProductModal = ({ isOpen, onClose, onSaleComplete, warehouseId, activeRepairsMap = {}, initialProducts = [] }) => {
+const SellProductModal = ({
+  isOpen,
+  onClose,
+  onSaleComplete,
+  warehouseId,
+  activeRepairsMap = {},
+  initialProducts = [],
+  products: propProducts = [],
+  categories: propCategories = []
+}) => {
   const { t, i18n } = useTranslation();
   const { profile, currentStaff } = useUser();
   const [loading, setLoading] = useState(false);
@@ -263,8 +273,26 @@ const SellProductModal = ({ isOpen, onClose, onSaleComplete, warehouseId, active
 
   useEffect(() => {
     if (isOpen && warehouseId) {
-      fetchCategories();
-      fetchProducts();
+      if (Array.isArray(propCategories) && propCategories.length > 0) {
+        setCategories(propCategories);
+      } else {
+        fetchCategories();
+      }
+
+      const hasMatchingProps =
+        Array.isArray(propProducts) &&
+        propProducts.length > 0 &&
+        propProducts.every(p => !p?.warehouse_id || p.warehouse_id === warehouseId);
+
+      if (hasMatchingProps) {
+        const normalized = dedupeRowsById(propProducts)
+          .slice()
+          .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+        setProducts(normalized);
+      } else {
+        fetchProducts();
+      }
+
       fetchCustomers();
       fetchStaffAndMasters();
       fetchBankSettings();
@@ -379,7 +407,8 @@ const SellProductModal = ({ isOpen, onClose, onSaleComplete, warehouseId, active
           .eq('user_id', profile.id)
           .eq('warehouse_id', warehouseId)
           .eq('is_deleted', false)
-          .order('name')
+          .order('name', { ascending: true })
+          .order('id', { ascending: true })
           .range(from, from + step - 1);
 
         if (error) {
@@ -399,7 +428,7 @@ const SellProductModal = ({ isOpen, onClose, onSaleComplete, warehouseId, active
         }
       }
 
-      setProducts(allProducts);
+      setProducts(dedupeRowsById(allProducts));
     } catch (err) {
       console.error('Error in fetchProducts SellProductModal:', err);
     }
