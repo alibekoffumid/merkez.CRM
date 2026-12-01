@@ -346,6 +346,129 @@ export const isCancelledOrDeleted = (record) => {
   return false;
 };
 
+const groupValidSaleDispatches = (dispatches = [], productsMap = new Map(), isAdmin = false) => {
+  const validSaleDispatches = (dispatches || []).filter(d => {
+    const notes = String(d?.notes || '');
+    if (isCancelledOrDeleted(d)) return false;
+    const isSale = !d.reason || d.reason === 'sale' || String(d.reason).toLowerCase().includes('sat') || /#SALE-|\[SaleID:|Ödəniş:/i.test(notes);
+    const qty = Math.abs(parseFloat(d.quantity) || 0);
+    return isSale && qty > 0;
+  });
+
+  const groups = new Map();
+  validSaleDispatches.forEach(d => {
+    const notes = d.notes || '';
+    let groupKey = null;
+    const saleIdMatch = notes.match(/\[SaleID:\s*([^\]]+)\]/i);
+    const saleRefMatch = notes.match(/#SALE-([0-9A-Za-z]+)/i);
+    const custMatch = notes.match(/\[Müştəri:\s*([^\]]+)\]/i);
+    const chanMatch = notes.match(/\[Kanal:\s*([^\]]+)\]/i);
+
+    if (saleIdMatch) {
+      groupKey = 'ID:' + saleIdMatch[1].trim();
+    } else if (saleRefMatch) {
+      groupKey = 'REF:' + saleRefMatch[0].toUpperCase();
+    } else if (custMatch) {
+      groupKey = 'CUST:' + (chanMatch ? chanMatch[1] : '') + '_' + custMatch[1].trim();
+    } else {
+      const minute = d.created_at ? new Date(d.created_at).toISOString().substring(0, 16) : '0000-00-00T00:00';
+      groupKey = 'NOTE:' + minute + '_' + notes.substring(0, 40);
+    }
+
+    if (!groups.has(groupKey)) groups.set(groupKey, []);
+    groups.get(groupKey).push(d);
+  });
+
+  const results = [];
+  groups.forEach((dispList, gKey) => {
+    const parsedRows = dispList.map(d => {
+      const q = Math.abs(parseFloat(d.quantity) || 1);
+      const prodMeta = d.products || productsMap.get(d.product_id) || {};
+      const noteStr = d.notes || '';
+      const p = parseSaleNote(noteStr, prodMeta, q, isAdmin);
+      const rawDiscTag = (noteStr.match(/\[(?:Endirim|Скидка|Discount):[^\]]+\]/i)?.[0] || '').trim().toLowerCase();
+      const hasTotalTag = /\[(?:Məbləğ|Cəmi):[^\]]+\]/i.test(noteStr);
+      const gross = p.isGift ? 0 : (p.unitPrice * q);
+      const isGrossNotNet = !p.isGift && p.discount > 0 && p.unitPrice > 0 && Math.abs(p.totalAmount - gross) < 0.02;
+      return { d, q, prodMeta, p, rawDiscTag, hasTotalTag, gross, isGrossNotNet };
+    });
+
+    const discRows = parsedRows.filter(r => !r.p.isGift && r.p.discount > 0);
+    if (discRows.length > 0 && discRows.every(r => r.isGrossNotNet || !r.hasTotalTag)) {
+      const uniqueTags = new Set(discRows.map(r => r.rawDiscTag).filter(Boolean));
+      const sharedTag = uniqueTags.size === 1 ? Array.from(uniqueTags)[0] : '';
+      const isPercentagePerItem = sharedTag.includes('%') && !/\(-?₼?[0-9.,]+\)/.test(sharedTag);
+      if (discRows.length === 1 || (uniqueTags.size === 1 && !isPercentagePerItem)) {
+        const totalReceiptDiscount = discRows[0].p.discount;
+        const totalNonGiftGross = discRows.reduce((s, r) => s + r.gross, 0);
+        let allocated = 0;
+        discRows.forEach((r, idx) => {
+          const itemDisc = idx === discRows.length - 1
+            ? Math.max(0, Number((totalReceiptDiscount - allocated).toFixed(2)))
+            : (totalNonGiftGross > 0 ? Number(((r.gross / totalNonGiftGross) * totalReceiptDiscount).toFixed(2)) : 0);
+          allocated += itemDisc;
+          r.p.discount = itemDisc;
+          r.p.totalAmount = Math.max(0, Number((r.gross - itemDisc).toFixed(2)));
+        });
+      }
+    }
+
+    results.push({ gKey, dispList, parsedRows });
+  });
+
+  return results;
+};
+
+/**
+ * Calculate actual physical cash received in the register from stock_dispatches.
+ * Strictly excludes POS Terminal, Kartdan karta, Köçürmə, Kredit (bank), Nisyə and Beh,
+ * while counting only the Nağd portion of Qarışıq (Split) sales and cash Kredit downpayments.
+ */
+export const calculateCashInflowFromDispatches = (dispatches = []) => {
+  const grouped = groupValidSaleDispatches(dispatches, new Map(), false);
+  let cashTotal = 0;
+
+  grouped.forEach(({ dispList, parsedRows }) => {
+    const first = dispList[0];
+    let groupTotal = parsedRows.reduce((s, r) => s + r.p.totalAmount, 0);
+    const groupMethod = parsedRows[parsedRows.length - 1]?.p?.paymentMethod || 'Nağd';
+    const notes = dispList.map(d => d.notes || '').filter(Boolean).join(' | ');
+    const notesNorm = normAz(notes);
+    const methodLower = normAz(groupMethod);
+
+    const recordedTotal = Number(first.total_amount || 0);
+    const isCreditOrMarketplace = /kredit|birmarket/i.test(groupMethod);
+    if (!isCreditOrMarketplace && recordedTotal > 0 && Math.abs(groupTotal - recordedTotal) > 0.01) {
+      groupTotal = recordedTotal;
+    }
+
+    if (methodLower.includes('qarışıq') || methodLower.includes('bölünmüş') || methodLower.includes('split') || /\[qarışıq:/i.test(notesNorm)) {
+      const splitMatch = notes.match(/\[Qarışıq:\s*([^\]]+)\]/i);
+      if (splitMatch) {
+        const cashM = splitMatch[1].match(/Nağd:\s*₼?([0-9.,]+)/i);
+        if (cashM) {
+          cashTotal += parseFloat(cashM[1].replace(',', '.')) || 0;
+        }
+      } else {
+        cashTotal += groupTotal;
+      }
+    } else if (methodLower === 'nağd' || methodLower === 'nəqd' || methodLower === 'cash') {
+      cashTotal += groupTotal;
+    } else if (methodLower.includes('kredit') || methodLower.includes('taksit') || methodLower.includes('birmarket')) {
+      const downMatch = notes.match(/\[İlkin ödəniş:\s*₼?([0-9.,]+)\s*\(([^)]+)\)\]/i);
+      if (downMatch) {
+        const dAmt = parseFloat(downMatch[1].replace(',', '.')) || 0;
+        const dMethod = normAz(downMatch[2]);
+        if (dAmt > 0 && !dMethod.includes('card') && !dMethod.includes('kart') && !dMethod.includes('terminal')) {
+          cashTotal += dAmt;
+        }
+      }
+    }
+  });
+
+  return Number(cashTotal.toFixed(2));
+};
+
 /**
  * Fetch and aggregate all sales data for a specific day
  * Security (RBAC):

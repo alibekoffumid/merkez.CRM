@@ -39,6 +39,7 @@ import { useUser } from '../../core/UserContext';
 import { toast } from 'react-hot-toast';
 import { printThermalExpenseVoucher } from './thermalReceiptService';
 import { getOpeningCash, saveOpeningCash, OPENING_CASH_FALLBACK_CATEGORY } from '../../services/openingCashService';
+import { calculateCashInflowFromDispatches } from '../../services/dailySalesReportService';
 
 const EXPENSE_CATEGORIES = [
   { 
@@ -162,13 +163,15 @@ const CashboxExpensesModal = ({ isOpen, onClose, warehouseId, warehouseName }) =
   const [paymentSource, setPaymentSource] = useState('Nağd Kassa'); // 'Nağd Kassa' | 'Bank / Kart hesabı'
   const [expenseDate, setExpenseDate] = useState(getTodayLocalDate);
 
-  const todayStr = useMemo(() => getTodayLocalDate(), []);
+  const todayStr = useMemo(() => getTodayLocalDate(), [isOpen]);
 
   // Fetch expenses, cash sales and staff
   const fetchData = async () => {
     if (!profile?.id) return;
     setLoading(true);
     try {
+      const currentDateStr = getTodayLocalDate();
+
       // 1. Fetch business_expenses
       const { data: expData, error: expErr } = await supabase
         .from('business_expenses')
@@ -181,7 +184,7 @@ const CashboxExpensesModal = ({ isOpen, onClose, warehouseId, warehouseName }) =
 
       // 1.1. Fetch today's opening cash balance (cash-only) for this warehouse
       try {
-        const oc = await getOpeningCash(supabase, profile.id, warehouseId, todayStr);
+        const oc = await getOpeningCash(supabase, profile.id, warehouseId, currentDateStr);
         setOpeningCash(oc.opening_cash || 0);
         setOpeningCashInput(oc.is_set ? String(oc.opening_cash) : '');
         setOpeningCashUpdatedBy(oc.updated_by || null);
@@ -189,42 +192,45 @@ const CashboxExpensesModal = ({ isOpen, onClose, warehouseId, warehouseName }) =
         console.warn('Error loading opening cash in CashboxExpensesModal:', ocErr);
       }
 
-      // 2. Fetch today's cash sales from stock_dispatches
-      const startOfDay = new Date();
-      startOfDay.setHours(0, 0, 0, 0);
-      const endOfDay = new Date();
-      endOfDay.setHours(23, 59, 59, 999);
+      // 2. Fetch today's cash sales from stock_dispatches (matching Z-Hesabat / Tarixçə rules)
+      const startOfDay = new Date(`${currentDateStr}T00:00:00.000`);
+      const endOfDay = new Date(`${currentDateStr}T23:59:59.999`);
+      const dayRangeFilter = `and(created_at.gte.${startOfDay.toISOString()},created_at.lte.${endOfDay.toISOString()}),and(issued_at.gte.${startOfDay.toISOString()},issued_at.lte.${endOfDay.toISOString()})`;
 
       let dispQuery = supabase
         .from('stock_dispatches')
-        .select('id, notes, created_at, issued_at')
+        .select('id, product_id, quantity, notes, created_at, issued_at, reason, total_amount, products(id, name, price)')
         .eq('user_id', profile.id)
         .eq('reason', 'sale')
-        .gte('created_at', startOfDay.toISOString())
-        .lte('created_at', endOfDay.toISOString());
+        .or(dayRangeFilter);
 
       if (warehouseId) {
         dispQuery = dispQuery.eq('warehouse_id', warehouseId);
       }
 
-      const { data: salesDispatches, error: sErr } = await dispQuery;
+      let { data: salesDispatches, error: sErr } = await dispQuery;
+      if (sErr) {
+        // Fallback if total_amount column doesn't exist in older schemas
+        let fbQuery = supabase
+          .from('stock_dispatches')
+          .select('id, product_id, quantity, notes, created_at, issued_at, reason, products(id, name, price)')
+          .eq('user_id', profile.id)
+          .eq('reason', 'sale')
+          .or(dayRangeFilter);
+        if (warehouseId) {
+          fbQuery = fbQuery.eq('warehouse_id', warehouseId);
+        }
+        const fbRes = await fbQuery;
+        salesDispatches = fbRes.data;
+        sErr = fbRes.error;
+      }
 
       if (!sErr && salesDispatches) {
-        let cashTotal = 0;
-        salesDispatches.forEach(disp => {
-          const n = String(disp.notes || '').toLowerCase();
-          if (n.includes('[status: refunded]') || n.includes('[status: cancelled]') || n.includes('qaytarıldı')) return;
-          if (n.includes('[status: exchanged]') && !n.includes('[yeni məhsul:')) return;
-          
-          const isCash = n.includes('ödəniş: nağd') || n.includes('ödəniş: nəqd') || (!n.includes('ödəniş: kart') && !n.includes('ödəniş: kredit') && !n.includes('ödəniş: nisyə') && !n.includes('birmarket'));
-          if (isCash) {
-            const priceMatch = n.match(/\[Məbləğ:\s*₼?([0-9.,]+)\]/i) || n.match(/\[Cəmi:\s*₼?([0-9.,]+)\]/i);
-            if (priceMatch) {
-              cashTotal += parseFloat(priceMatch[1].replace(',', '.'));
-            }
-          }
+        const dayDispatches = salesDispatches.filter(d => {
+          const eff = new Date(d.issued_at || d.created_at);
+          return eff >= startOfDay && eff <= endOfDay;
         });
-        setTodayCashSalesTotal(cashTotal);
+        setTodayCashSalesTotal(calculateCashInflowFromDispatches(dayDispatches));
       }
 
       // 3. Fetch staff and masters
@@ -292,7 +298,7 @@ const CashboxExpensesModal = ({ isOpen, onClose, warehouseId, warehouseName }) =
     if (isOpen) {
       fetchData();
     }
-  }, [isOpen, profile?.id]);
+  }, [isOpen, profile?.id, warehouseId]);
 
   // Calculations
   const todayEntries = useMemo(() => {
