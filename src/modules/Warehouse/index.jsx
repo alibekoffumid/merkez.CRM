@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Package, Search, Plus, Filter, AlertTriangle, CheckCircle2, FolderTree, Folder, FolderOpen, MoreVertical, Loader2, Pencil, Trash2, Image as ImageIcon, Truck, Upload, CheckSquare, Square, CornerDownRight, Settings, ChevronRight, ChevronDown, ArrowRightLeft, Minus, Menu, X, HelpCircle, DollarSign, TrendingUp, Printer, Camera, Sparkles, ChevronLeft, ChevronsLeft, ChevronsRight, Percent, Tag, Type, Eye, RotateCw, Receipt, User, RotateCcw, ArrowLeftRight, Wallet, KeyRound, Send, Calculator, GripVertical } from 'lucide-react';
+import { Package, Search, Plus, Filter, AlertTriangle, CheckCircle2, FolderTree, Folder, FolderOpen, MoreVertical, Loader2, Pencil, Trash2, Image as ImageIcon, Truck, Upload, CheckSquare, Square, CornerDownRight, Settings, ChevronRight, ChevronDown, ArrowRightLeft, Minus, Menu, X, HelpCircle, DollarSign, TrendingUp, Printer, Camera, Sparkles, ChevronLeft, ChevronsLeft, ChevronsRight, Percent, Tag, Type, Eye, RotateCw, Receipt, User, RotateCcw, ArrowLeftRight, Wallet, KeyRound, Send, Calculator, GripVertical, Download, HardDrive } from 'lucide-react';
 import { supabase } from '../../supabaseClient';
+import { requestPersistentStorage, saveScopeSnapshot, loadScopeSnapshot, exportFullBackupFile } from '../../services/warehouseLocalBackup';
 import ProductStickerTemplate from './ProductStickerTemplate';
 import AddProductModal from './AddProductModal';
 import AddCategoryModal from './AddCategoryModal';
@@ -370,6 +371,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
   const [endDate, setEndDate] = useState(() => getTodayDateString());
   const [loading, setLoading] = useState(true);
   const [loadingProducts, setLoadingProducts] = useState(true);
+  const [offlineBackupNotice, setOfflineBackupNotice] = useState(null);
   const [showAddProduct, setShowAddProduct] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [showAddCategory, setShowAddCategory] = useState(false);
@@ -527,6 +529,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
 
   useEffect(() => {
     if (profile?.id) {
+      requestPersistentStorage();
       fetchAll();
     }
   }, [profile?.id]);
@@ -730,33 +733,55 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
 
   const fetchWarehouses = async () => {
     if (!profile?.id) return null;
-    const { data, error } = await supabase
-      .from('warehouses')
-      .select('*')
-      .eq('user_id', profile.id)
-      .order('is_default', { ascending: false });
+    try {
+      const { data, error } = await supabase
+        .from('warehouses')
+        .select('*')
+        .eq('user_id', profile.id)
+        .order('is_default', { ascending: false });
 
-    if (data) {
-      if (data.length === 0) {
-        const { data: newW } = await supabase
-          .from('warehouses')
-          .insert({ name: t('warehouse.mainWarehouse') || 'Main Warehouse', is_default: true, user_id: profile.id })
-          .select()
-          .single();
-        if (newW) {
-          setWarehouses([newW]);
-          setCurrentWarehouseId(newW.id);
-          return newW.id;
+      if (error) throw error;
+
+      if (data) {
+        if (data.length === 0) {
+          const { data: newW } = await supabase
+            .from('warehouses')
+            .insert({ name: t('warehouse.mainWarehouse') || 'Main Warehouse', is_default: true, user_id: profile.id })
+            .select()
+            .single();
+          if (newW) {
+            setWarehouses([newW]);
+            setCurrentWarehouseId(newW.id);
+            void saveScopeSnapshot({ scope: 'warehouses', userId: profile.id, warehouseId: 'global', data: [newW] });
+            setOfflineBackupNotice(null);
+            return newW.id;
+          }
+        } else {
+          setWarehouses(data);
+          void saveScopeSnapshot({ scope: 'warehouses', userId: profile.id, warehouseId: 'global', data });
+          setOfflineBackupNotice(null);
+          const savedId = (() => {
+            try { return localStorage.getItem('warehouse_active_id'); } catch (e) { return null; }
+          })();
+          const isValidSaved = savedId && data.some(w => w.id === savedId);
+          const activeId = isValidSaved ? savedId : ((currentWarehouseId && data.some(w => w.id === currentWarehouseId)) ? currentWarehouseId : data[0].id);
+          setCurrentWarehouseId(activeId);
+          try { localStorage.setItem('warehouse_active_id', activeId); } catch (e) { }
+          return activeId;
         }
-      } else {
-        setWarehouses(data);
+      }
+    } catch (err) {
+      console.warn('fetchWarehouses failed, checking local backup:', err?.message || err);
+      const snap = await loadScopeSnapshot({ scope: 'warehouses', userId: profile.id, warehouseId: 'global' });
+      if (snap?.data?.length) {
+        setWarehouses(snap.data);
+        setOfflineBackupNotice({ updatedAt: snap.updatedAt });
         const savedId = (() => {
           try { return localStorage.getItem('warehouse_active_id'); } catch (e) { return null; }
         })();
-        const isValidSaved = savedId && data.some(w => w.id === savedId);
-        const activeId = isValidSaved ? savedId : ((currentWarehouseId && data.some(w => w.id === currentWarehouseId)) ? currentWarehouseId : data[0].id);
+        const isValidSaved = savedId && snap.data.some(w => w.id === savedId);
+        const activeId = isValidSaved ? savedId : ((currentWarehouseId && snap.data.some(w => w.id === currentWarehouseId)) ? currentWarehouseId : snap.data[0].id);
         setCurrentWarehouseId(activeId);
-        try { localStorage.setItem('warehouse_active_id', activeId); } catch (e) { }
         return activeId;
       }
     }
@@ -794,13 +819,26 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
     const wId = overrideWarehouseId || currentWarehouseIdRef.current || currentWarehouseId;
     const pId = profileRef.current?.id || profile?.id;
     if (!pId || !wId) return;
-    const { data } = await supabase
-      .from('stock_receipts')
-      .select('*, products(name, barcode), suppliers(name)')
-      .eq('user_id', pId)
-      .eq('warehouse_id', wId)
-      .order('received_at', { ascending: false });
-    if (data) setReceipts(data);
+    try {
+      const { data, error } = await supabase
+        .from('stock_receipts')
+        .select('*, products(name, barcode), suppliers(name)')
+        .eq('user_id', pId)
+        .eq('warehouse_id', wId)
+        .order('received_at', { ascending: false });
+      if (error) throw error;
+      if (data) {
+        setReceipts(data);
+        void saveScopeSnapshot({ scope: 'receipts', userId: pId, warehouseId: wId, data });
+      }
+    } catch (err) {
+      console.warn('fetchReceipts failed, checking local backup:', err?.message || err);
+      const snap = await loadScopeSnapshot({ scope: 'receipts', userId: pId, warehouseId: wId });
+      if (snap?.data) {
+        setReceipts(snap.data);
+        setOfflineBackupNotice((prev) => prev || { updatedAt: snap.updatedAt });
+      }
+    }
   };
 
   const handleDeleteReceipt = (receipt) => {
@@ -1737,8 +1775,10 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
             };
           });
           setDispatches(enriched);
+          void saveScopeSnapshot({ scope: 'dispatches', userId: pId, warehouseId: wId, data: enriched });
+          return;
         }
-        return;
+        throw rawError || error;
       }
 
       if (data) {
@@ -1755,7 +1795,6 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                 price: p.price,
                 purchase_price: p.purchase_price,
                 unit: p.unit,
-                image_url: p.image_url,
                 stock_quantity: p.stock_quantity
               }
             };
@@ -1764,121 +1803,157 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
         });
         enriched.sort((a, b) => new Date(b.created_at || b.issued_at || 0) - new Date(a.created_at || a.issued_at || 0));
         setDispatches(enriched);
+        void saveScopeSnapshot({ scope: 'dispatches', userId: pId, warehouseId: wId, data: enriched });
       }
     } catch (err) {
-      console.error('Error fetching dispatches:', err);
+      console.warn('Error fetching dispatches, checking local backup:', err?.message || err);
+      const snap = await loadScopeSnapshot({ scope: 'dispatches', userId: pId, warehouseId: wId });
+      if (snap?.data) {
+        setDispatches(snap.data);
+        setOfflineBackupNotice((prev) => prev || { updatedAt: snap.updatedAt });
+      }
     }
   };
 
   const fetchTransfers = async () => {
     if (!profile?.id) return;
+    try {
+      const { data: transfersData, error: transfersError } = await supabase
+        .from('stock_transfers')
+        .select('*')
+        .eq('user_id', profile.id)
+        .order('created_at', { ascending: false });
 
-    // Fetch transfers
-    const { data: transfersData, error: transfersError } = await supabase
-      .from('stock_transfers')
-      .select('*')
-      .eq('user_id', profile.id)
-      .order('created_at', { ascending: false });
+      if (transfersError) throw transfersError;
 
-    if (transfersError) {
-      console.error('fetchTransfers error:', transfersError);
-      return;
-    }
-
-    if (!transfersData || transfersData.length === 0) {
-      setTransfers([]);
-      return;
-    }
-
-    // Fetch warehouse names
-    const warehouseIds = [...new Set([
-      ...transfersData.map(t => t.from_warehouse_id),
-      ...transfersData.map(t => t.to_warehouse_id)
-    ].filter(Boolean))];
-
-    const { data: warehousesData } = await supabase
-      .from('warehouses')
-      .select('id, name')
-      .in('id', warehouseIds);
-
-    const warehouseMap = {};
-    (warehousesData || []).forEach(w => { warehouseMap[w.id] = w.name; });
-
-    // Fetch transfer items - try simple query first (no joins)
-    const transferIds = transfersData.map(t => t.id);
-    const { data: itemsRaw, error: itemsError } = await supabase
-      .from('stock_transfer_items')
-      .select('*')
-      .in('transfer_id', transferIds);
-
-    if (itemsError) {
-      console.error('Transfer items error:', itemsError);
-    }
-
-    // Look up product/ingredient names for items
-    let itemsEnriched = itemsRaw || [];
-    if (itemsRaw && itemsRaw.length > 0) {
-      const productIds = itemsRaw.map(i => i.product_id).filter(Boolean);
-      const ingredientIds = itemsRaw.map(i => i.ingredient_id).filter(Boolean);
-
-      let productsMap = {};
-      let ingredientsMap = {};
-
-      if (productIds.length > 0) {
-        const { data: prods } = await supabase
-          .from('products')
-          .select('id, name, barcode')
-          .in('id', productIds);
-        (prods || []).forEach(p => { productsMap[p.id] = p; });
+      if (!transfersData || transfersData.length === 0) {
+        setTransfers([]);
+        void saveScopeSnapshot({ scope: 'transfers', userId: profile.id, warehouseId: 'global', data: [] });
+        return;
       }
 
-      if (ingredientIds.length > 0) {
-        const { data: ings } = await supabase
-          .from('ingredients')
-          .select('id, name, barcode')
-          .in('id', ingredientIds);
-        (ings || []).forEach(i => { ingredientsMap[i.id] = i; });
+      // Fetch warehouse names
+      const warehouseIds = [...new Set([
+        ...transfersData.map(t => t.from_warehouse_id),
+        ...transfersData.map(t => t.to_warehouse_id)
+      ].filter(Boolean))];
+
+      const { data: warehousesData } = await supabase
+        .from('warehouses')
+        .select('id, name')
+        .in('id', warehouseIds);
+
+      const warehouseMap = {};
+      (warehousesData || []).forEach(w => { warehouseMap[w.id] = w.name; });
+
+      // Fetch transfer items - try simple query first (no joins)
+      const transferIds = transfersData.map(t => t.id);
+      const { data: itemsRaw, error: itemsError } = await supabase
+        .from('stock_transfer_items')
+        .select('*')
+        .in('transfer_id', transferIds);
+
+      if (itemsError) {
+        console.error('Transfer items error:', itemsError);
       }
 
-      itemsEnriched = itemsRaw.map(item => ({
-        ...item,
-        products: item.product_id ? productsMap[item.product_id] || null : null,
-        ingredients: item.ingredient_id ? ingredientsMap[item.ingredient_id] || null : null
+      // Look up product/ingredient names for items
+      let itemsEnriched = itemsRaw || [];
+      if (itemsRaw && itemsRaw.length > 0) {
+        const productIds = itemsRaw.map(i => i.product_id).filter(Boolean);
+        const ingredientIds = itemsRaw.map(i => i.ingredient_id).filter(Boolean);
+
+        let productsMap = {};
+        let ingredientsMap = {};
+
+        if (productIds.length > 0) {
+          const { data: prods } = await supabase
+            .from('products')
+            .select('id, name, barcode')
+            .in('id', productIds);
+          (prods || []).forEach(p => { productsMap[p.id] = p; });
+        }
+
+        if (ingredientIds.length > 0) {
+          const { data: ings } = await supabase
+            .from('ingredients')
+            .select('id, name, barcode')
+            .in('id', ingredientIds);
+          (ings || []).forEach(i => { ingredientsMap[i.id] = i; });
+        }
+
+        itemsEnriched = itemsRaw.map(item => ({
+          ...item,
+          products: item.product_id ? productsMap[item.product_id] || null : null,
+          ingredients: item.ingredient_id ? ingredientsMap[item.ingredient_id] || null : null
+        }));
+      }
+
+      // Group items by transfer_id
+      const itemsByTransfer = {};
+      itemsEnriched.forEach(item => {
+        if (!itemsByTransfer[item.transfer_id]) itemsByTransfer[item.transfer_id] = [];
+        itemsByTransfer[item.transfer_id].push(item);
+      });
+
+      // Combine everything
+      const enriched = transfersData.map(t => ({
+        ...t,
+        from_warehouse: { name: warehouseMap[t.from_warehouse_id] || '—' },
+        to_warehouse: { name: warehouseMap[t.to_warehouse_id] || '—' },
+        stock_transfer_items: itemsByTransfer[t.id] || []
       }));
+
+      setTransfers(enriched);
+      void saveScopeSnapshot({ scope: 'transfers', userId: profile.id, warehouseId: 'global', data: enriched });
+    } catch (err) {
+      console.warn('fetchTransfers failed, checking local backup:', err?.message || err);
+      const snap = await loadScopeSnapshot({ scope: 'transfers', userId: profile.id, warehouseId: 'global' });
+      if (snap?.data) {
+        setTransfers(snap.data);
+        setOfflineBackupNotice((prev) => prev || { updatedAt: snap.updatedAt });
+      }
     }
-
-    // Group items by transfer_id
-    const itemsByTransfer = {};
-    itemsEnriched.forEach(item => {
-      if (!itemsByTransfer[item.transfer_id]) itemsByTransfer[item.transfer_id] = [];
-      itemsByTransfer[item.transfer_id].push(item);
-    });
-
-    // Combine everything
-    const enriched = transfersData.map(t => ({
-      ...t,
-      from_warehouse: { name: warehouseMap[t.from_warehouse_id] || '—' },
-      to_warehouse: { name: warehouseMap[t.to_warehouse_id] || '—' },
-      stock_transfer_items: itemsByTransfer[t.id] || []
-    }));
-
-    setTransfers(enriched);
   };
 
   const fetchSuppliers = async () => {
     if (!profile?.id) return;
-    const { data } = await supabase
-      .from('suppliers')
-      .select('*')
-      .eq('user_id', profile.id)
-      .order('name', { ascending: true });
-    if (data) setSuppliers(data);
+    try {
+      const { data, error } = await supabase
+        .from('suppliers')
+        .select('*')
+        .eq('user_id', profile.id)
+        .order('name', { ascending: true });
+      if (error) throw error;
+      if (data) {
+        setSuppliers(data);
+        void saveScopeSnapshot({ scope: 'suppliers', userId: profile.id, warehouseId: 'global', data });
+      }
+    } catch (err) {
+      console.warn('fetchSuppliers failed, checking local backup:', err?.message || err);
+      const snap = await loadScopeSnapshot({ scope: 'suppliers', userId: profile.id, warehouseId: 'global' });
+      if (snap?.data) setSuppliers(snap.data);
+    }
   };
 
   const fetchCategories = async () => {
     if (!profile?.id) return;
-    const { data } = await supabase.from('categories').select('*').eq('user_id', profile.id).order('name', { ascending: true });
-    if (data) setCategories(data);
+    try {
+      const { data, error } = await supabase
+        .from('categories')
+        .select('*')
+        .eq('user_id', profile.id)
+        .order('name', { ascending: true });
+      if (error) throw error;
+      if (data) {
+        setCategories(data);
+        void saveScopeSnapshot({ scope: 'categories', userId: profile.id, warehouseId: 'global', data });
+      }
+    } catch (err) {
+      console.warn('fetchCategories failed, checking local backup:', err?.message || err);
+      const snap = await loadScopeSnapshot({ scope: 'categories', userId: profile.id, warehouseId: 'global' });
+      if (snap?.data) setCategories(snap.data);
+    }
   };
 
   const fetchProducts = async (overrideWarehouseId) => {
@@ -1891,6 +1966,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
       let from = 0;
       const step = 1000;
       let hasMore = true;
+      let fetchFailed = false;
 
       const productSelectCols = canSeeCostAndFactoryPrices
         ? '*, categories(name)'
@@ -1921,6 +1997,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
 
         if (error) {
           console.error('Error fetching products batch:', error);
+          fetchFailed = true;
           break;
         }
 
@@ -1945,9 +2022,24 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
         }
       }
 
-      setProducts(allProducts);
+      if (fetchFailed) {
+        const snap = await loadScopeSnapshot({ scope: 'products', userId: pId, warehouseId: wId });
+        if (snap?.data) {
+          setProducts(snap.data);
+          setOfflineBackupNotice({ updatedAt: snap.updatedAt });
+        }
+      } else {
+        setProducts(allProducts);
+        void saveScopeSnapshot({ scope: 'products', userId: pId, warehouseId: wId, data: allProducts });
+        setOfflineBackupNotice(null);
+      }
     } catch (err) {
-      console.error('Error in fetchProducts:', err);
+      console.warn('Error in fetchProducts, checking local backup:', err?.message || err);
+      const snap = await loadScopeSnapshot({ scope: 'products', userId: pId, warehouseId: wId });
+      if (snap?.data) {
+        setProducts(snap.data);
+        setOfflineBackupNotice({ updatedAt: snap.updatedAt });
+      }
     } finally {
       setLoadingProducts(false);
     }
@@ -1957,13 +2049,23 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
     const wId = overrideWarehouseId || currentWarehouseIdRef.current || currentWarehouseId;
     const pId = profileRef.current?.id || profile?.id;
     if (!pId || !wId) return;
-    const { data } = await supabase
-      .from('ingredients')
-      .select('*')
-      .eq('user_id', pId)
-      .eq('warehouse_id', wId)
-      .order('name', { ascending: true });
-    if (data) setIngredients(data);
+    try {
+      const { data, error } = await supabase
+        .from('ingredients')
+        .select('*')
+        .eq('user_id', pId)
+        .eq('warehouse_id', wId)
+        .order('name', { ascending: true });
+      if (error) throw error;
+      if (data) {
+        setIngredients(data);
+        void saveScopeSnapshot({ scope: 'ingredients', userId: pId, warehouseId: wId, data });
+      }
+    } catch (err) {
+      console.warn('fetchIngredients failed, checking local backup:', err?.message || err);
+      const snap = await loadScopeSnapshot({ scope: 'ingredients', userId: pId, warehouseId: wId });
+      if (snap?.data) setIngredients(snap.data);
+    }
   };
 
   const requestDeleteProduct = (productId) => {
@@ -3077,6 +3179,54 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                 </div>
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {offlineBackupNotice && (
+        <div className="mb-3 px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 flex flex-wrap items-center justify-between gap-3 text-xs shrink-0 shadow-xs">
+          <div className="flex items-center gap-2 font-bold">
+            <HardDrive className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>
+              {i18n.language === 'az'
+                ? 'Serverə bağlantı yoxdur — noutbukdakı son yerli ehtiyat nüsxəsi göstərilir'
+                : 'Нет связи с сервером — показана локальная резервная копия с этого ноутбука'}
+              {offlineBackupNotice.updatedAt && (
+                <span className="ml-1.5 font-mono text-[11px] text-amber-700">
+                  ({new Date(offlineBackupNotice.updatedAt).toLocaleString(i18n.language === 'az' ? 'az-AZ' : 'ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })})
+                </span>
+              )}
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => fetchAll()}
+              className="px-3 py-1 rounded-lg bg-white border border-amber-300 hover:bg-amber-100 text-amber-900 font-bold text-[11px] flex items-center gap-1 transition-colors"
+            >
+              <RotateCw className="w-3 h-3" />
+              {i18n.language === 'az' ? 'Yenidən yoxla' : 'Обновить'}
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await exportFullBackupFile({
+                    userId: profile?.id,
+                    profileName: profile?.full_name || profile?.email || '',
+                    syncFirst: false,
+                    canIncludeCosts: canSeeCostAndFactoryPrices
+                  });
+                  toast.success(i18n.language === 'az' ? 'Yerli ehtiyat faylı yükləndi' : 'Локальный бэкап скачан');
+                } catch (err) {
+                  toast.error(err?.message || 'Xəta');
+                }
+              }}
+              className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] flex items-center gap-1 transition-colors"
+            >
+              <Download className="w-3 h-3" />
+              {i18n.language === 'az' ? 'Bəkap Yüklə' : 'Скачать бэкап'}
+            </button>
           </div>
         </div>
       )}

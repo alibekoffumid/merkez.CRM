@@ -1,17 +1,26 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Save, Settings2, DollarSign, Scale, BellRing, Barcode, Plus, Trash2, Pencil, Check, X, Shield, Lock, KeyRound, Eye, EyeOff, Upload, FileSpreadsheet, Send, Printer } from 'lucide-react';
+import { Save, Settings2, DollarSign, Scale, BellRing, Barcode, Plus, Trash2, Pencil, Check, X, Shield, Lock, KeyRound, Eye, EyeOff, Upload, FileSpreadsheet, Send, Printer, HardDrive, Download, RefreshCw } from 'lucide-react';
 import Dropdown from '../../components/Common/Dropdown';
 import { toast } from 'react-hot-toast';
 import { supabase } from '../../supabaseClient';
 import Papa from 'papaparse';
 import { useUser } from '../../core/UserContext';
 import { isCentralWarehouseName } from '../../services/printJobService';
+import {
+  getLocalBackupStats,
+  syncAllTablesToLocalBackup,
+  exportFullBackupFile
+} from '../../services/warehouseLocalBackup';
 
 const WarehouseSettings = ({ onOpenImport }) => {
   const { t, i18n } = useTranslation();
-  const { profile, refreshProfile } = useUser();
+  const { profile, refreshProfile, currentStaff } = useUser();
+  const canIncludeCosts = !currentStaff || currentStaff?.role === 'Admin' || currentStaff?.role?.toLowerCase() === 'admin' || currentStaff?.role?.toLowerCase() === 'owner';
   const [exporting, setExporting] = useState(false);
+  const [backupStats, setBackupStats] = useState(null);
+  const [syncingBackup, setSyncingBackup] = useState(false);
+  const [downloadingBackup, setDownloadingBackup] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [adminPin, setAdminPin] = useState(profile?.admin_pin || '');
   const [showAdminPin, setShowAdminPin] = useState(false);
@@ -68,6 +77,62 @@ const WarehouseSettings = ({ onOpenImport }) => {
       setAdminPin(profile.admin_pin || '');
     }
   }, [profile?.admin_pin]);
+
+  const refreshLocalBackupStats = async () => {
+    if (!profile?.id) return;
+    const stats = await getLocalBackupStats(profile.id);
+    setBackupStats(stats);
+  };
+
+  useEffect(() => {
+    refreshLocalBackupStats();
+  }, [profile?.id]);
+
+  const handleManualLocalBackup = async () => {
+    if (!profile?.id) return;
+    setSyncingBackup(true);
+    try {
+      const stats = await syncAllTablesToLocalBackup({
+        supabase,
+        userId: profile.id,
+        canIncludeCosts
+      });
+      setBackupStats(stats);
+      toast.success(
+        i18n.language === 'az'
+          ? `Yerli ehtiyat nüsxəsi yeniləndi (${stats.totalRecords} qeyd)`
+          : `Локальный бэкап обновлён (${stats.totalRecords} записей)`
+      );
+    } catch (err) {
+      toast.error(err?.message || 'Xəta baş verdi');
+    } finally {
+      setSyncingBackup(false);
+    }
+  };
+
+  const handleDownloadFullBackup = async () => {
+    if (!profile?.id) return;
+    setDownloadingBackup(true);
+    try {
+      const res = await exportFullBackupFile({
+        userId: profile.id,
+        profileName: profile?.full_name || profile?.email || '',
+        supabase,
+        syncFirst: true,
+        canIncludeCosts
+      });
+      await refreshLocalBackupStats();
+      toast.success(
+        i18n.language === 'az'
+          ? `Tam ehtiyat faylı yükləndi (${res.totalRecords} qeyd)`
+          : `Полный бэкап скачан (${res.totalRecords} записей)`
+      );
+    } catch (err) {
+      toast.error(err?.message || 'Xəta baş verdi');
+    } finally {
+      setDownloadingBackup(false);
+    }
+  };
 
   const handleSavePin = async () => {
     if (!profile?.id) return;
@@ -835,6 +900,75 @@ const WarehouseSettings = ({ onOpenImport }) => {
                   )}
                   {i18n.language === 'az' ? 'CSV İxrac et' : i18n.language === 'ru' ? 'Экспорт CSV' : 'Export CSV'}
                 </button>
+              </div>
+
+              {/* Local Laptop Auto-Backup & Portable Export */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 bg-white rounded-lg border border-amber-200/80 shadow-sm">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h4 className="text-sm font-bold text-gray-900 flex items-center gap-2">
+                      <HardDrive className="w-4 h-4 text-amber-600" />
+                      {i18n.language === 'az'
+                        ? 'Noutbukda Yerli Ehtiyat Nüsxə (Avto-Bəkap)'
+                        : i18n.language === 'ru'
+                        ? 'Локальный бэкап на ноутбуке (Авто-копия)'
+                        : 'Local Laptop Auto-Backup'}
+                    </h4>
+                    {backupStats?.persisted && (
+                      <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        {i18n.language === 'az' ? 'Daimi yaddaş' : 'Защищено'}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-gray-500">
+                    {i18n.language === 'az'
+                      ? 'Məhsullar, satışlar, qəbullar, tədarükçülər və borclar avtomatik bu noutbukun diskində saxlanılır.'
+                      : 'Товары, продажи, приходы, поставщики, клиенты и долги автоматически сохраняются на диске этого ноутбука.'}
+                  </p>
+                  {backupStats && (
+                    <p className="text-[11px] font-semibold text-gray-600">
+                      {i18n.language === 'az' ? 'Saxlanılan qeyd:' : 'Сохранено записей:'}{' '}
+                      <strong className="text-gray-900">{backupStats.totalRecords}</strong>
+                      {backupStats.lastUpdatedAt && (
+                        <>
+                          {' • '}
+                          {i18n.language === 'az' ? 'Son yenilənmə:' : 'Последнее обновление:'}{' '}
+                          <span className="font-mono">
+                            {new Date(backupStats.lastUpdatedAt).toLocaleString(i18n.language === 'az' ? 'az-AZ' : 'ru-RU', {
+                              day: '2-digit',
+                              month: '2-digit',
+                              year: 'numeric',
+                              hour: '2-digit',
+                              minute: '2-digit'
+                            })}
+                          </span>
+                        </>
+                      )}
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleManualLocalBackup}
+                    disabled={syncingBackup || downloadingBackup}
+                    className="bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 px-3.5 py-2.5 rounded-lg text-xs font-bold transition-all shadow-xs active:scale-95 whitespace-nowrap flex items-center justify-center gap-1.5 disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${syncingBackup ? 'animate-spin' : ''}`} />
+                    <span>{i18n.language === 'az' ? 'İndi Yadda Saxla' : 'Обновить копию'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleDownloadFullBackup}
+                    disabled={downloadingBackup || syncingBackup}
+                    className="bg-gray-900 hover:bg-black text-white px-4 py-2.5 rounded-lg text-xs font-bold transition-all shadow-sm active:scale-95 whitespace-nowrap flex items-center justify-center gap-1.5 disabled:opacity-50"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>{i18n.language === 'az' ? 'Tam Bəkap (.json)' : 'Скачать бэкап (.json)'}</span>
+                  </button>
+                </div>
               </div>
 
               {/* Thermal Label Default Size */}
