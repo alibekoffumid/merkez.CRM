@@ -1181,7 +1181,7 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
     const cleanChannelStr = isLegacyCreditChannel ? 'Mağaza' : rawChannelStr;
 
     const explicitBankMatch = saleNotesStr.match(/\[Bank:\s*([^\]]+)\]/i);
-    const parensBankMatch = saleNotesStr.match(/(?:Kredit Satışı|Kredit)\s*\(\s*([^-\)]+?)\s*-\s*\d{1,2}\s*ay\b/i);
+    const parensBankMatch = saleNotesStr.match(/(?:Kredit[^()\n\]]*?)\(\s*([^-\)]+?)\s*-\s*\d{1,2}\s*ay\b/i);
     const creditBank = explicitBankMatch
       ? explicitBankMatch[1].trim()
       : (parensBankMatch && !/^\d+\s*ay/i.test(parensBankMatch[1].trim()))
@@ -3022,55 +3022,56 @@ export const downloadDailySalesReportExcel = async (data, businessInfo = {}, opt
       }
     };
 
-    // 11 Columns: №, MALIN ADI, NAĞD, POS Terminal, KREDİT, Kartdan - karta, BORC USTA, ÇIXILAN, SATICI, SAAT, KANAL
+    // 12 Columns: №, MALIN ADI, NAĞD, POS Terminal, KREDİT, Kartdan - karta, BORC USTA, ÇIXILAN, SATICI, SAAT, KANAL, KREDİT BANKI
     wsLedger.columns = [
-      { key: 'no', width: 6 },
-      { key: 'name', width: 75 }, // Large width so long item names are completely visible!
-      { key: 'nagd', width: 14 },
-      { key: 'terminal', width: 16 },
-      { key: 'kredit', width: 14 },
-      { key: 'kart', width: 18 },
-      { key: 'borc', width: 14 },
-      { key: 'cixilan', width: 14 },
-      { key: 'satici', width: 34 }, // Generous width so full seller names & positions fit without truncation
-      { key: 'saat', width: 13 }, // Column for exact sale/expense time
-      { key: 'kanal', width: 22 } // Sales channel column (Mağaza, Instagram, TikTok, etc.)
+      { key: 'no', width: 5 },
+      { key: 'name', width: 64 }, // Large width with wrapText so long item names fit cleanly on A4 landscape
+      { key: 'nagd', width: 13 },
+      { key: 'terminal', width: 14 },
+      { key: 'kredit', width: 13 },
+      { key: 'kart', width: 16 },
+      { key: 'borc', width: 13 },
+      { key: 'cixilan', width: 13 },
+      { key: 'satici', width: 30 }, // Generous width so full seller names & positions fit without truncation
+      { key: 'saat', width: 11 }, // Column for exact sale/expense time
+      { key: 'kanal', width: 17 }, // Sales channel column (Mağaza, Instagram, TikTok, etc.)
+      { key: 'kreditBank', width: 24 } // Credit bank & duration column (e.g. Ferrum Fast (6 ay))
     ];
 
-    // Row 1: Address (H1:K1 merged for ample room, ONLY if warehouse/store address exists)
+    // Row 1: Address (H1:L1 merged for ample room, ONLY if warehouse/store address exists)
     if (address) {
-      wsLedger.addRow(['', '', '', '', '', '', '', 'ÜNVAN: ' + address, '', '', '']);
-      wsLedger.mergeCells('H1:K1');
+      wsLedger.addRow(['', '', '', '', '', '', '', 'ÜNVAN: ' + address, '', '', '', '']);
+      wsLedger.mergeCells('H1:L1');
       const cellH1 = wsLedger.getCell('H1');
       cellH1.font = { name: 'Arial', size: 10, bold: true };
       cellH1.alignment = { horizontal: 'right', vertical: 'middle' };
     } else {
-      wsLedger.addRow(['', '', '', '', '', '', '', '', '', '', '']);
+      wsLedger.addRow(['', '', '', '', '', '', '', '', '', '', '', '']);
     }
 
     // Row 2: Magaza (A2:F2 merged so "MAĞAZA:" is 100% visible and uncropped)
-    wsLedger.addRow(['MAĞAZA: ' + companyName, '', '', '', '', '', '', '', '', '', '']);
+    wsLedger.addRow(['MAĞAZA: ' + companyName, '', '', '', '', '', '', '', '', '', '', '']);
     wsLedger.mergeCells('A2:F2');
     const cellA2 = wsLedger.getCell('A2');
     cellA2.font = { name: 'Arial', size: 10.5, bold: true };
     cellA2.alignment = { horizontal: 'left', vertical: 'middle' };
 
     // Row 3: Satici (A3:F3 merged so "SATICI:" is 100% visible and uncropped)
-    wsLedger.addRow(['SATICI: ' + cashierName, '', '', '', '', '', '', '', '', '', '']);
+    wsLedger.addRow(['SATICI: ' + cashierName, '', '', '', '', '', '', '', '', '', '', '']);
     wsLedger.mergeCells('A3:F3');
     const cellA3 = wsLedger.getCell('A3');
     cellA3.font = { name: 'Arial', size: 10 };
     cellA3.alignment = { horizontal: 'left', vertical: 'middle' };
 
     // Row 4: Vaxt (A4:F4 merged so "VAXT:" is 100% visible and uncropped)
-    wsLedger.addRow(['VAXT: ' + dateFormatted, '', '', '', '', '', '', '', '', '', '']);
+    wsLedger.addRow(['VAXT: ' + dateFormatted, '', '', '', '', '', '', '', '', '', '', '']);
     wsLedger.mergeCells('A4:F4');
     const cellA4 = wsLedger.getCell('A4');
     cellA4.font = { name: 'Arial', size: 10 };
     cellA4.alignment = { horizontal: 'left', vertical: 'middle' };
 
     // Header Row 5: Blue fill, bold white text
-    const headerRow = wsLedger.addRow(['№', 'MALIN ADI', 'NAĞD', 'POS Terminal', 'KREDİT', 'Kartdan - karta', 'BORC USTA', 'ÇIXILAN', 'SATICI', 'SAAT', 'KANAL']);
+    const headerRow = wsLedger.addRow(['№', 'MALIN ADI', 'NAĞD', 'POS Terminal', 'KREDİT', 'Kartdan - karta', 'BORC USTA', 'ÇIXILAN', 'SATICI', 'SAAT', 'KANAL', 'KREDİT / BANK']);
     headerRow.height = 26;
     headerRow.eachCell((cell, colNum) => {
       cell.fill = {
@@ -3143,7 +3144,11 @@ export const downloadDailySalesReportExcel = async (data, businessInfo = {}, opt
 
       const sellerText = t.sellerName || '-';
       const saleTimeText = t.time || (t.createdAt ? formatTimeAz(t.createdAt) : (t.created_at ? formatTimeAz(t.created_at) : ''));
-      const channelText = `${t.channel || 'Mağaza'}${t.creditMonths ? ` (${t.creditMonths} ay)` : ''}`;
+      const channelText = t.channel || 'Mağaza';
+      const creditBankParts = [];
+      if (t.creditBank) creditBankParts.push(t.creditBank);
+      if (t.creditMonths) creditBankParts.push(`(${t.creditMonths} ay)`);
+      const creditBankText = creditBankParts.length > 0 ? creditBankParts.join(' ') : '-';
 
       const row = wsLedger.addRow([
         rowSequence,
@@ -3156,7 +3161,8 @@ export const downloadDailySalesReportExcel = async (data, businessInfo = {}, opt
         nCixilan > 0 ? nCixilan : null,
         sellerText,
         saleTimeText,
-        channelText
+        channelText,
+        creditBankText
       ]);
 
       row.height = 20;
@@ -3169,7 +3175,7 @@ export const downloadDailySalesReportExcel = async (data, businessInfo = {}, opt
         }
         if (colNum === 1 || colNum === 10 || colNum === 11) {
           cell.alignment = { horizontal: 'center', vertical: 'middle' };
-        } else if (colNum === 9) {
+        } else if (colNum === 9 || colNum === 12) {
           cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
         } else if (colNum === 2) {
           cell.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
@@ -3207,6 +3213,7 @@ export const downloadDailySalesReportExcel = async (data, businessInfo = {}, opt
         expAmt > 0 ? expAmt : null,
         expPerson,
         expTimeText,
+        '-',
         '-'
       ]);
 
@@ -3215,7 +3222,7 @@ export const downloadDailySalesReportExcel = async (data, businessInfo = {}, opt
         cell.border = borderThin;
         cell.font = { name: 'Arial', size: 9.5 };
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF1F2' } }; // Soft rose highlight for expenses
-        if (colNum === 1 || colNum === 10 || colNum === 11) {
+        if (colNum === 1 || colNum === 10 || colNum === 11 || colNum === 12) {
           cell.alignment = { horizontal: 'center', vertical: 'middle' };
         } else if (colNum === 9) {
           cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
@@ -3234,12 +3241,12 @@ export const downloadDailySalesReportExcel = async (data, businessInfo = {}, opt
 
     // 3. No empty row padding: number of rows matches exact transactions count
     if (rowSequence === 0) {
-      const emptyRow = wsLedger.addRow([1, 'Günün satışı qeydə alınmayıb', null, null, null, null, null, null, '-', '', '-']);
+      const emptyRow = wsLedger.addRow([1, 'Günün satışı qeydə alınmayıb', null, null, null, null, null, null, '-', '', '-', '-']);
       emptyRow.height = 20;
       emptyRow.eachCell({ includeEmpty: true }, (cell, colNum) => {
         cell.border = borderThin;
         cell.font = { name: 'Arial', size: 9.5, italic: true, color: { argb: 'FF94A3B8' } };
-        if (colNum === 1 || colNum === 9 || colNum === 10 || colNum === 11) cell.alignment = { horizontal: 'center', vertical: 'middle' };
+        if (colNum === 1 || colNum === 9 || colNum === 10 || colNum === 11 || colNum === 12) cell.alignment = { horizontal: 'center', vertical: 'middle' };
         else if (colNum === 2) cell.alignment = { horizontal: 'left', vertical: 'middle' };
       });
     }
@@ -3261,6 +3268,7 @@ export const downloadDailySalesReportExcel = async (data, businessInfo = {}, opt
       runningCixilan > 0 ? runningCixilan : 0,
       '',
       '',
+      '',
       ''
     ]);
     sumRow1.height = 24;
@@ -3280,7 +3288,7 @@ export const downloadDailySalesReportExcel = async (data, businessInfo = {}, opt
     });
 
     // Summary Row 2: 2 YEKUN MƏBLƏĞ
-    const sumRow2 = wsLedger.addRow([2, 'YEKUN MƏBLƏĞ', '', '', '', '', '', grandTotal, '', '', '']);
+    const sumRow2 = wsLedger.addRow([2, 'YEKUN MƏBLƏĞ', '', '', '', '', '', grandTotal, '', '', '', '']);
     sumRow2.height = 24;
     sumRow2.eachCell({ includeEmpty: true }, (cell, colNum) => {
       cell.font = { name: 'Arial', size: 10.5, bold: true };
@@ -3300,7 +3308,7 @@ export const downloadDailySalesReportExcel = async (data, businessInfo = {}, opt
     });
 
     // Summary Row 3: SƏHƏR AÇILIŞ QALIĞI (NAĞD)
-    const sumRowOpen = wsLedger.addRow([3, 'AÇILIŞ QALIĞI (SƏHƏR NAĞD)', '', '', '', '', '', openingCashVal, data.openingCashUpdatedBy || '', '', '']);
+    const sumRowOpen = wsLedger.addRow([3, 'AÇILIŞ QALIĞI (SƏHƏR NAĞD)', '', '', '', '', '', openingCashVal, data.openingCashUpdatedBy || '', '', '', '']);
     sumRowOpen.height = 22;
     sumRowOpen.eachCell({ includeEmpty: true }, (cell, colNum) => {
       cell.font = { name: 'Arial', size: 10, bold: true };
@@ -3314,7 +3322,7 @@ export const downloadDailySalesReportExcel = async (data, businessInfo = {}, opt
     });
 
     // Summary Row 4: 4 NƏTİCƏ / NAĞD (Açılış + Nağd - Çıxılan)
-    const sumRow3 = wsLedger.addRow([4, 'NƏTİCƏ / NAĞD (KASSADA)', '', '', '', '', '', netCash, '', '', '']);
+    const sumRow3 = wsLedger.addRow([4, 'NƏTİCƏ / NAĞD (KASSADA)', '', '', '', '', '', netCash, '', '', '', '']);
     sumRow3.height = 24;
     sumRow3.eachCell({ includeEmpty: true }, (cell, colNum) => {
       cell.font = { name: 'Arial', size: 10.5, bold: true };
