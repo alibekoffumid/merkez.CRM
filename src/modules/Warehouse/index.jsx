@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Package, Search, Plus, Filter, AlertTriangle, CheckCircle2, FolderTree, Folder, FolderOpen, MoreVertical, Loader2, Pencil, Trash2, Image as ImageIcon, Truck, Upload, CheckSquare, Square, CornerDownRight, Settings, ChevronRight, ChevronDown, ArrowRightLeft, Minus, Menu, X, HelpCircle, DollarSign, TrendingUp, Printer, Camera, Sparkles, ChevronLeft, ChevronsLeft, ChevronsRight, Percent, Tag, Type, Eye, RotateCw, Receipt, User, RotateCcw, ArrowLeftRight, Wallet, KeyRound, Send, Calculator, GripVertical, Download, HardDrive } from 'lucide-react';
 import { supabase } from '../../supabaseClient';
-import { requestPersistentStorage, saveScopeSnapshot, loadScopeSnapshot, exportFullBackupFile } from '../../services/warehouseLocalBackup';
+import { requestPersistentStorage, saveScopeSnapshot, loadScopeSnapshot, exportFullBackupFile, dedupeRowsById } from '../../services/warehouseLocalBackup';
 import ProductStickerTemplate from './ProductStickerTemplate';
 import AddProductModal from './AddProductModal';
 import AddCategoryModal from './AddCategoryModal';
@@ -1715,6 +1715,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
           .eq('user_id', pId)
           .eq('warehouse_id', wId)
           .order('created_at', { ascending: false })
+          .order('id', { ascending: true })
           .range(dFrom, dFrom + dStep - 1);
 
         if (chunkErr) {
@@ -1743,6 +1744,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
             .eq('user_id', pId)
             .eq('warehouse_id', wId)
             .order('created_at', { ascending: false })
+            .order('id', { ascending: true })
             .range(rFrom, rFrom + dStep - 1);
           if (rErr) {
             rawError = rErr;
@@ -1758,7 +1760,8 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
         }
 
         if (!rawError && rawData) {
-          const enriched = rawData.map(d => {
+          const uniqueRawData = dedupeRowsById(rawData);
+          const enriched = uniqueRawData.map(d => {
             const p = (products || []).find(prod => prod.id === d.product_id);
             return {
               ...d,
@@ -1782,7 +1785,8 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
       }
 
       if (data) {
-        const enriched = data.map(d => {
+        const uniqueData = dedupeRowsById(data);
+        const enriched = uniqueData.map(d => {
           if (!d.products && d.product_id) {
             const p = (products || []).find(prod => prod.id === d.product_id);
             if (p) return {
@@ -1980,6 +1984,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
           .eq('user_id', pId)
           .eq('warehouse_id', wId)
           .order('created_at', { ascending: false })
+          .order('id', { ascending: true })
           .range(from, from + step - 1);
 
         if (error && !canSeeCostAndFactoryPrices) {
@@ -1990,6 +1995,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
             .eq('user_id', pId)
             .eq('warehouse_id', wId)
             .order('created_at', { ascending: false })
+            .order('id', { ascending: true })
             .range(from, from + step - 1);
           data = fallbackRes.data;
           error = fallbackRes.error;
@@ -2029,8 +2035,9 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
           setOfflineBackupNotice({ updatedAt: snap.updatedAt });
         }
       } else {
-        setProducts(allProducts);
-        void saveScopeSnapshot({ scope: 'products', userId: pId, warehouseId: wId, data: allProducts });
+        const uniqueProducts = dedupeRowsById(allProducts);
+        setProducts(uniqueProducts);
+        void saveScopeSnapshot({ scope: 'products', userId: pId, warehouseId: wId, data: uniqueProducts });
         setOfflineBackupNotice(null);
       }
     } catch (err) {

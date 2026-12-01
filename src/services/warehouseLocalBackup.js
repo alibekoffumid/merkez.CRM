@@ -123,6 +123,21 @@ export async function getLocalBackupStats(userId) {
   }
 }
 
+export function dedupeRowsById(rows) {
+  if (!Array.isArray(rows) || rows.length === 0) return [];
+  const seen = new Set();
+  const unique = [];
+  for (const row of rows) {
+    if (row && row.id != null) {
+      const key = String(row.id);
+      if (seen.has(key)) continue;
+      seen.add(key);
+    }
+    unique.push(row);
+  }
+  return unique;
+}
+
 async function fetchPaginatedTable(supabase, table, userId, { orderCol = 'created_at', selectCols = '*', filterFn = null } = {}) {
   const step = 1000;
   let from = 0;
@@ -137,6 +152,9 @@ async function fetchPaginatedTable(supabase, table, userId, { orderCol = 'create
 
     if (filterFn) q = filterFn(q);
     if (orderCol) q = q.order(orderCol, { ascending: false });
+    if (orderCol !== 'id') {
+      q = q.order('id', { ascending: true });
+    }
 
     const { data, error } = await q.range(from, from + step - 1);
     if (error) throw error;
@@ -149,7 +167,26 @@ async function fetchPaginatedTable(supabase, table, userId, { orderCol = 'create
       hasMore = false;
     }
   }
-  return all;
+  return dedupeRowsById(all);
+}
+
+async function fetchTransferItems(supabase, transferIds) {
+  if (!Array.isArray(transferIds) || transferIds.length === 0) return [];
+  const chunkSize = 200;
+  const all = [];
+  for (let i = 0; i < transferIds.length; i += chunkSize) {
+    const chunk = transferIds.slice(i, i + chunkSize);
+    const { data, error } = await supabase
+      .from('stock_transfer_items')
+      .select('*')
+      .in('transfer_id', chunk)
+      .order('id', { ascending: true });
+    if (error) throw error;
+    if (data && data.length > 0) {
+      all.push(...data);
+    }
+  }
+  return dedupeRowsById(all);
 }
 
 /**
@@ -168,7 +205,9 @@ export async function syncAllTablesToLocalBackup({ supabase, userId, canIncludeC
     { scope: 'customers', table: 'customers', orderCol: 'name' },
     { scope: 'customer_debts', table: 'customer_debts', orderCol: 'created_at' },
     { scope: 'business_expenses', table: 'business_expenses', orderCol: 'created_at' },
-    { scope: 'stock_transfers', table: 'stock_transfers', orderCol: 'created_at' }
+    { scope: 'stock_transfers', table: 'stock_transfers', orderCol: 'created_at' },
+    { scope: 'warehouse_repairs', table: 'warehouse_repairs', orderCol: 'created_at' },
+    { scope: 'warehouse_masters', table: 'warehouse_masters', orderCol: 'name' }
   ];
 
   const warehouseList = [];
@@ -180,6 +219,16 @@ export async function syncAllTablesToLocalBackup({ supabase, userId, canIncludeC
         warehouseList.push(...rows);
       }
       await saveScopeSnapshot({ scope: job.scope, userId, warehouseId: 'global', data: rows });
+
+      if (job.scope === 'stock_transfers') {
+        try {
+          const transferIds = rows.map((t) => t?.id).filter(Boolean);
+          const transferItems = await fetchTransferItems(supabase, transferIds);
+          await saveScopeSnapshot({ scope: 'stock_transfer_items', userId, warehouseId: 'global', data: transferItems });
+        } catch (itemsErr) {
+          console.warn('[LocalBackup] Skipping stock_transfer_items due to error:', itemsErr?.message || itemsErr);
+        }
+      }
     } catch (err) {
       console.warn(`[LocalBackup] Skipping ${job.table} due to fetch error:`, err?.message || err);
     }
