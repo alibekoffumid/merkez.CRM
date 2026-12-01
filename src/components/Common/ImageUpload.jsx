@@ -17,9 +17,17 @@ const ImageUpload = ({ value, onChange, bucketName = 'repairs', folderPath = '',
       }
 
       const file = event.target.files[0];
-      const fileExt = file.name.split('.').pop();
-      const fileName = `${Math.random().toString(36).substring(2, 15)}_${Date.now()}.${fileExt}`;
-      const filePath = folderPath ? `${folderPath}/${fileName}` : fileName;
+      const ALLOWED_EXTS = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
+      const rawExt = String(file?.name || '').split('.').pop()?.toLowerCase();
+      const fileExt = ALLOWED_EXTS.find(ext => ext === rawExt) || 'jpg';
+      const safeRandom = Math.random().toString(36).substring(2, 15).replace(/[^a-z0-9]/g, '');
+      const fileName = `${safeRandom}_${Date.now()}.${fileExt}`;
+      const safeFolder = String(folderPath || '')
+        .split('/')
+        .map(seg => seg.replace(/[^a-zA-Z0-9_-]/g, ''))
+        .filter(Boolean)
+        .join('/');
+      const filePath = safeFolder ? `${safeFolder}/${fileName}` : fileName;
 
       // Ensure we compress/resize if needed in the future, but for now just upload
       const { error: uploadError } = await supabase.storage

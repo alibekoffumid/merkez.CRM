@@ -22,10 +22,19 @@ const MultiImageUpload = ({ value = [], onChange, bucketName = 'repairs', folder
       const files = Array.from(event.target.files);
       const newUrls = [];
 
+      const ALLOWED_EXTS = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
+      const safeFolder = String(folderPath || '')
+        .split('/')
+        .map(seg => seg.replace(/[^a-zA-Z0-9_-]/g, ''))
+        .filter(Boolean)
+        .join('/');
+
       for (const file of files) {
-        const fileExt = file.name.split('.').pop();
-        const fileName = `${Math.random().toString(36).substring(2, 15)}_${Date.now()}.${fileExt}`;
-        const filePath = folderPath ? `${folderPath}/${fileName}` : fileName;
+        const rawExt = String(file?.name || '').split('.').pop()?.toLowerCase();
+        const fileExt = ALLOWED_EXTS.find(ext => ext === rawExt) || 'jpg';
+        const safeRandom = Math.random().toString(36).substring(2, 15).replace(/[^a-z0-9]/g, '');
+        const fileName = `${safeRandom}_${Date.now()}.${fileExt}`;
+        const filePath = safeFolder ? `${safeFolder}/${fileName}` : fileName;
 
         const { error: uploadError } = await supabase.storage
           .from(bucketName)

@@ -28,9 +28,12 @@ export const rentalService = {
   async uploadMedia(file, folder = 'rentals') {
     if (!file) return null;
     try {
-      const fileExt = file.name ? file.name.split('.').pop() : 'jpg';
-      const cleanExt = (fileExt || 'jpg').toLowerCase();
-      const fileName = `${folder}/${Date.now()}_${Math.random().toString(36).substring(2, 9)}.${cleanExt}`;
+      const ALLOWED_EXTS = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'heic', 'mp4', 'mov', 'webm'];
+      const rawExt = String(file?.name || '').split('.').pop()?.toLowerCase();
+      const cleanExt = ALLOWED_EXTS.find(ext => ext === rawExt) || 'jpg';
+      const safeFolder = String(folder || 'rentals').replace(/[^a-zA-Z0-9_-]/g, '') || 'rentals';
+      const safeRandom = Math.random().toString(36).substring(2, 9).replace(/[^a-z0-9]/g, '');
+      const fileName = `${safeFolder}/${Date.now()}_${safeRandom}.${cleanExt}`;
 
       const { data, error } = await supabase.storage
         .from('repairs')
