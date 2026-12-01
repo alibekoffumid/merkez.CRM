@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { createMonitoredFetch } from './services/supabaseHealth';
 
 const isProd = import.meta.env.PROD;
 
@@ -22,5 +23,13 @@ if (!supabaseUrl || !supabaseAnonKey) {
   console.error('Supabase credentials missing. App will not function correctly.');
 }
 
-export const supabase = createClient(supabaseUrl || 'https://placeholder.supabase.co', supabaseAnonKey || 'placeholder');
+export const supabase = createClient(
+  supabaseUrl || 'https://placeholder.supabase.co',
+  supabaseAnonKey || 'placeholder',
+  {
+    global: {
+      fetch: createMonitoredFetch()
+    }
+  }
+);
 

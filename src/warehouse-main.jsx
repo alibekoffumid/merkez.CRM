@@ -13,6 +13,69 @@ import './index.css';
 import './i18n'; // Initialize translations
 import { FlagAZ, FlagRU, FlagGB } from './components/Common/FlagIcons';
 import { rentalService } from './services/rentalService';
+import { useSupabaseHealth } from './services/supabaseHealth';
+
+const SERVER_INDICATOR_STYLES = {
+  online: {
+    dotClass: 'bg-emerald-500 animate-pulse',
+    btnClass: 'text-gray-400 hover:text-white hover:bg-white/10 border-white/10',
+    ping: false
+  },
+  degraded: {
+    dotClass: 'bg-amber-400 animate-pulse',
+    btnClass: 'text-amber-300 hover:text-amber-200 bg-amber-500/10 hover:bg-amber-500/20 border-amber-500/40',
+    ping: false
+  },
+  limit: {
+    dotClass: 'bg-red-500',
+    btnClass: 'text-red-400 hover:text-red-300 bg-red-500/15 hover:bg-red-500/25 border-red-500/50',
+    ping: true
+  },
+  offline: {
+    dotClass: 'bg-red-500',
+    btnClass: 'text-red-400 hover:text-red-300 bg-red-500/15 hover:bg-red-500/25 border-red-500/50',
+    ping: true
+  }
+};
+
+function getServerIndicatorMeta(health, lang) {
+  const status = health?.status || 'online';
+  const style = SERVER_INDICATOR_STYLES[status] || SERVER_INDICATOR_STYLES.online;
+  const latencyText = health?.latencyMs != null ? ` (${health.latencyMs} ms)` : '';
+  const detailText = health?.reason ? ` — ${health.reason}` : '';
+
+  const labels = {
+    online:
+      lang === 'ru'
+        ? `Supabase: Онлайн${latencyText}`
+        : lang === 'az'
+        ? `Supabase: Aktiv${latencyText}`
+        : `Supabase: Online${latencyText}`,
+    degraded:
+      lang === 'ru'
+        ? `Supabase: Задержка или ограничение${detailText}`
+        : lang === 'az'
+        ? `Supabase: Ləngimə / Məhdudiyyət${detailText}`
+        : `Supabase: Degraded${detailText}`,
+    limit:
+      lang === 'ru'
+        ? `Supabase: Проблема с лимитом или доступом!${detailText}`
+        : lang === 'az'
+        ? `Supabase: Limit və ya giriş xətası!${detailText}`
+        : `Supabase: Limit or quota issue!${detailText}`,
+    offline:
+      lang === 'ru'
+        ? `Supabase: Нет соединения${detailText}`
+        : lang === 'az'
+        ? `Supabase: Bağlantı yoxdur${detailText}`
+        : `Supabase: Offline${detailText}`
+  };
+
+  return {
+    ...style,
+    title: labels[status] || labels.online
+  };
+}
 
 const WarehouseAppContent = () => {
   const { t, i18n } = useTranslation();
@@ -22,6 +85,24 @@ const WarehouseAppContent = () => {
   const [authLoading, setAuthLoading] = useState(false);
   const [isConfigOpen, setIsConfigOpen] = useState(false);
   const [connectionWorking, setConnectionWorking] = useState(null);
+  const supabaseHealth = useSupabaseHealth();
+  const serverIndicator = getServerIndicatorMeta(supabaseHealth, i18n.language);
+  const prevHealthStatusRef = useRef(supabaseHealth.status);
+
+  useEffect(() => {
+    const prev = prevHealthStatusRef.current;
+    prevHealthStatusRef.current = supabaseHealth.status;
+    if (prev !== supabaseHealth.status && supabaseHealth.status === 'limit') {
+      toast.error(
+        i18n.language === 'ru'
+          ? 'Внимание: обнаружено ограничение или лимит Supabase!'
+          : i18n.language === 'az'
+          ? 'Diqqət: Supabase limiti və ya məhdudiyyət aşkarlandı!'
+          : 'Warning: Supabase limit or service restriction detected!',
+        { id: 'supabase-limit-alert', duration: 6000 }
+      );
+    }
+  }, [supabaseHealth.status, i18n.language]);
   const [activeTab, setActiveTab] = useState(() => {
     // Check localStorage first if needed, otherwise default to repairs for Master
     return 'finished';
@@ -251,10 +332,14 @@ const WarehouseAppContent = () => {
           {/* Settings button in corner */}
           <button
             onClick={() => setIsConfigOpen(true)}
-            className="absolute top-6 right-6 p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-lg transition-all"
-            title="Qoşulma tənzimləmələri"
+            className={`absolute top-6 right-6 p-2 border rounded-lg transition-all ${serverIndicator.btnClass}`}
+            title={serverIndicator.title}
           >
             <Server className="w-5 h-5" />
+            {serverIndicator.ping && (
+              <span className={`absolute top-1.5 right-1.5 w-2 h-2 rounded-full ${serverIndicator.dotClass} animate-ping opacity-75`}></span>
+            )}
+            <span className={`absolute top-1.5 right-1.5 w-2 h-2 rounded-full ${serverIndicator.dotClass}`}></span>
           </button>
 
 
@@ -509,10 +594,14 @@ const WarehouseAppContent = () => {
 
             <button
               onClick={() => setIsConfigOpen(true)}
-              className="w-8 h-8 flex items-center justify-center text-gray-400 hover:text-white hover:bg-white/10 border border-white/10 rounded-lg transition-all relative"
-              title="Qoşulma tənzimləmələri"
+              className={`w-8 h-8 flex items-center justify-center border rounded-lg transition-all relative ${serverIndicator.btnClass}`}
+              title={serverIndicator.title}
             >
               <Server className="w-4 h-4" />
+              {serverIndicator.ping && (
+                <span className={`absolute top-1 right-1 w-1.5 h-1.5 rounded-full ${serverIndicator.dotClass} animate-ping opacity-75`}></span>
+              )}
+              <span className={`absolute top-1 right-1 w-1.5 h-1.5 rounded-full ${serverIndicator.dotClass}`}></span>
             </button>
 
             <button
@@ -536,11 +625,14 @@ const WarehouseAppContent = () => {
 
           <button
             onClick={() => setIsConfigOpen(true)}
-            className="w-9 h-9 flex items-center justify-center text-gray-400 hover:text-white hover:bg-white/10 border border-white/10 rounded-lg transition-all relative"
-            title="Qoşulma tənzimləmələri (Server: Online)"
+            className={`w-9 h-9 flex items-center justify-center border rounded-lg transition-all relative ${serverIndicator.btnClass}`}
+            title={serverIndicator.title}
           >
             <Server className="w-4 h-4" />
-            <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse"></span>
+            {serverIndicator.ping && (
+              <span className={`absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full ${serverIndicator.dotClass} animate-ping opacity-75`}></span>
+            )}
+            <span className={`absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full ${serverIndicator.dotClass}`}></span>
           </button>
 
           <button
