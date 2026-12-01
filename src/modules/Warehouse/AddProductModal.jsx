@@ -34,6 +34,7 @@ const AddProductModal = ({ isOpen, onClose, categories = [], suppliers = [], onP
   const [isSecondHand, setIsSecondHand] = useState(false);
   const [sellerName, setSellerName] = useState('');
   const [sellerPhone, setSellerPhone] = useState('');
+  const [sellerFin, setSellerFin] = useState('');
   const [formData, setFormData] = useState({
     name: '',
     price: '',
@@ -53,6 +54,7 @@ const AddProductModal = ({ isOpen, onClose, categories = [], suppliers = [], onP
       setIsSecondHand(false);
       setSellerName('');
       setSellerPhone('');
+      setSellerFin('');
       const saved = localStorage.getItem('merkez_warehouse_settings');
       let parsed = null;
       if (saved) {
@@ -88,6 +90,7 @@ const AddProductModal = ({ isOpen, onClose, categories = [], suppliers = [], onP
       setIsSecondHand(false);
       setSellerName('');
       setSellerPhone('');
+      setSellerFin('');
     }
   }, [isOpen, initialCategoryId]);
 
@@ -168,11 +171,16 @@ const AddProductModal = ({ isOpen, onClose, categories = [], suppliers = [], onP
     }
 
     const cleanAttrs = cleanAttributesForSave(attributes);
+    const trimmedSellerName = sellerName.trim();
+    const trimmedSellerPhone = sellerPhone.trim();
+    const trimmedSellerFin = sellerFin.trim().toUpperCase();
+
     let desc = '';
     if (isSecondHand) {
       desc += 'İkinci əl məhsul\n';
-      if (sellerName.trim()) desc += 'Satan şəxs: ' + sellerName.trim() + '\n';
-      if (sellerPhone.trim()) desc += 'Əlaqə nömrəsi: ' + sellerPhone.trim() + '\n';
+      if (trimmedSellerName) desc += 'Satan şəxs: ' + trimmedSellerName + '\n';
+      if (trimmedSellerPhone) desc += 'Əlaqə nömrəsi: ' + trimmedSellerPhone + '\n';
+      if (trimmedSellerFin) desc += 'FİN kod: ' + trimmedSellerFin + '\n';
     } else if (canSeeCostAndFactoryPrices && formData.factory_price && formData.factory_price.trim()) {
       const cleanNum = formData.factory_price.trim().replace(/[₼$￥¥€₺\s]/g, '');
       const sym = getCurrencySymbol(factoryCurrency);
@@ -198,7 +206,10 @@ const AddProductModal = ({ isOpen, onClose, categories = [], suppliers = [], onP
       user_id: profile?.id,
       warehouse_id: warehouseId,
       unit: formData.unit,
-      attributes: cleanAttrs
+      attributes: cleanAttrs,
+      ...(isSecondHand && trimmedSellerName ? { seller_name: trimmedSellerName } : {}),
+      ...(isSecondHand && trimmedSellerPhone ? { seller_phone: trimmedSellerPhone } : {}),
+      ...(isSecondHand && trimmedSellerFin ? { seller_fin: trimmedSellerFin } : {})
     };
 
     let { data, error } = await supabase
@@ -206,8 +217,27 @@ const AddProductModal = ({ isOpen, onClose, categories = [], suppliers = [], onP
       .insert([productPayload])
       .select('*, categories(name)');
 
-    if (error && (error.message.includes('attributes') || error.message.includes('schema cache'))) {
-      delete productPayload.attributes;
+    if (
+      error &&
+      (error.message.includes('attributes') ||
+        error.message.includes('seller_fin') ||
+        error.message.includes('seller_name') ||
+        error.message.includes('seller_phone') ||
+        error.message.includes('schema cache'))
+    ) {
+      if (error.message.includes('attributes') || error.message.includes('schema cache')) {
+        delete productPayload.attributes;
+      }
+      if (
+        error.message.includes('seller_fin') ||
+        error.message.includes('seller_name') ||
+        error.message.includes('seller_phone') ||
+        error.message.includes('schema cache')
+      ) {
+        delete productPayload.seller_name;
+        delete productPayload.seller_phone;
+        delete productPayload.seller_fin;
+      }
       const retryRes = await supabase
         .from('products')
         .insert([productPayload])
@@ -251,10 +281,11 @@ const AddProductModal = ({ isOpen, onClose, categories = [], suppliers = [], onP
           try {
             const todayStr = new Date().toISOString().split('T')[0];
             let sellerInfo = '';
-            if (sellerName.trim()) sellerInfo += ` [Satan: ${sellerName.trim()}]`;
-            if (sellerPhone.trim()) sellerInfo += ` [Tel: ${sellerPhone.trim()}]`;
+            if (trimmedSellerName) sellerInfo += ` [Satan: ${trimmedSellerName}]`;
+            if (trimmedSellerPhone) sellerInfo += ` [Tel: ${trimmedSellerPhone}]`;
+            if (trimmedSellerFin) sellerInfo += ` [FIN: ${trimmedSellerFin}]`;
             const staffName = currentStaff?.name || profile?.full_name || 'Kassir';
-            const fullExpDesc = `İkinci əl: ${formData.name.trim()}${sellerInfo} [Xərcləyən: ${sellerName.trim() || staffName}] [Mənbə: Kassa]`;
+            const fullExpDesc = `İkinci əl: ${formData.name.trim()}${sellerInfo} [Xərcləyən: ${trimmedSellerName || staffName}] [Mənbə: Kassa]`;
 
             await supabase.from('business_expenses').insert([{
               user_id: profile?.id,
@@ -277,6 +308,7 @@ const AddProductModal = ({ isOpen, onClose, categories = [], suppliers = [], onP
       setIsSecondHand(false);
       setSellerName('');
       setSellerPhone('');
+      setSellerFin('');
     }
   };
 
@@ -464,7 +496,7 @@ const AddProductModal = ({ isOpen, onClose, categories = [], suppliers = [], onP
                             <UserCheck className="w-3.5 h-3.5 text-amber-600" />
                             {i18n.language === 'az' ? 'Məhsulu satan şəxs (Müştəri)' : 'Информация о продавце (клиенте)'}
                           </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                             <div>
                               <label className="block text-[11px] font-bold text-gray-600 uppercase mb-1">
                                 {i18n.language === 'az' ? 'Ad, Soyad' : 'Имя, Фамилия'}
@@ -487,6 +519,19 @@ const AddProductModal = ({ isOpen, onClose, categories = [], suppliers = [], onP
                                 className="w-full px-3 py-2 bg-white border border-amber-200 rounded-xl text-sm font-semibold text-gray-900 focus:outline-none focus:border-amber-500 shadow-xs"
                                 value={sellerPhone}
                                 onChange={(e) => setSellerPhone(e.target.value)}
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-bold text-gray-600 uppercase mb-1">
+                                {i18n.language === 'az' ? 'FİN kod' : 'FIN код'}
+                              </label>
+                              <input
+                                type="text"
+                                maxLength={12}
+                                placeholder={i18n.language === 'az' ? 'Məsələn: 5AB1C2D' : 'Например: 5AB1C2D'}
+                                className="w-full px-3 py-2 bg-white border border-amber-200 rounded-xl text-sm font-mono font-bold uppercase text-gray-900 focus:outline-none focus:border-amber-500 shadow-xs"
+                                value={sellerFin}
+                                onChange={(e) => setSellerFin(e.target.value.toUpperCase().replace(/[^A-Z0-9]/gi, ''))}
                               />
                             </div>
                           </div>
