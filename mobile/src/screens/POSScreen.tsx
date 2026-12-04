@@ -778,9 +778,9 @@ export const POSScreen: React.FC<POSScreenProps> = ({
       >
         {/* Header */}
         <View style={styles.header}>
-          <View>
-            <Text style={styles.title}>Kassa / Satış</Text>
-            <Text style={styles.sub}>Cari çekdə {cart.length} məhsul</Text>
+          <View style={{ flex: 1, flexShrink: 1, marginRight: 8 }}>
+            <Text style={styles.title} numberOfLines={1}>Kassa / Satış</Text>
+            <Text style={styles.sub} numberOfLines={1}>Cari çekdə {cart.length} məhsul</Text>
           </View>
           <View style={styles.headerActions}>
             {permissions.canAccessCashbox && (
@@ -794,7 +794,7 @@ export const POSScreen: React.FC<POSScreenProps> = ({
               >
                 <Banknote size={14} color={openingCashSet ? '#0369A1' : '#475569'} />
                 <Text style={[styles.openingCashBtnText, openingCashSet && styles.openingCashBtnTextSet]}>
-                  {openingCashSet ? `Açılış: ₼${openingCash.toFixed(0)}` : 'Səhər kassa'}
+                  {openingCashSet ? `₼${openingCash.toFixed(0)}` : '+ ₼'}
                 </Text>
               </TouchableOpacity>
             )}
