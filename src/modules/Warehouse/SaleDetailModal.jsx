@@ -37,6 +37,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'react-hot-toast';
 import { supabase } from '../../supabaseClient';
 import { printThermalReceipt57mm } from './thermalReceiptService';
+import Dropdown from '../../components/Common/Dropdown';
 import {
   BANK_LIST,
   getAvailableBankMonths,
@@ -2017,33 +2018,34 @@ const SaleDetailModal = ({
                               {isEditZeroInterest ? '✓ 0% Faizsiz' : '0% et'}
                             </button>
                           </div>
-                          <select
+                          <Dropdown
                             value={editBank}
-                            onChange={(e) => setEditBank(e.target.value)}
-                            className="w-full bg-purple-50/40 border border-purple-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-gray-900 focus:outline-none focus:border-purple-600"
-                          >
-                            {Array.from(new Set([...BANK_LIST, ...(saleInfo.bank ? [saleInfo.bank] : [])])).map((b) => (
-                              <option key={b} value={b}>{b}{zeroInterestBanks[b] ? ' (0% Faizsiz)' : ''}</option>
-                            ))}
-                          </select>
+                            onChange={(val) => setEditBank(val)}
+                            buttonClassName="w-full rounded-xl px-3 py-2 text-xs font-bold text-gray-800 bg-purple-50/40 border border-purple-200 hover:border-purple-500 shadow-2xs"
+                            options={Array.from(new Set([...BANK_LIST, ...(saleInfo.bank ? [saleInfo.bank] : [])])).map((b) => ({
+                              value: b,
+                              label: `${b}${zeroInterestBanks[b] ? ' (0% Faizsiz)' : ''}`
+                            }))}
+                          />
                         </div>
                         <div>
                           <label className="block text-[10px] font-black text-gray-500 uppercase mb-1">
                             {i18n.language === 'az' ? 'Kredit müddəti' : 'Срок кредита'}
                           </label>
-                          <select
-                            value={editMonths}
-                            onChange={(e) => setEditMonths(Number(e.target.value))}
-                            className="w-full bg-purple-50/40 border border-purple-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-gray-900 focus:outline-none focus:border-purple-600"
-                          >
-                            {(editCreditActiveMonths.length > 0 ? editCreditActiveMonths : [2, 3, 6, 9, 12, 18, 24]).map((m) => {
+                          <Dropdown
+                            value={Number(editMonths)}
+                            onChange={(val) => setEditMonths(Number(val))}
+                            menuWidth={170}
+                            buttonClassName="w-full rounded-xl px-3 py-2 text-xs font-bold text-gray-800 bg-purple-50/40 border border-purple-200 hover:border-purple-500 shadow-2xs"
+                            options={(editCreditActiveMonths.length > 0 ? editCreditActiveMonths : [2, 3, 6, 9, 12, 18, 24]).map((m) => {
                               const pct = getBankPercentForMonth(editBank, m, bankSettings, isEditZeroInterest);
                               const pctStr = pct > 0 ? ` (${pct.toFixed(2).replace(/\.?0+$/, '')}%)` : '';
-                              return (
-                                <option key={m} value={m}>{m} ay{pctStr}</option>
-                              );
+                              return {
+                                value: Number(m),
+                                label: `${m} ay${pctStr}`
+                              };
                             })}
-                          </select>
+                          />
                         </div>
                       </div>
 
@@ -2061,22 +2063,24 @@ const SaleDetailModal = ({
                             placeholder="0.00"
                             value={editDownpaymentAmount}
                             onChange={(e) => setEditDownpaymentAmount(e.target.value)}
-                            className="w-full px-2.5 py-1.5 bg-purple-50/40 border border-purple-200 rounded-lg text-xs font-bold text-gray-900 focus:outline-none focus:border-purple-600"
+                            className="w-full px-3 py-2 bg-purple-50/40 border border-purple-200 rounded-xl text-xs font-bold text-gray-900 focus:outline-none focus:border-purple-600"
                           />
                         </div>
                         <div>
                           <label className="block text-[10px] font-black text-gray-500 uppercase mb-1">
                             {i18n.language === 'az' ? 'İlkin ödəniş üsulu' : 'Способ взноса'}
                           </label>
-                          <select
+                          <Dropdown
                             value={editDownpaymentMethod}
-                            onChange={(e) => setEditDownpaymentMethod(e.target.value)}
-                            className="w-full bg-purple-50/40 border border-purple-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-gray-900 focus:outline-none focus:border-purple-600"
-                          >
-                            <option value="cash">{i18n.language === 'az' ? 'Nağd' : 'Наличные'}</option>
-                            <option value="card">{i18n.language === 'az' ? 'Kartdan karta' : 'С карты на карту'}</option>
-                            <option value="terminal">POS Terminal</option>
-                          </select>
+                            onChange={(val) => setEditDownpaymentMethod(val)}
+                            menuWidth={180}
+                            buttonClassName="w-full rounded-xl px-3 py-2 text-xs font-bold text-gray-800 bg-purple-50/40 border border-purple-200 hover:border-purple-500 shadow-2xs"
+                            options={[
+                              { value: 'cash', label: i18n.language === 'az' ? 'Nağd' : 'Наличные' },
+                              { value: 'card', label: i18n.language === 'az' ? 'Kartdan karta' : 'С карты на карту' },
+                              { value: 'terminal', label: 'POS Terminal' }
+                            ]}
+                          />
                         </div>
                         <div className="bg-blue-50/80 border border-blue-200/70 rounded-lg px-2.5 py-1.5 flex items-center justify-between text-xs font-bold">
                           <span className="text-gray-600">{i18n.language === 'az' ? 'Kreditə qalan:' : 'В кредит:'}</span>
@@ -2155,14 +2159,15 @@ const SaleDetailModal = ({
                               {editBirmarketNoCommission ? '✓ 0% Komissiyasız' : 'Komissiyanı söndür'}
                             </button>
                           </div>
-                          <select
+                          <Dropdown
                             value={editBirmarketCategory}
-                            onChange={(e) => setEditBirmarketCategory(e.target.value)}
-                            className="w-full bg-purple-50/40 border border-purple-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-gray-900 focus:outline-none focus:border-purple-600"
-                          >
-                            <option value="Alətlər">{editBirmarketNoCommission ? 'Alətlər (0% komissiya)' : 'Alətlər (10%)'}</option>
-                            <option value="Aksesuarlar">{editBirmarketNoCommission ? 'Aksesuarlar (0% komissiya)' : 'Aksesuarlar (15%)'}</option>
-                          </select>
+                            onChange={(val) => setEditBirmarketCategory(val)}
+                            buttonClassName="w-full rounded-xl px-3 py-2 text-xs font-bold text-gray-800 bg-purple-50/40 border border-purple-200 hover:border-purple-500 shadow-2xs"
+                            options={[
+                              { value: 'Alətlər', label: editBirmarketNoCommission ? 'Alətlər (0% komissiya)' : 'Alətlər (10%)' },
+                              { value: 'Aksesuarlar', label: editBirmarketNoCommission ? 'Aksesuarlar (0% komissiya)' : 'Aksesuarlar (15%)' }
+                            ]}
+                          />
                         </div>
                       </div>
 
@@ -2251,29 +2256,31 @@ const SaleDetailModal = ({
                                   {isEditSplitZeroInterest ? '✓ 0% Faizsiz' : '0% et'}
                                 </button>
                               </div>
-                              <select
+                              <Dropdown
                                 value={editSplitCreditBank}
-                                onChange={(e) => setEditSplitCreditBank(e.target.value)}
-                                className="w-full bg-white border border-indigo-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-gray-900 focus:outline-none"
-                              >
-                                {BANK_LIST.map((b) => (
-                                  <option key={b} value={b}>{b}{zeroInterestBanks[b] ? ' (0%)' : ''}</option>
-                                ))}
-                              </select>
+                                onChange={(val) => setEditSplitCreditBank(val)}
+                                menuWidth={210}
+                                buttonClassName="w-full rounded-xl px-3 py-2 text-xs font-bold text-gray-800 bg-white border border-indigo-200 hover:border-indigo-500 shadow-2xs"
+                                options={BANK_LIST.map((b) => ({
+                                  value: b,
+                                  label: `${b}${zeroInterestBanks[b] ? ' (0%)' : ''}`
+                                }))}
+                              />
                             </div>
                             <div>
                               <label className="block text-[10px] font-black text-gray-500 uppercase mb-1">
                                 {i18n.language === 'az' ? 'Müddət' : 'Срок'}
                               </label>
-                              <select
-                                value={editSplitCreditMonths}
-                                onChange={(e) => setEditSplitCreditMonths(Number(e.target.value))}
-                                className="w-full bg-white border border-indigo-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-gray-900 focus:outline-none"
-                              >
-                                {(editSplitCreditActiveMonths.length > 0 ? editSplitCreditActiveMonths : [2, 3, 6, 9, 12, 18, 24]).map((m) => (
-                                  <option key={m} value={m}>{m} ay</option>
-                                ))}
-                              </select>
+                              <Dropdown
+                                value={Number(editSplitCreditMonths)}
+                                onChange={(val) => setEditSplitCreditMonths(Number(val))}
+                                menuWidth={140}
+                                buttonClassName="w-full rounded-xl px-3 py-2 text-xs font-bold text-gray-800 bg-white border border-indigo-200 hover:border-indigo-500 shadow-2xs"
+                                options={(editSplitCreditActiveMonths.length > 0 ? editSplitCreditActiveMonths : [2, 3, 6, 9, 12, 18, 24]).map((m) => ({
+                                  value: Number(m),
+                                  label: `${m} ay`
+                                }))}
+                              />
                             </div>
                             <div className="bg-white/90 rounded-lg px-2.5 py-1.5 border border-indigo-100 text-[11px] font-bold">
                               <span className="block text-[9.5px] text-gray-400 uppercase">{i18n.language === 'az' ? 'Müqavilə / Aylıq' : 'Договор / Мес.'}</span>
