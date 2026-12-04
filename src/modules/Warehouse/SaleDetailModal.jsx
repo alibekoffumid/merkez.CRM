@@ -37,6 +37,13 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'react-hot-toast';
 import { supabase } from '../../supabaseClient';
 import { printThermalReceipt57mm } from './thermalReceiptService';
+import {
+  BANK_LIST,
+  getAvailableBankMonths,
+  getBankPercentForMonth,
+  calculateCreditMetrics,
+  calculateBirmarketMetrics
+} from './paymentCalculators';
 
 export const formatUnitName = (rawUnit, lang = 'az') => {
   if (!rawUnit) return lang === 'az' ? 'əd' : lang === 'ru' ? 'шт.' : 'pcs';
@@ -114,16 +121,6 @@ const EDITABLE_PAYMENT_OPTIONS = [
   { key: 'credit', label: 'Kredit', az: 'Kredit', ru: 'Кредит', en: 'Credit' }
 ];
 
-const EDITABLE_BANK_LIST = [
-  'ABB Kredit',
-  'Birkart',
-  'Tamkart',
-  'Kapital Kredit 35',
-  'Ferrum Standart',
-  'Ferrum Fast',
-  'Ferrum DTI'
-];
-
 const DEFAULT_EDITABLE_CHANNELS = [
   'Mağaza',
   'Instagram',
@@ -148,23 +145,49 @@ const detectSalePaymentMeta = (saleInfo, rawNote = '') => {
   let splitCash = 0;
   let splitCard = 0;
   let splitTerminal = 0;
+  let splitCredit = 0;
+  let splitCreditBank = 'Birkart';
+  let splitCreditMonths = 12;
+
   const splitText = saleInfo?.splitBreakdown || (rawNote.match(/\[Qarışıq:\s*([^\]]+)\]/i)?.[1] || '');
   if (splitText) {
     const cM = splitText.match(/Nağd:\s*₼?([0-9.,]+)/i);
     const kM = splitText.match(/(?:Kart(?:dan\s*karta)?|Card):\s*₼?([0-9.,]+)/i);
     const tM = splitText.match(/(?:POS\s*)?Terminal:\s*₼?([0-9.,]+)/i);
+    const crM = splitText.match(/Kredit:\s*₼?([0-9.,]+)/i);
+    const crMeta = splitText.match(/Kredit:\s*₼?[0-9.,]+\s*\(\s*([^-\)]+?)\s*-\s*(\d{1,2})\s*ay/i);
     if (cM) splitCash = parseFloat(cM[1].replace(',', '.')) || 0;
     if (kM) splitCard = parseFloat(kM[1].replace(',', '.')) || 0;
     if (tM) splitTerminal = parseFloat(tM[1].replace(',', '.')) || 0;
+    if (crM) splitCredit = parseFloat(crM[1].replace(',', '.')) || 0;
+    if (crMeta) {
+      splitCreditBank = crMeta[1].trim() || 'Birkart';
+      splitCreditMonths = parseInt(crMeta[2], 10) || 12;
+    }
   }
+
+  let downpaymentMethodKey = 'cash';
+  const dm = String(saleInfo?.downpaymentMethod || '').toLowerCase();
+  if (dm.includes('terminal') || dm.includes('pos')) downpaymentMethodKey = 'terminal';
+  else if (dm.includes('kart')) downpaymentMethodKey = 'card';
+
+  const birmarketCategory = /aksesuar/i.test(saleInfo?.birmarketCategory || rawNote) ? 'Aksesuarlar' : 'Alətlər';
+  const birmarketNoCommission = /komissiyasız/i.test(saleInfo?.birmarketCategory || rawNote);
 
   return {
     paymentKey,
     bank: saleInfo?.bank || 'Birkart',
-    months: saleInfo?.months ? String(saleInfo.months) : '',
+    months: saleInfo?.months ? Number(saleInfo.months) : 12,
+    downpaymentAmount: saleInfo?.downpaymentAmount > 0 ? String(saleInfo.downpaymentAmount) : '',
+    downpaymentMethod: downpaymentMethodKey,
+    birmarketCategory,
+    birmarketNoCommission,
     splitCash,
     splitCard,
-    splitTerminal
+    splitTerminal,
+    splitCredit,
+    splitCreditBank,
+    splitCreditMonths
   };
 };
 
@@ -173,40 +196,47 @@ const rewriteSaleNotePaymentAndChannel = (rawNote = '', opts = {}) => {
     channel = 'Mağaza',
     paymentKey = '__keep__',
     bank = 'Birkart',
-    months = '',
+    months = 12,
+    downpaymentAmount = 0,
+    downpaymentMethod = 'cash',
+    creditContractTotal = 0,
+    creditMonthlyPayment = 0,
+    creditGrossAmount = 0,
+    creditPureProfit = 0,
+    creditNetAmount = 0,
+    birmarketCategory = 'Alətlər',
+    birmarketNoCommission = false,
+    birmarketGrossAmount = 0,
+    birmarketPureProfit = 0,
     splitCash = 0,
     splitCard = 0,
-    splitTerminal = 0
+    splitTerminal = 0,
+    splitCredit = 0,
+    splitCreditBank = 'Birkart',
+    splitCreditMonths = 12,
+    splitCreditContract = 0
   } = opts;
 
   let note = String(rawNote || '');
 
-  // Extract bracketed tail metadata we always preserve ([Satıcı], [Müştəri], [Qiymət], [Endirim], [Məbləğ], [SaleID], [STATUS], etc.)
+  // Always preserve bracketed tail tags ([Satıcı], [Müştəri], [Qiymət], [Endirim], [Məbləğ], [SaleID], [STATUS], etc.)
   note = note.replace(/\[Kanal:[^\]]+\]/gi, '');
 
   const cleanChannel = String(channel || 'Mağaza').trim() || 'Mağaza';
   const cleanBank = String(bank || 'Birkart').trim() || 'Birkart';
-  const parsedMonths = parseInt(months, 10);
+  const parsedMonths = parseInt(months, 10) || 12;
 
   if (paymentKey && paymentKey !== '__keep__') {
     note = note
       .replace(/\[Bank:[^\]]+\]/gi, '')
       .replace(/\[Qarışıq:[^\]]+\]/gi, '')
       .replace(/\(Ödəniş:[^)]+\)/gi, '')
-      .replace(/\(Оплата:[^)]+\)/gi, '');
-
-    if (paymentKey !== 'credit') {
-      note = note
-        .replace(/Kredit\s+Satışı\s*\([^)]+\)\s*:?\s*(?:Müqavilə:[^,\[]*,?\s*)?(?:Aylıq:[^,\[]*,?\s*)?(?:Kassaya:[^,\[]*,?\s*)?(?:Mənfəət:[^,\[]*,?\s*)?/gi, '')
-        .replace(/Kredit\s*\([^)]+\)/gi, '')
-        .replace(/\[İlkin ödəniş:[^\]]+\]/gi, '')
-        .replace(/\[Kreditə qalan:[^\]]+\]/gi, '');
-    }
-
-    if (paymentKey !== 'birmarket') {
-      note = note.replace(/Satış\s*\([^)]*birmarket[^)]*\)\s*:?\s*(?:Kassaya\/Saytda:[^,\[]*,?\s*)?(?:Mənfəət:[^,\[]*,?\s*)?/gi, '');
-      note = note.replace(/Satış\s*\([^)]+\):\s*Kassaya\/Saytda:[^,\[]*,?\s*(?:Mənfəət:[^,\[]*,?\s*)?/gi, '');
-    }
+      .replace(/\(Оплата:[^)]+\)/gi, '')
+      .replace(/Kredit\s+Satışı\s*\([^)]+\)\s*:?\s*(?:Müqavilə:[^,\[]*,?\s*)?(?:Aylıq:[^,\[]*,?\s*)?(?:Kassaya:[^,\[]*,?\s*)?(?:Mənfəət:[^,\[]*,?\s*)?/gi, '')
+      .replace(/Kredit\s*\([^)]+\)/gi, '')
+      .replace(/\[İlkin ödəniş:[^\]]+\]/gi, '')
+      .replace(/\[Kreditə qalan:[^\]]+\]/gi, '')
+      .replace(/Satış\s*\([^)]+\):\s*Kassaya\/Saytda:[^,\[]*,?\s*(?:Mənfəət:[^,\[]*,?\s*)?/gi, '');
 
     const payOption = EDITABLE_PAYMENT_OPTIONS.find((o) => o.key === paymentKey);
     const payLabel = payOption ? payOption.label : 'Nağd';
@@ -216,28 +246,33 @@ const rewriteSaleNotePaymentAndChannel = (rawNote = '', opts = {}) => {
       const c = Math.max(0, Number(splitCash) || 0);
       const k = Math.max(0, Number(splitCard) || 0);
       const t = Math.max(0, Number(splitTerminal) || 0);
-      paymentSnippet = `Məhsul Satışı (Ödəniş: Qarışıq) [Qarışıq: Nağd: ₼${c.toFixed(2)}, Kartdan karta: ₼${k.toFixed(2)}, POS Terminal: ₼${t.toFixed(2)}]`;
-    } else if (paymentKey === 'credit') {
-      const hasLegacyCreditBody = /Kredit\s+Satışı\s*\(/i.test(note);
-      if (hasLegacyCreditBody) {
-        note = note.replace(/Kredit\s+Satışı\s*\(\s*([^-\)]+?)(?:\s*-\s*(\d{1,2})\s*ay)?\s*\)/i, (_, _oldB, oldM) => {
-          const finalM = !isNaN(parsedMonths) && parsedMonths > 0 ? parsedMonths : oldM;
-          return finalM ? `Kredit Satışı (${cleanBank} - ${finalM} ay)` : `Kredit Satışı (${cleanBank})`;
-        });
-        paymentSnippet = `(Ödəniş: Kredit)`;
-      } else {
-        const suffix = !isNaN(parsedMonths) && parsedMonths > 0 ? `${cleanBank} - ${parsedMonths} ay` : cleanBank;
-        paymentSnippet = `Məhsul Satışı (Ödəniş: Kredit) Kredit (${suffix})`;
+      const cr = Math.max(0, Number(splitCredit) || 0);
+      let spText = `[Qarışıq: Nağd: ₼${c.toFixed(2)}, Kartdan karta: ₼${k.toFixed(2)}, POS Terminal: ₼${t.toFixed(2)}`;
+      if (cr > 0) {
+        spText += `, Kredit: ₼${cr.toFixed(2)} (${splitCreditBank} - ${splitCreditMonths} ay, Müqavilə: ₼${Number(splitCreditContract || cr).toFixed(2)})`;
       }
+      spText += ']';
+      paymentSnippet = `Məhsul Satışı (Ödəniş: Qarışıq) ${spText}`;
+    } else if (paymentKey === 'credit') {
+      const numDown = Math.max(0, Number(downpaymentAmount) || 0);
+      const downLabel = downpaymentMethod === 'card' ? 'Kartdan karta' : downpaymentMethod === 'terminal' ? 'POS Terminal' : 'Nağd';
+      const isFerrum = cleanBank.toLowerCase().includes('ferrum');
+      let crNote = isFerrum
+        ? `Kredit Satışı (${cleanBank} - ${parsedMonths} ay): Müqavilə: ₼${Number(creditContractTotal || 0).toFixed(2)}, Aylıq: ₼${Number(creditMonthlyPayment || 0).toFixed(2)}, Kassaya: ₼${Number(creditGrossAmount || 0).toFixed(2)}, Mənfəət: ₼${Number(creditPureProfit || 0).toFixed(2)} (Ödəniş: Kredit)`
+        : `Kredit Satışı (${cleanBank} - ${parsedMonths} ay): Müqavilə: ₼${Number(creditContractTotal || 0).toFixed(2)}, Aylıq: ₼${Number(creditMonthlyPayment || 0).toFixed(2)}, Mənfəət: ₼${Number(creditPureProfit || 0).toFixed(2)} (Ödəniş: Kredit)`;
+      if (numDown > 0) {
+        crNote += ` [İlkin ödəniş: ₼${numDown.toFixed(2)} (${downLabel})] [Kreditə qalan: ₼${Number(creditNetAmount || 0).toFixed(2)}]`;
+      }
+      paymentSnippet = crNote;
+    } else if (paymentKey === 'birmarket') {
+      const catLabel = birmarketCategory + (birmarketNoCommission ? ' - Komissiyasız' : '');
+      paymentSnippet = `Satış (${catLabel}): Kassaya/Saytda: ₼${Number(birmarketGrossAmount || 0).toFixed(2)}, Mənfəət: ₼${Number(birmarketPureProfit || 0).toFixed(2)} (Ödəniş: Birmarket)`;
     }
 
-    // Remove bare leftover "Məhsul Satışı" header before prepending the canonical payment snippet
     if (/^\s*Məhsul Satışı\b/i.test(note)) {
       note = note.replace(/^\s*Məhsul Satışı\b\s*/i, `${paymentSnippet} `);
-    } else if (!/Kredit\s+Satışı/i.test(note) && !/Satış\s*\([^)]+\):\s*Kassaya\/Saytda/i.test(note)) {
-      note = `${paymentSnippet} ${note}`;
     } else {
-      note = `${paymentSnippet.includes('Ödəniş:') && !paymentSnippet.startsWith('Məhsul') ? `${paymentSnippet} ` : ''}${note}`;
+      note = `${paymentSnippet} ${note}`;
     }
   }
 
@@ -652,14 +687,76 @@ const SaleDetailModal = ({
   const [customChannelInput, setCustomChannelInput] = useState('');
   const [editPaymentKey, setEditPaymentKey] = useState('cash');
   const [editBank, setEditBank] = useState('Birkart');
-  const [editMonths, setEditMonths] = useState('');
+  const [editMonths, setEditMonths] = useState(12);
+  const [editBasePrice, setEditBasePrice] = useState('');
+  const [editExtraMarkup, setEditExtraMarkup] = useState('0');
+  const [editDownpaymentAmount, setEditDownpaymentAmount] = useState('');
+  const [editDownpaymentMethod, setEditDownpaymentMethod] = useState('cash');
+  const [editBirmarketCategory, setEditBirmarketCategory] = useState('Alətlər');
+  const [editBirmarketNoCommission, setEditBirmarketNoCommission] = useState(false);
   const [editSplitCash, setEditSplitCash] = useState('');
   const [editSplitCard, setEditSplitCard] = useState('');
   const [editSplitTerminal, setEditSplitTerminal] = useState('');
+  const [editSplitCredit, setEditSplitCredit] = useState('');
+  const [editSplitCreditBank, setEditSplitCreditBank] = useState('Birkart');
+  const [editSplitCreditMonths, setEditSplitCreditMonths] = useState(12);
+  const [bankSettings, setBankSettings] = useState([]);
+  const [bankSettingsLoaded, setBankSettingsLoaded] = useState(false);
+  const [zeroInterestBanks, setZeroInterestBanks] = useState(() => {
+    try {
+      const saved = localStorage.getItem('crm_zero_interest_banks');
+      return saved ? JSON.parse(saved) : {};
+    } catch (e) {
+      return {};
+    }
+  });
   const [savingMeta, setSavingMeta] = useState(false);
   const [linkedReceiptTotal, setLinkedReceiptTotal] = useState(null);
   const [linkedItemsCount, setLinkedItemsCount] = useState(1);
   const metaEditorRef = React.useRef(null);
+
+  const toggleZeroInterest = (bankName) => {
+    setZeroInterestBanks((prev) => {
+      const next = { ...prev, [bankName]: !prev[bankName] };
+      try {
+        localStorage.setItem('crm_zero_interest_banks', JSON.stringify(next));
+      } catch (e) {}
+      return next;
+    });
+  };
+
+  React.useEffect(() => {
+    if (isOpen && isEditingMeta && (editPaymentKey === 'credit' || editPaymentKey === 'split') && !bankSettingsLoaded) {
+      let active = true;
+      supabase
+        .from('bank_credit_tariffs')
+        .select('bank_name, months, bank_percent, tax_percent, store_percent')
+        .then(({ data }) => {
+          if (active && Array.isArray(data)) {
+            setBankSettings(data);
+          }
+          if (active) setBankSettingsLoaded(true);
+        })
+        .catch(() => {
+          if (active) setBankSettingsLoaded(true);
+        });
+      return () => { active = false; };
+    }
+  }, [isOpen, isEditingMeta, editPaymentKey, bankSettingsLoaded]);
+
+  React.useEffect(() => {
+    const months = getAvailableBankMonths(editBank, bankSettings);
+    if (months.length > 0 && !months.includes(Number(editMonths))) {
+      setEditMonths(months[0]);
+    }
+  }, [editBank, bankSettings]);
+
+  React.useEffect(() => {
+    const months = getAvailableBankMonths(editSplitCreditBank, bankSettings);
+    if (months.length > 0 && !months.includes(Number(editSplitCreditMonths))) {
+      setEditSplitCreditMonths(months[0]);
+    }
+  }, [editSplitCreditBank, bankSettings]);
 
   React.useEffect(() => {
     setCurrentSale(sale);
@@ -850,9 +947,16 @@ const SaleDetailModal = ({
     setCustomChannelInput('');
     setEditPaymentKey(detected.paymentKey);
     setEditBank(detected.bank || 'Birkart');
-    setEditMonths(detected.months || '');
+    setEditMonths(detected.months || 12);
+    setEditExtraMarkup('0');
+    setEditDownpaymentAmount(detected.downpaymentAmount || '');
+    setEditDownpaymentMethod(detected.downpaymentMethod || 'cash');
+    setEditBirmarketCategory(detected.birmarketCategory || 'Alətlər');
+    setEditBirmarketNoCommission(Boolean(detected.birmarketNoCommission));
+    setEditSplitCreditBank(detected.splitCreditBank || 'Birkart');
+    setEditSplitCreditMonths(detected.splitCreditMonths || 12);
 
-    // Check if part of a multi-item receipt ([SaleID: ...]) only when payment/both may need split sum
+    // Check if part of a multi-item receipt ([SaleID: ...]) so split/credit/birmarket totals match the full receipt
     const saleIdMatch = (activeSale.notes || '').match(/\[SaleID:\s*([a-zA-Z0-9_-]+)\]/i);
     const linkedSaleId = saleIdMatch ? saleIdMatch[1] : null;
     let receiptSum = saleInfo.totalAmount || 0;
@@ -880,15 +984,18 @@ const SaleDetailModal = ({
 
     setLinkedReceiptTotal(Number(receiptSum.toFixed(2)));
     setLinkedItemsCount(count);
+    setEditBasePrice(receiptSum > 0 ? Number(receiptSum).toFixed(2) : '0');
 
     if (detected.paymentKey === 'split') {
-      setEditSplitCash(detected.splitCash ? String(detected.splitCash) : '0');
-      setEditSplitCard(detected.splitCard ? String(detected.splitCard) : '0');
-      setEditSplitTerminal(detected.splitTerminal ? String(detected.splitTerminal) : '0');
+      setEditSplitCash(detected.splitCash ? String(detected.splitCash) : '');
+      setEditSplitCard(detected.splitCard ? String(detected.splitCard) : '');
+      setEditSplitTerminal(detected.splitTerminal ? String(detected.splitTerminal) : '');
+      setEditSplitCredit(detected.splitCredit ? String(detected.splitCredit) : '');
     } else {
-      setEditSplitCash(receiptSum > 0 ? Number(receiptSum).toFixed(2) : '0');
-      setEditSplitCard('0');
-      setEditSplitTerminal('0');
+      setEditSplitCash(receiptSum > 0 ? Number(receiptSum).toFixed(2) : '');
+      setEditSplitCard('');
+      setEditSplitTerminal('');
+      setEditSplitCredit('');
     }
 
     setIsEditingMeta(true);
@@ -896,6 +1003,60 @@ const SaleDetailModal = ({
       metaEditorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }, 60);
   };
+
+  // Live payment metrics for Credit, Split Credit, and Birmarket (matching SellProductModal)
+  const expectedReceiptTotal = linkedReceiptTotal != null ? linkedReceiptTotal : (saleInfo.totalAmount || 0);
+  const editCreditActiveMonths = getAvailableBankMonths(editBank, bankSettings);
+  const editSplitCreditActiveMonths = getAvailableBankMonths(editSplitCreditBank, bankSettings);
+  const isEditZeroInterest = editPaymentKey === 'credit' && Boolean(zeroInterestBanks[editBank]);
+  const isEditSplitZeroInterest = editPaymentKey === 'split' && Boolean(zeroInterestBanks[editSplitCreditBank]);
+
+  const metaRawBasePrice = (parseFloat(editBasePrice) || 0) + ((editPaymentKey === 'birmarket' && editBirmarketNoCommission) ? 0 : (parseFloat(editExtraMarkup) || 0));
+  const numEditDownpayment = (editPaymentKey === 'credit' && editDownpaymentAmount) ? (parseFloat(editDownpaymentAmount) || 0) : 0;
+  const metaNetPrincipal = Math.max(0, metaRawBasePrice - numEditDownpayment);
+
+  const editCreditMetrics = calculateCreditMetrics({
+    netAmount: metaNetPrincipal,
+    bankName: editBank,
+    months: editMonths,
+    isZeroInterest: isEditZeroInterest,
+    bankSettings
+  });
+
+  const editBirmarketMetrics = calculateBirmarketMetrics({
+    netAmount: metaNetPrincipal,
+    category: editBirmarketCategory,
+    noCommission: editBirmarketNoCommission
+  });
+
+  const numMetaSplitCash = parseFloat(editSplitCash) || 0;
+  const numMetaSplitCard = parseFloat(editSplitCard) || 0;
+  const numMetaSplitTerminal = parseFloat(editSplitTerminal) || 0;
+  const numMetaSplitCredit = parseFloat(editSplitCredit) || 0;
+  const currentMetaSplitSum = Number((numMetaSplitCash + numMetaSplitCard + numMetaSplitTerminal + numMetaSplitCredit).toFixed(2));
+  const remainingMetaSplit = Number((expectedReceiptTotal - currentMetaSplitSum).toFixed(2));
+
+  const fillRemainingMetaSplit = (fieldKey) => {
+    const otherSum =
+      (fieldKey !== 'cash' ? numMetaSplitCash : 0) +
+      (fieldKey !== 'card' ? numMetaSplitCard : 0) +
+      (fieldKey !== 'terminal' ? numMetaSplitTerminal : 0) +
+      (fieldKey !== 'credit' ? numMetaSplitCredit : 0);
+    const rem = Math.max(0, Number((expectedReceiptTotal - otherSum).toFixed(2)));
+    const val = rem > 0 ? rem.toFixed(2) : '';
+    if (fieldKey === 'cash') setEditSplitCash(val);
+    else if (fieldKey === 'card') setEditSplitCard(val);
+    else if (fieldKey === 'terminal') setEditSplitTerminal(val);
+    else if (fieldKey === 'credit') setEditSplitCredit(val);
+  };
+
+  const editSplitCreditMetrics = calculateCreditMetrics({
+    netAmount: numMetaSplitCredit,
+    bankName: editSplitCreditBank,
+    months: editSplitCreditMonths,
+    isZeroInterest: isEditSplitZeroInterest,
+    bankSettings
+  });
 
   const handleSavePaymentAndChannel = async () => {
     if (!canEditSaleMeta) return;
@@ -911,13 +1072,13 @@ const SaleDetailModal = ({
     }
 
     const effectivePaymentKey = editMetaMode === 'channel' ? '__keep__' : editPaymentKey;
-    const expectedReceiptTotal = linkedReceiptTotal != null ? linkedReceiptTotal : (saleInfo.totalAmount || 0);
-    const sCash = Math.max(0, parseFloat(editSplitCash) || 0);
-    const sCard = Math.max(0, parseFloat(editSplitCard) || 0);
-    const sTerminal = Math.max(0, parseFloat(editSplitTerminal) || 0);
+    const sCash = Math.max(0, numMetaSplitCash);
+    const sCard = Math.max(0, numMetaSplitCard);
+    const sTerminal = Math.max(0, numMetaSplitTerminal);
+    const sCredit = Math.max(0, numMetaSplitCredit);
 
     if (effectivePaymentKey === 'split') {
-      const splitSum = Number((sCash + sCard + sTerminal).toFixed(2));
+      const splitSum = Number((sCash + sCard + sTerminal + sCredit).toFixed(2));
       if (splitSum <= 0) {
         toast.error(i18n.language === 'az' ? 'Qarışıq ödəniş məbləğlərini daxil edin' : 'Введите суммы смешанной оплаты');
         return;
@@ -932,6 +1093,11 @@ const SaleDetailModal = ({
       }
     }
 
+    if (effectivePaymentKey === 'credit' && numEditDownpayment > metaRawBasePrice) {
+      toast.error(i18n.language === 'az' ? 'İlkin ödəniş məhsul dəyərindən çox ola bilməz' : 'Первоначальный взнос не может превышать стоимость');
+      return;
+    }
+
     setSavingMeta(true);
     try {
       const rawNotes = activeSale.notes || '';
@@ -943,9 +1109,24 @@ const SaleDetailModal = ({
         paymentKey: effectivePaymentKey,
         bank: editBank,
         months: editMonths,
+        downpaymentAmount: numEditDownpayment,
+        downpaymentMethod: editDownpaymentMethod,
+        creditContractTotal: editCreditMetrics.contractTotal,
+        creditMonthlyPayment: editCreditMetrics.monthlyPayment,
+        creditGrossAmount: editCreditMetrics.grossAmount,
+        creditPureProfit: metaNetPrincipal,
+        creditNetAmount: metaNetPrincipal,
+        birmarketCategory: editBirmarketCategory,
+        birmarketNoCommission: editBirmarketNoCommission,
+        birmarketGrossAmount: editBirmarketMetrics.grossAmount,
+        birmarketPureProfit: editBirmarketMetrics.pureProfit,
         splitCash: sCash,
         splitCard: sCard,
-        splitTerminal: sTerminal
+        splitTerminal: sTerminal,
+        splitCredit: sCredit,
+        splitCreditBank: editSplitCreditBank,
+        splitCreditMonths: editSplitCreditMonths,
+        splitCreditContract: editSplitCreditMetrics.contractTotal
       };
 
       let targetRows = [activeSale];
@@ -1793,103 +1974,330 @@ const SaleDetailModal = ({
                     ))}
                   </div>
 
-                  {/* Credit Bank & Months options */}
+                  {/* Full Credit Configuration & Live Calculator (matching SellProductModal) */}
                   {editPaymentKey === 'credit' && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-white/90 p-3 rounded-xl border border-purple-200 mt-2">
-                      <div>
-                        <label className="block text-[10px] font-bold text-gray-500 uppercase mb-1">
-                          {i18n.language === 'az' ? 'Kredit Bankı / Təşkilat' : 'Банк / Кредитная организация'}
-                        </label>
-                        <select
-                          value={editBank}
-                          onChange={(e) => setEditBank(e.target.value)}
-                          className="w-full bg-purple-50/50 border border-purple-200 rounded-lg px-2.5 py-2 text-xs font-bold text-gray-900 focus:outline-none focus:border-purple-600"
-                        >
-                          {Array.from(new Set([...EDITABLE_BANK_LIST, ...(saleInfo.bank ? [saleInfo.bank] : [])])).map((b) => (
-                            <option key={b} value={b}>{b}</option>
-                          ))}
-                        </select>
+                    <div className="bg-white/95 border border-purple-200 p-3.5 rounded-xl space-y-3 mt-2 shadow-2xs">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 items-end">
+                        <div>
+                          <label className="block text-[10px] font-black text-gray-500 uppercase mb-1">
+                            {i18n.language === 'az' ? 'Məhsulun ana dəyəri (₼)' : 'Базовая цена (₼)'}
+                          </label>
+                          <input
+                            type="number"
+                            step="any"
+                            value={editBasePrice}
+                            onChange={(e) => setEditBasePrice(e.target.value)}
+                            className="w-full px-2.5 py-1.5 bg-purple-50/40 border border-purple-200 rounded-lg text-xs font-bold text-gray-900 focus:outline-none focus:border-purple-600"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-black text-gray-500 uppercase mb-1">
+                            {i18n.language === 'az' ? 'Əlavə qiymət (₼)' : 'Доп. наценка (₼)'}
+                          </label>
+                          <input
+                            type="number"
+                            step="any"
+                            value={editExtraMarkup}
+                            onChange={(e) => setEditExtraMarkup(e.target.value)}
+                            className="w-full px-2.5 py-1.5 bg-purple-50/40 border border-purple-200 rounded-lg text-xs font-bold text-gray-900 focus:outline-none focus:border-purple-600"
+                          />
+                        </div>
+                        <div>
+                          <div className="flex items-center justify-between mb-1">
+                            <label className="block text-[10px] font-black text-gray-500 uppercase">
+                              {i18n.language === 'az' ? 'Seçilən Bank' : 'Банк'}
+                            </label>
+                            <button
+                              type="button"
+                              onClick={() => toggleZeroInterest(editBank)}
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold transition-all ${
+                                isEditZeroInterest ? 'bg-emerald-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                              }`}
+                            >
+                              {isEditZeroInterest ? '✓ 0% Faizsiz' : '0% et'}
+                            </button>
+                          </div>
+                          <select
+                            value={editBank}
+                            onChange={(e) => setEditBank(e.target.value)}
+                            className="w-full bg-purple-50/40 border border-purple-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-gray-900 focus:outline-none focus:border-purple-600"
+                          >
+                            {Array.from(new Set([...BANK_LIST, ...(saleInfo.bank ? [saleInfo.bank] : [])])).map((b) => (
+                              <option key={b} value={b}>{b}{zeroInterestBanks[b] ? ' (0% Faizsiz)' : ''}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-black text-gray-500 uppercase mb-1">
+                            {i18n.language === 'az' ? 'Kredit müddəti' : 'Срок кредита'}
+                          </label>
+                          <select
+                            value={editMonths}
+                            onChange={(e) => setEditMonths(Number(e.target.value))}
+                            className="w-full bg-purple-50/40 border border-purple-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-gray-900 focus:outline-none focus:border-purple-600"
+                          >
+                            {(editCreditActiveMonths.length > 0 ? editCreditActiveMonths : [2, 3, 6, 9, 12, 18, 24]).map((m) => {
+                              const pct = getBankPercentForMonth(editBank, m, bankSettings, isEditZeroInterest);
+                              const pctStr = pct > 0 ? ` (${pct.toFixed(2).replace(/\.?0+$/, '')}%)` : '';
+                              return (
+                                <option key={m} value={m}>{m} ay{pctStr}</option>
+                              );
+                            })}
+                          </select>
+                        </div>
                       </div>
-                      <div>
-                        <label className="block text-[10px] font-bold text-gray-500 uppercase mb-1">
-                          {i18n.language === 'az' ? 'Müddət (ay, istəyə bağlı)' : 'Срок (мес., необязательно)'}
-                        </label>
-                        <input
-                          type="number"
-                          min="1"
-                          max="60"
-                          placeholder="12"
-                          value={editMonths}
-                          onChange={(e) => setEditMonths(e.target.value)}
-                          className="w-full bg-purple-50/50 border border-purple-200 rounded-lg px-2.5 py-2 text-xs font-bold text-gray-900 focus:outline-none focus:border-purple-600"
-                        />
+
+                      {/* Downpayment */}
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end pt-2 border-t border-purple-100">
+                        <div>
+                          <label className="block text-[10px] font-black text-gray-500 uppercase mb-1">
+                            {i18n.language === 'az' ? 'İlkin ödəniş (varsa)' : 'Первоначальный взнос'}
+                          </label>
+                          <input
+                            type="number"
+                            step="any"
+                            min="0"
+                            max={metaRawBasePrice}
+                            placeholder="0.00"
+                            value={editDownpaymentAmount}
+                            onChange={(e) => setEditDownpaymentAmount(e.target.value)}
+                            className="w-full px-2.5 py-1.5 bg-purple-50/40 border border-purple-200 rounded-lg text-xs font-bold text-gray-900 focus:outline-none focus:border-purple-600"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-black text-gray-500 uppercase mb-1">
+                            {i18n.language === 'az' ? 'İlkin ödəniş üsulu' : 'Способ взноса'}
+                          </label>
+                          <select
+                            value={editDownpaymentMethod}
+                            onChange={(e) => setEditDownpaymentMethod(e.target.value)}
+                            className="w-full bg-purple-50/40 border border-purple-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-gray-900 focus:outline-none focus:border-purple-600"
+                          >
+                            <option value="cash">{i18n.language === 'az' ? 'Nağd' : 'Наличные'}</option>
+                            <option value="card">{i18n.language === 'az' ? 'Kartdan karta' : 'С карты на карту'}</option>
+                            <option value="terminal">POS Terminal</option>
+                          </select>
+                        </div>
+                        <div className="bg-blue-50/80 border border-blue-200/70 rounded-lg px-2.5 py-1.5 flex items-center justify-between text-xs font-bold">
+                          <span className="text-gray-600">{i18n.language === 'az' ? 'Kreditə qalan:' : 'В кредит:'}</span>
+                          <span className="text-blue-700 font-black">₼{metaNetPrincipal.toFixed(2)}</span>
+                        </div>
+                      </div>
+
+                      {/* Credit Summary Grid */}
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-gray-50/90 border border-gray-200/80 rounded-xl p-2.5 text-xs font-bold">
+                        <div>
+                          <span className="block text-[10px] text-gray-400 uppercase">{i18n.language === 'az' ? 'Faiz dərəcəsi' : 'Ставка'}</span>
+                          <span className={isEditZeroInterest ? 'text-emerald-600 font-black' : 'text-orange-600 font-black'}>
+                            {isEditZeroInterest ? '0% (Faizsiz)' : `${editCreditMetrics.commissionRateDisplay.toFixed(2).replace(/\.?0+$/, '')}%`}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="block text-[10px] text-gray-400 uppercase">{i18n.language === 'az' ? 'Cəmi (Müqavilə)' : 'Договор'}</span>
+                          <span className="text-gray-900 font-black">₼{editCreditMetrics.contractTotal.toFixed(2)}</span>
+                        </div>
+                        <div>
+                          <span className="block text-[10px] text-gray-400 uppercase">{i18n.language === 'az' ? 'Aylıq ödəniş' : 'Ежемесячно'}</span>
+                          <span className="text-blue-700 font-black">₼{editCreditMetrics.monthlyPayment.toFixed(2)} / ay</span>
+                        </div>
+                        <div>
+                          <span className="block text-[10px] text-gray-400 uppercase">{i18n.language === 'az' ? 'Kassaya vurulan' : 'В кассу'}</span>
+                          <span className="text-emerald-700 font-black">₼{editCreditMetrics.grossAmount.toFixed(2)}</span>
+                        </div>
                       </div>
                     </div>
                   )}
 
-                  {/* Split Payment amounts */}
+                  {/* Full Birmarket Configuration & Calculator */}
+                  {editPaymentKey === 'birmarket' && (
+                    <div className="bg-white/95 border border-purple-200 p-3.5 rounded-xl space-y-3 mt-2 shadow-2xs">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
+                        <div>
+                          <label className="block text-[10px] font-black text-gray-500 uppercase mb-1">
+                            {editBirmarketNoCommission
+                              ? (i18n.language === 'az' ? 'Satış qiyməti (Birmarket)' : 'Цена продажи (Birmarket)')
+                              : (i18n.language === 'az' ? 'Məhsulun ana dəyəri (₼)' : 'Базовая цена (₼)')}
+                          </label>
+                          <input
+                            type="number"
+                            step="any"
+                            value={editBasePrice}
+                            onChange={(e) => setEditBasePrice(e.target.value)}
+                            className="w-full px-2.5 py-1.5 bg-purple-50/40 border border-purple-200 rounded-lg text-xs font-bold text-gray-900 focus:outline-none focus:border-purple-600"
+                          />
+                        </div>
+                        {!editBirmarketNoCommission && (
+                          <div>
+                            <label className="block text-[10px] font-black text-gray-500 uppercase mb-1">
+                              {i18n.language === 'az' ? 'Əlavə qiymət (₼)' : 'Доп. наценка (₼)'}
+                            </label>
+                            <input
+                              type="number"
+                              step="any"
+                              value={editExtraMarkup}
+                              onChange={(e) => setEditExtraMarkup(e.target.value)}
+                              className="w-full px-2.5 py-1.5 bg-purple-50/40 border border-purple-200 rounded-lg text-xs font-bold text-gray-900 focus:outline-none focus:border-purple-600"
+                            />
+                          </div>
+                        )}
+                        <div className={editBirmarketNoCommission ? 'sm:col-span-2' : ''}>
+                          <div className="flex items-center justify-between mb-1">
+                            <label className="block text-[10px] font-black text-gray-500 uppercase">
+                              {i18n.language === 'az' ? 'Məhsul Kateqoriyası' : 'Категория'}
+                            </label>
+                            <button
+                              type="button"
+                              onClick={() => setEditBirmarketNoCommission((v) => !v)}
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition-all ${
+                                editBirmarketNoCommission ? 'bg-emerald-50 text-emerald-700 border-emerald-300' : 'bg-gray-100 text-gray-600 border-gray-200'
+                              }`}
+                            >
+                              {editBirmarketNoCommission ? '✓ 0% Komissiyasız' : 'Komissiyanı söndür'}
+                            </button>
+                          </div>
+                          <select
+                            value={editBirmarketCategory}
+                            onChange={(e) => setEditBirmarketCategory(e.target.value)}
+                            className="w-full bg-purple-50/40 border border-purple-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-gray-900 focus:outline-none focus:border-purple-600"
+                          >
+                            <option value="Alətlər">{editBirmarketNoCommission ? 'Alətlər (0% komissiya)' : 'Alətlər (10%)'}</option>
+                            <option value="Aksesuarlar">{editBirmarketNoCommission ? 'Aksesuarlar (0% komissiya)' : 'Aksesuarlar (15%)'}</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2 bg-gray-50/90 border border-gray-200/80 rounded-xl p-2.5 text-xs font-bold">
+                        <div>
+                          <span className="block text-[10px] text-gray-400 uppercase">{i18n.language === 'az' ? 'Faiz dərəcəsi' : 'Ставка'}</span>
+                          <span className="text-orange-600 font-black">{editBirmarketMetrics.ratePercent}%</span>
+                        </div>
+                        <div>
+                          <span className="block text-[10px] text-gray-400 uppercase">{i18n.language === 'az' ? 'Sayta / Kassaya' : 'На сайт / В кассу'}</span>
+                          <span className="text-gray-900 font-black">₼{editBirmarketMetrics.grossAmount.toFixed(2)}</span>
+                        </div>
+                        <div>
+                          <span className="block text-[10px] text-gray-400 uppercase">{i18n.language === 'az' ? 'Alverə yazılan' : 'В торговлю'}</span>
+                          <span className="text-emerald-700 font-black">₼{editBirmarketMetrics.pureProfit.toFixed(2)}</span>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Full 4-part Split Payment (Qarışıq) matching SellProductModal */}
                   {editPaymentKey === 'split' && (
-                    <div className="bg-white/90 p-3 rounded-xl border border-purple-200 mt-2 space-y-2.5">
+                    <div className="bg-white/95 p-3.5 rounded-xl border border-purple-200 mt-2 space-y-3 shadow-2xs">
                       <div className="flex items-center justify-between text-[11px] font-bold">
                         <span className="text-purple-900">
-                          {i18n.language === 'az' ? 'Məbləğ bölgüsü' : 'Разбивка оплаты'}
+                          {i18n.language === 'az' ? 'Qarışıq Ödəniş Bölgüsü' : 'Разделение платежа'}
                         </span>
                         <span className="text-gray-600">
                           {i18n.language === 'az' ? 'Çek cəmi:' : 'Сумма чека:'}{' '}
                           <strong className="text-emerald-700">
-                            ₼{(linkedReceiptTotal != null ? linkedReceiptTotal : saleInfo.totalAmount).toFixed(2)}
+                            ₼{expectedReceiptTotal.toFixed(2)}
                           </strong>
                         </span>
                       </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                        <div>
-                          <label className="block text-[10px] font-bold text-gray-500 uppercase mb-1">
-                            {i18n.language === 'az' ? 'Nağd (₼)' : 'Наличные (₼)'}
-                          </label>
-                          <input
-                            type="number"
-                            step="0.01"
-                            min="0"
-                            value={editSplitCash}
-                            onChange={(e) => setEditSplitCash(e.target.value)}
-                            className="w-full bg-purple-50/50 border border-purple-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-gray-900 focus:outline-none focus:border-purple-600"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-bold text-gray-500 uppercase mb-1">
-                            {i18n.language === 'az' ? 'Kartdan karta (₼)' : 'С карты на карту (₼)'}
-                          </label>
-                          <input
-                            type="number"
-                            step="0.01"
-                            min="0"
-                            value={editSplitCard}
-                            onChange={(e) => setEditSplitCard(e.target.value)}
-                            className="w-full bg-purple-50/50 border border-purple-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-gray-900 focus:outline-none focus:border-purple-600"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-bold text-gray-500 uppercase mb-1">
-                            {i18n.language === 'az' ? 'POS Terminal (₼)' : 'POS-терминал (₼)'}
-                          </label>
-                          <input
-                            type="number"
-                            step="0.01"
-                            min="0"
-                            value={editSplitTerminal}
-                            onChange={(e) => setEditSplitTerminal(e.target.value)}
-                            className="w-full bg-purple-50/50 border border-purple-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-gray-900 focus:outline-none focus:border-purple-600"
-                          />
-                        </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                        {[
+                          { key: 'cash', az: 'Nağd (₼)', ru: 'Наличные (₼)', value: editSplitCash, setter: setEditSplitCash, num: numMetaSplitCash },
+                          { key: 'card', az: 'Kartdan karta (₼)', ru: 'Карта (₼)', value: editSplitCard, setter: setEditSplitCard, num: numMetaSplitCard },
+                          { key: 'terminal', az: 'POS Terminal (₼)', ru: 'POS-терминал (₼)', value: editSplitTerminal, setter: setEditSplitTerminal, num: numMetaSplitTerminal },
+                          { key: 'credit', az: 'Kredit payı (₼)', ru: 'Доля в кредит (₼)', value: editSplitCredit, setter: setEditSplitCredit, num: numMetaSplitCredit }
+                        ].map((f) => (
+                          <div key={f.key}>
+                            <div className="flex items-center justify-between gap-1 mb-1">
+                              <label className="block text-[10px] font-bold text-gray-500 uppercase truncate">
+                                {i18n.language === 'ru' ? f.ru : f.az}
+                              </label>
+                              {remainingMetaSplit > 0 && f.num === 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => fillRemainingMetaSplit(f.key)}
+                                  className="text-[9.5px] font-bold text-indigo-600 hover:text-indigo-800 bg-indigo-50 px-1.5 py-0.5 rounded transition-colors shrink-0"
+                                >
+                                  +{remainingMetaSplit.toFixed(2)}
+                                </button>
+                              )}
+                            </div>
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="0"
+                              placeholder="0.00"
+                              value={f.value}
+                              onChange={(e) => f.setter(e.target.value)}
+                              className="w-full bg-purple-50/40 border border-purple-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-gray-900 focus:outline-none focus:border-purple-600"
+                            />
+                          </div>
+                        ))}
                       </div>
-                      <div className="text-[11px] font-bold text-right text-gray-600">
-                        {i18n.language === 'az' ? 'Daxil edilən cəm:' : 'Итого введено:'}{' '}
-                        <span className={
-                          Math.abs(((parseFloat(editSplitCash) || 0) + (parseFloat(editSplitCard) || 0) + (parseFloat(editSplitTerminal) || 0)) - (linkedReceiptTotal != null ? linkedReceiptTotal : saleInfo.totalAmount)) <= 0.05
-                            ? 'text-emerald-700'
-                            : 'text-rose-600'
-                        }>
-                          ₼{((parseFloat(editSplitCash) || 0) + (parseFloat(editSplitCard) || 0) + (parseFloat(editSplitTerminal) || 0)).toFixed(2)}
+
+                      {numMetaSplitCredit > 0 && (
+                        <div className="p-2.5 rounded-xl bg-indigo-50/60 border border-indigo-200/80 space-y-2">
+                          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 items-end">
+                            <div className="sm:col-span-2">
+                              <div className="flex items-center justify-between mb-1">
+                                <label className="block text-[10px] font-black text-gray-500 uppercase">
+                                  {i18n.language === 'az' ? 'Kredit Bankı' : 'Банк'}
+                                </label>
+                                <button
+                                  type="button"
+                                  onClick={() => toggleZeroInterest(editSplitCreditBank)}
+                                  className={`px-2 py-0.5 rounded-full text-[9.5px] font-bold ${
+                                    isEditSplitZeroInterest ? 'bg-emerald-600 text-white' : 'bg-white text-gray-600 border border-gray-200'
+                                  }`}
+                                >
+                                  {isEditSplitZeroInterest ? '✓ 0% Faizsiz' : '0% et'}
+                                </button>
+                              </div>
+                              <select
+                                value={editSplitCreditBank}
+                                onChange={(e) => setEditSplitCreditBank(e.target.value)}
+                                className="w-full bg-white border border-indigo-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-gray-900 focus:outline-none"
+                              >
+                                {BANK_LIST.map((b) => (
+                                  <option key={b} value={b}>{b}{zeroInterestBanks[b] ? ' (0%)' : ''}</option>
+                                ))}
+                              </select>
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-black text-gray-500 uppercase mb-1">
+                                {i18n.language === 'az' ? 'Müddət' : 'Срок'}
+                              </label>
+                              <select
+                                value={editSplitCreditMonths}
+                                onChange={(e) => setEditSplitCreditMonths(Number(e.target.value))}
+                                className="w-full bg-white border border-indigo-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-gray-900 focus:outline-none"
+                              >
+                                {(editSplitCreditActiveMonths.length > 0 ? editSplitCreditActiveMonths : [2, 3, 6, 9, 12, 18, 24]).map((m) => (
+                                  <option key={m} value={m}>{m} ay</option>
+                                ))}
+                              </select>
+                            </div>
+                            <div className="bg-white/90 rounded-lg px-2.5 py-1.5 border border-indigo-100 text-[11px] font-bold">
+                              <span className="block text-[9.5px] text-gray-400 uppercase">{i18n.language === 'az' ? 'Müqavilə / Aylıq' : 'Договор / Мес.'}</span>
+                              <span className="text-indigo-700 font-black">
+                                ₼{editSplitCreditMetrics.contractTotal.toFixed(2)} ({editSplitCreditMetrics.monthlyPayment.toFixed(2)}/ay)
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="flex items-center justify-between text-[11px] font-bold text-gray-600 pt-1 border-t border-purple-100">
+                        <span>
+                          {remainingMetaSplit > 0.05
+                            ? `${i18n.language === 'az' ? 'Qalıq:' : 'Остаток:'} ₼${remainingMetaSplit.toFixed(2)}`
+                            : remainingMetaSplit < -0.05
+                            ? `${i18n.language === 'az' ? 'Artıq:' : 'Превышение:'} ₼${Math.abs(remainingMetaSplit).toFixed(2)}`
+                            : (i18n.language === 'az' ? '✓ Məbləğ tam bölündü' : '✓ Сумма распределена точно')}
+                        </span>
+                        <span>
+                          {i18n.language === 'az' ? 'Daxil edilən cəm:' : 'Итого введено:'}{' '}
+                          <span className={Math.abs(currentMetaSplitSum - expectedReceiptTotal) <= 0.05 ? 'text-emerald-700' : 'text-rose-600'}>
+                            ₼{currentMetaSplitSum.toFixed(2)}
+                          </span>
                         </span>
                       </div>
                     </div>
