@@ -183,7 +183,6 @@ const rewriteSaleNotePaymentAndChannel = (rawNote = '', opts = {}) => {
 
   // Extract bracketed tail metadata we always preserve ([Satıcı], [Müştəri], [Qiymət], [Endirim], [Məbləğ], [SaleID], [STATUS], etc.)
   note = note.replace(/\[Kanal:[^\]]+\]/gi, '');
-  note = note.replace(/\[Bank:[^\]]+\]/gi, '');
 
   const cleanChannel = String(channel || 'Mağaza').trim() || 'Mağaza';
   const cleanBank = String(bank || 'Birkart').trim() || 'Birkart';
@@ -191,6 +190,7 @@ const rewriteSaleNotePaymentAndChannel = (rawNote = '', opts = {}) => {
 
   if (paymentKey && paymentKey !== '__keep__') {
     note = note
+      .replace(/\[Bank:[^\]]+\]/gi, '')
       .replace(/\[Qarışıq:[^\]]+\]/gi, '')
       .replace(/\(Ödəniş:[^)]+\)/gi, '')
       .replace(/\(Оплата:[^)]+\)/gi, '');
@@ -647,6 +647,7 @@ const SaleDetailModal = ({
 
   // Payment method & sales channel inline editor state
   const [isEditingMeta, setIsEditingMeta] = useState(false);
+  const [editMetaMode, setEditMetaMode] = useState('both'); // 'channel' | 'payment' | 'both'
   const [editChannel, setEditChannel] = useState('Mağaza');
   const [customChannelInput, setCustomChannelInput] = useState('');
   const [editPaymentKey, setEditPaymentKey] = useState('cash');
@@ -665,6 +666,7 @@ const SaleDetailModal = ({
     setIsEditingDiscount(false);
     setDiscountInput('');
     setIsEditingMeta(false);
+    setEditMetaMode('both');
     setCustomChannelInput('');
     setLinkedReceiptTotal(null);
     setLinkedItemsCount(1);
@@ -838,9 +840,10 @@ const SaleDetailModal = ({
     return Array.from(new Set(list));
   })();
 
-  const handleStartEditMeta = async () => {
+  const handleStartEditMeta = async (mode = 'both') => {
     if (!canEditSaleMeta) return;
     setIsEditingDiscount(false);
+    setEditMetaMode(mode);
 
     const detected = detectSalePaymentMeta(saleInfo, activeSale.notes || '');
     setEditChannel(saleInfo.channel || 'Mağaza');
@@ -849,7 +852,7 @@ const SaleDetailModal = ({
     setEditBank(detected.bank || 'Birkart');
     setEditMonths(detected.months || '');
 
-    // Check if part of a multi-item receipt ([SaleID: ...]) so split total matches the whole receipt
+    // Check if part of a multi-item receipt ([SaleID: ...]) only when payment/both may need split sum
     const saleIdMatch = (activeSale.notes || '').match(/\[SaleID:\s*([a-zA-Z0-9_-]+)\]/i);
     const linkedSaleId = saleIdMatch ? saleIdMatch[1] : null;
     let receiptSum = saleInfo.totalAmount || 0;
@@ -897,18 +900,23 @@ const SaleDetailModal = ({
   const handleSavePaymentAndChannel = async () => {
     if (!canEditSaleMeta) return;
 
-    const finalChannel = (editChannel === '__custom__' ? customChannelInput : editChannel).trim();
-    if (!finalChannel) {
+    const effectiveChannel =
+      editMetaMode === 'payment'
+        ? (saleInfo.channel || 'Mağaza')
+        : (editChannel === '__custom__' ? customChannelInput : editChannel).trim();
+
+    if (editMetaMode !== 'payment' && !effectiveChannel) {
       toast.error(i18n.language === 'az' ? 'Satış kanalını daxil edin' : 'Укажите канал продаж');
       return;
     }
 
+    const effectivePaymentKey = editMetaMode === 'channel' ? '__keep__' : editPaymentKey;
     const expectedReceiptTotal = linkedReceiptTotal != null ? linkedReceiptTotal : (saleInfo.totalAmount || 0);
     const sCash = Math.max(0, parseFloat(editSplitCash) || 0);
     const sCard = Math.max(0, parseFloat(editSplitCard) || 0);
     const sTerminal = Math.max(0, parseFloat(editSplitTerminal) || 0);
 
-    if (editPaymentKey === 'split') {
+    if (effectivePaymentKey === 'split') {
       const splitSum = Number((sCash + sCard + sTerminal).toFixed(2));
       if (splitSum <= 0) {
         toast.error(i18n.language === 'az' ? 'Qarışıq ödəniş məbləğlərini daxil edin' : 'Введите суммы смешанной оплаты');
@@ -931,8 +939,8 @@ const SaleDetailModal = ({
       const linkedSaleId = saleIdMatch ? saleIdMatch[1] : null;
 
       const rewriteOpts = {
-        channel: finalChannel,
-        paymentKey: editPaymentKey,
+        channel: effectiveChannel,
+        paymentKey: effectivePaymentKey,
         bank: editBank,
         months: editMonths,
         splitCash: sCash,
@@ -977,11 +985,11 @@ const SaleDetailModal = ({
         }
       }
 
-      if (linkedSaleId && editPaymentKey && editPaymentKey !== '__keep__') {
+      if (linkedSaleId && effectivePaymentKey && effectivePaymentKey !== '__keep__') {
         try {
           await supabase
             .from('retail_sales')
-            .update({ payment_method: editPaymentKey })
+            .update({ payment_method: effectivePaymentKey })
             .eq('id', linkedSaleId);
         } catch (rErr) {
           console.warn('Could not update linked retail_sales payment_method:', rErr);
@@ -996,11 +1004,15 @@ const SaleDetailModal = ({
       setCurrentSale(finalSaleObj);
       setIsEditingMeta(false);
       toast.success(
-        i18n.language === 'az'
-          ? 'Satış kanalı və ödəniş üsulu yeniləndi! Hesabatlar və kassa yeniləndi.'
-          : i18n.language === 'ru'
-          ? 'Канал продаж и тип оплаты обновлены! Касса и отчёты пересчитаны.'
-          : 'Sales channel and payment method updated!'
+        editMetaMode === 'channel'
+          ? (i18n.language === 'az' ? 'Satış kanalı yeniləndi!' : i18n.language === 'ru' ? 'Канал продаж обновлён!' : 'Sales channel updated!')
+          : editMetaMode === 'payment'
+          ? (i18n.language === 'az' ? 'Ödəniş üsulu yeniləndi! Kassa və hesabatlar yeniləndi.' : i18n.language === 'ru' ? 'Тип оплаты обновлён! Касса и отчёты пересчитаны.' : 'Payment method updated!')
+          : (i18n.language === 'az'
+            ? 'Satış kanalı və ödəniş üsulu yeniləndi! Hesabatlar və kassa yeniləndi.'
+            : i18n.language === 'ru'
+            ? 'Канал продаж и тип оплаты обновлены! Касса и отчёты пересчитаны.'
+            : 'Sales channel and payment method updated!')
       );
 
       if (onUpdateSale) {
@@ -1395,9 +1407,9 @@ const SaleDetailModal = ({
                     {canEditSaleMeta && saleInfo.status !== 'refunded' && (
                       <button
                         type="button"
-                        onClick={handleStartEditMeta}
+                        onClick={() => handleStartEditMeta('channel')}
                         className="p-1 rounded-md text-purple-600 hover:text-purple-800 hover:bg-purple-50 transition-colors"
-                        title={i18n.language === 'az' ? 'Kanalı və ödənişi dəyiş' : 'Изменить канал и оплату'}
+                        title={i18n.language === 'az' ? 'Satış kanalını dəyiş' : i18n.language === 'ru' ? 'Изменить канал продаж' : 'Edit sales channel'}
                       >
                         <Edit2 className="w-3 h-3" />
                       </button>
@@ -1435,9 +1447,9 @@ const SaleDetailModal = ({
                         {canEditSaleMeta && saleInfo.status !== 'refunded' && (
                           <button
                             type="button"
-                            onClick={handleStartEditMeta}
+                            onClick={() => handleStartEditMeta('payment')}
                             className="p-1 rounded-md text-purple-600 hover:text-purple-800 hover:bg-purple-50 transition-colors"
-                            title={i18n.language === 'az' ? 'Kanalı və ödənişi dəyiş' : 'Изменить канал и оплату'}
+                            title={i18n.language === 'az' ? 'Ödəniş üsulunu dəyiş' : i18n.language === 'ru' ? 'Изменить тип оплаты' : 'Edit payment method'}
                           >
                             <Edit2 className="w-3 h-3" />
                           </button>
@@ -1659,11 +1671,23 @@ const SaleDetailModal = ({
                   <div className="flex items-center gap-2 text-purple-900 font-bold text-sm">
                     <CreditCard className="w-4 h-4 text-purple-600" />
                     <span>
-                      {i18n.language === 'az'
-                        ? 'Satış Kanalı və Ödəniş Üsulunu Dəyiş'
-                        : i18n.language === 'ru'
-                        ? 'Изменение канала продаж и типа оплаты'
-                        : 'Edit Sales Channel & Payment Method'}
+                      {editMetaMode === 'channel'
+                        ? (i18n.language === 'az'
+                          ? 'Satış Kanalını Dəyiş'
+                          : i18n.language === 'ru'
+                          ? 'Изменение канала продаж'
+                          : 'Edit Sales Channel')
+                        : editMetaMode === 'payment'
+                        ? (i18n.language === 'az'
+                          ? 'Ödəniş Üsulunu Dəyiş'
+                          : i18n.language === 'ru'
+                          ? 'Изменение типа оплаты'
+                          : 'Edit Payment Method')
+                        : (i18n.language === 'az'
+                          ? 'Satış Kanalı və Ödəniş Üsulunu Dəyiş'
+                          : i18n.language === 'ru'
+                          ? 'Изменение канала продаж и типа оплаты'
+                          : 'Edit Sales Channel & Payment Method')}
                     </span>
                   </div>
                   {linkedItemsCount > 1 && (
@@ -1675,8 +1699,9 @@ const SaleDetailModal = ({
                   )}
                 </div>
 
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+                <div className={`grid grid-cols-1 ${editMetaMode === 'both' ? 'lg:grid-cols-2' : ''} gap-4 items-start`}>
                 {/* 1. Sales Channel selector */}
+                {editMetaMode !== 'payment' && (
                 <div className="space-y-1.5">
                   <label className="block text-[11px] font-bold text-purple-900 uppercase">
                     {i18n.language === 'az' ? 'Satış Kanalı' : i18n.language === 'ru' ? 'Канал продаж' : 'Sales Channel'}
@@ -1718,8 +1743,10 @@ const SaleDetailModal = ({
                     />
                   )}
                 </div>
+                )}
 
                 {/* 2. Payment Method selector */}
+                {editMetaMode !== 'channel' && (
                 <div className="space-y-2">
                   <label className="block text-[11px] font-bold text-purple-900 uppercase">
                     {i18n.language === 'az' ? 'Ödəniş Üsulu' : i18n.language === 'ru' ? 'Тип оплаты' : 'Payment Method'}
@@ -1751,7 +1778,7 @@ const SaleDetailModal = ({
                         type="button"
                         onClick={() => {
                           setEditPaymentKey(opt.key);
-                          if (opt.key === 'birmarket') {
+                          if (opt.key === 'birmarket' && editMetaMode === 'both') {
                             setEditChannel('Birmarket');
                           }
                         }}
@@ -1868,6 +1895,7 @@ const SaleDetailModal = ({
                     </div>
                   )}
                 </div>
+                )}
                 </div>
 
                 <div className="pt-2 border-t border-purple-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -1941,7 +1969,7 @@ const SaleDetailModal = ({
               {canEditSaleMeta && saleInfo.status !== 'refunded' && (
                 <button
                   type="button"
-                  onClick={handleStartEditMeta}
+                  onClick={() => handleStartEditMeta('both')}
                   className="px-3.5 py-2 rounded-xl text-xs font-bold text-purple-700 hover:text-purple-800 bg-purple-50 hover:bg-purple-100 border border-purple-200 transition-all flex items-center gap-1.5 active:scale-95 shadow-sm"
                 >
                   <CreditCard className="w-3.5 h-3.5 text-purple-600" />
