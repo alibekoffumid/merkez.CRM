@@ -1966,17 +1966,6 @@ const SaleDetailModal = ({
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
-              {canEditSaleMeta && saleInfo.status !== 'refunded' && (
-                <button
-                  type="button"
-                  onClick={() => handleStartEditMeta('both')}
-                  className="px-3.5 py-2 rounded-xl text-xs font-bold text-purple-700 hover:text-purple-800 bg-purple-50 hover:bg-purple-100 border border-purple-200 transition-all flex items-center gap-1.5 active:scale-95 shadow-sm"
-                >
-                  <CreditCard className="w-3.5 h-3.5 text-purple-600" />
-                  <span>{i18n.language === 'az' ? 'Kanal / Ödəniş' : i18n.language === 'ru' ? 'Канал / Оплата' : 'Channel / Payment'}</span>
-                </button>
-              )}
-
               {saleInfo.status !== 'refunded' && (
                 <button
                   type="button"
