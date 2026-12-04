@@ -658,6 +658,7 @@ const SaleDetailModal = ({
   const [savingMeta, setSavingMeta] = useState(false);
   const [linkedReceiptTotal, setLinkedReceiptTotal] = useState(null);
   const [linkedItemsCount, setLinkedItemsCount] = useState(1);
+  const metaEditorRef = React.useRef(null);
 
   React.useEffect(() => {
     setCurrentSale(sale);
@@ -888,6 +889,9 @@ const SaleDetailModal = ({
     }
 
     setIsEditingMeta(true);
+    setTimeout(() => {
+      metaEditorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 60);
   };
 
   const handleSavePaymentAndChannel = async () => {
@@ -1056,18 +1060,18 @@ const SaleDetailModal = ({
           if (e.target === e.currentTarget) onClose();
         }}
       >
-        <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full border border-gray-100 overflow-hidden flex flex-col my-auto animate-in zoom-in-95 duration-200 max-h-[92vh]">
+        <div className="bg-white rounded-2xl shadow-2xl max-w-5xl w-full border border-gray-100 overflow-hidden flex flex-col my-auto animate-in zoom-in-95 duration-200 max-h-[94vh]">
           
           {/* Header */}
-          <div className="bg-gradient-to-r from-[#07071a] via-[#0f0f33] to-[#1c1c4f] text-white p-5 sm:p-6 relative shrink-0">
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex items-center gap-3.5">
-                <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-blue-500/20 to-indigo-500/20 border border-blue-400/30 flex items-center justify-center text-blue-400 shadow-inner shrink-0">
-                  <Receipt className="w-6 h-6" />
+          <div className="bg-gradient-to-r from-[#07071a] via-[#0f0f33] to-[#1c1c4f] text-white px-4 py-3 sm:px-6 sm:py-3.5 relative shrink-0">
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500/20 to-indigo-500/20 border border-blue-400/30 flex items-center justify-center text-blue-400 shadow-inner shrink-0">
+                  <Receipt className="w-5 h-5" />
                 </div>
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h2 className="text-lg sm:text-xl font-black tracking-tight text-white">
+                    <h2 className="text-base sm:text-lg font-black tracking-tight text-white">
                       {i18n.language === 'az' ? 'Satış Haqqında Tam Məlumat' : 
                        i18n.language === 'ru' ? 'Полная информация о продаже' : 
                        'Sale Full Details'}
@@ -1089,8 +1093,8 @@ const SaleDetailModal = ({
                       </span>
                     )}
                   </div>
-                  <div className="flex items-center gap-2 mt-1 text-xs text-gray-400 font-medium flex-wrap">
-                    <span className="font-mono text-gray-300 font-bold">#{sale.id.slice(0, 8).toUpperCase()}</span>
+                  <div className="flex items-center gap-2 mt-0.5 text-xs text-gray-400 font-medium flex-wrap">
+                    <span className="font-mono text-gray-300 font-bold">#{activeSale.id.slice(0, 8).toUpperCase()}</span>
                     <span>•</span>
                     <span className="flex items-center gap-1">
                       <Calendar className="w-3.5 h-3.5 text-gray-400" />
@@ -1119,7 +1123,7 @@ const SaleDetailModal = ({
           </div>
 
           {/* Modal Body */}
-          <div className="p-4 sm:p-6 overflow-y-auto space-y-5 flex-1">
+          <div className="p-3.5 sm:p-5 overflow-y-auto space-y-3.5 flex-1">
             
             {/* RETURN AUDIT BANNER */}
             {saleInfo.status === 'refunded' && (
@@ -1190,9 +1194,9 @@ const SaleDetailModal = ({
             )}
 
             {/* 1. Top Financial KPI Cards */}
-            <div className={`grid grid-cols-2 ${isAdmin && saleInfo.totalCost !== null ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-3`}>
+            <div className={`grid grid-cols-2 ${isAdmin && saleInfo.totalCost !== null ? 'lg:grid-cols-4' : 'lg:grid-cols-3'} gap-2.5`}>
               {/* Total Sale Amount (Faktiki Satış Məbləği) */}
-              <div className="bg-gradient-to-br from-emerald-50 to-green-50/40 border border-emerald-100/80 rounded-xl p-3.5 flex flex-col justify-between">
+              <div className="bg-gradient-to-br from-emerald-50 to-green-50/40 border border-emerald-100/80 rounded-xl p-3 flex flex-col justify-between">
                 <div className="flex items-center justify-between text-emerald-600 mb-1">
                   <span className="text-[10px] font-black uppercase tracking-wider">
                     {i18n.language === 'az' ? 'Faktiki Satış Məbləği' : i18n.language === 'ru' ? 'Сумма реализации' : 'Total'}
@@ -1278,73 +1282,71 @@ const SaleDetailModal = ({
               )}
             </div>
 
-            {/* 2. Product Information Card */}
-            <div className="bg-gray-50/70 border border-gray-100 rounded-xl p-4 sm:p-5">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-[11px] font-black text-gray-400 uppercase tracking-wider flex items-center gap-1.5">
-                  <Package className="w-3.5 h-3.5 text-blue-600" />
-                  {i18n.language === 'az' ? 'Satılan Məhsul' : i18n.language === 'ru' ? 'Товар' : 'Product'}
-                </span>
-                {categoryName && (
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-600 border border-blue-100">
-                    {categoryName}
+            {/* 2. Product, Customer & Payment Details Strip (3 compact columns on desktop) */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+
+              {/* Product Information Card */}
+              <div className="bg-gray-50/70 border border-gray-100 rounded-xl p-3.5 flex flex-col justify-between">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-[11px] font-black text-gray-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <Package className="w-3.5 h-3.5 text-blue-600" />
+                    {i18n.language === 'az' ? 'Satılan Məhsul' : i18n.language === 'ru' ? 'Товар' : 'Product'}
                   </span>
-                )}
-              </div>
-
-              <div className="flex items-start gap-4">
-                {prod?.image_url ? (
-                  <img 
-                    src={prod.image_url} 
-                    alt={prod.name} 
-                    className="w-16 h-16 rounded-xl object-cover border border-gray-200 shadow-sm shrink-0" 
-                  />
-                ) : (
-                  <div className="w-16 h-16 rounded-xl bg-white border border-gray-200/80 flex items-center justify-center text-gray-400 shrink-0 shadow-sm">
-                    <Package className="w-7 h-7 text-gray-300" />
-                  </div>
-                )}
-
-                <div className="flex-1 min-w-0">
-                  <h3 className="text-base sm:text-lg font-black text-gray-900 leading-snug">
-                    {prod?.name || (i18n.language === 'az' ? 'Məhsul adı qeyd edilməyib' : 'Товар')}
-                  </h3>
-
-                  <div className="flex items-center gap-2 mt-2 flex-wrap">
-                    {/* Barcode badge with copy */}
-                    {prod?.barcode ? (
-                      <button 
-                        onClick={() => handleCopy(prod.barcode, 'Barkod')}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white hover:bg-gray-100 border border-gray-200 rounded-lg text-xs font-mono font-bold text-gray-700 transition-colors shadow-2xs group"
-                        title={i18n.language === 'az' ? 'Barkodu kopyala' : 'Скопировать штрихкод'}
-                      >
-                        <BarcodeIcon className="w-3.5 h-3.5 text-gray-400 group-hover:text-blue-600" />
-                        <span>{prod.barcode}</span>
-                        {copiedField === 'Barkod' ? (
-                          <Check className="w-3 h-3 text-emerald-600" />
-                        ) : (
-                          <Copy className="w-3 h-3 text-gray-300 group-hover:text-gray-500" />
-                        )}
-                      </button>
-                    ) : (
-                      <span className="text-xs text-gray-400 font-mono">—</span>
-                    )}
-
-                    {/* Warehouse badge */}
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white border border-gray-200 rounded-lg text-xs font-bold text-gray-700">
-                      <WarehouseIcon className="w-3.5 h-3.5 text-gray-400" />
-                      {warehouseName || 'Əsas Anbar'}
+                  {categoryName && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-600 border border-blue-100 truncate max-w-[140px]">
+                      {categoryName}
                     </span>
+                  )}
+                </div>
+
+                <div className="flex items-start gap-3">
+                  {prod?.image_url ? (
+                    <img 
+                      src={prod.image_url} 
+                      alt={prod.name} 
+                      className="w-12 h-12 rounded-xl object-cover border border-gray-200 shadow-sm shrink-0" 
+                    />
+                  ) : (
+                    <div className="w-12 h-12 rounded-xl bg-white border border-gray-200/80 flex items-center justify-center text-gray-400 shrink-0 shadow-sm">
+                      <Package className="w-5 h-5 text-gray-300" />
+                    </div>
+                  )}
+
+                  <div className="flex-1 min-w-0">
+                    <h3 className="text-sm font-black text-gray-900 leading-snug line-clamp-2">
+                      {prod?.name || (i18n.language === 'az' ? 'Məhsul adı qeyd edilməyib' : 'Товар')}
+                    </h3>
+
+                    <div className="flex items-center gap-1.5 mt-2 flex-wrap">
+                      {prod?.barcode ? (
+                        <button 
+                          onClick={() => handleCopy(prod.barcode, 'Barkod')}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 bg-white hover:bg-gray-100 border border-gray-200 rounded-md text-[11px] font-mono font-bold text-gray-700 transition-colors shadow-2xs group"
+                          title={i18n.language === 'az' ? 'Barkodu kopyala' : 'Скопировать штрихкод'}
+                        >
+                          <BarcodeIcon className="w-3 h-3 text-gray-400 group-hover:text-blue-600" />
+                          <span>{prod.barcode}</span>
+                          {copiedField === 'Barkod' ? (
+                            <Check className="w-3 h-3 text-emerald-600" />
+                          ) : (
+                            <Copy className="w-2.5 h-2.5 text-gray-300 group-hover:text-gray-500" />
+                          )}
+                        </button>
+                      ) : (
+                        <span className="text-xs text-gray-400 font-mono">—</span>
+                      )}
+
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-white border border-gray-200 rounded-md text-[11px] font-bold text-gray-700">
+                        <WarehouseIcon className="w-3 h-3 text-gray-400" />
+                        {warehouseName || 'Əsas Anbar'}
+                      </span>
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
 
-            {/* 3. Transaction Details & Customer Section */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              
               {/* Customer Box */}
-              <div className="bg-gray-50/70 border border-gray-100 rounded-xl p-4 flex flex-col justify-between">
+              <div className="bg-gray-50/70 border border-gray-100 rounded-xl p-3.5 flex flex-col justify-between">
                 <div>
                   <span className="text-[11px] font-black text-gray-400 uppercase tracking-wider flex items-center gap-1.5 mb-2.5">
                     <User className="w-3.5 h-3.5 text-indigo-600" />
@@ -1652,8 +1654,8 @@ const SaleDetailModal = ({
 
             {/* Inline Channel & Payment Method Editor */}
             {isEditingMeta && canEditSaleMeta && (
-              <div className="bg-purple-50/80 border-2 border-purple-300 rounded-2xl p-4 space-y-4 shadow-sm animate-in fade-in zoom-in-95">
-                <div className="flex items-center justify-between border-b border-purple-200/80 pb-2.5">
+              <div ref={metaEditorRef} className="bg-purple-50/80 border-2 border-purple-300 rounded-2xl p-3.5 sm:p-4 space-y-3 shadow-sm animate-in fade-in zoom-in-95">
+                <div className="flex items-center justify-between border-b border-purple-200/80 pb-2">
                   <div className="flex items-center gap-2 text-purple-900 font-bold text-sm">
                     <CreditCard className="w-4 h-4 text-purple-600" />
                     <span>
@@ -1673,6 +1675,7 @@ const SaleDetailModal = ({
                   )}
                 </div>
 
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
                 {/* 1. Sales Channel selector */}
                 <div className="space-y-1.5">
                   <label className="block text-[11px] font-bold text-purple-900 uppercase">
@@ -1865,8 +1868,9 @@ const SaleDetailModal = ({
                     </div>
                   )}
                 </div>
+                </div>
 
-                <div className="pt-2.5 border-t border-purple-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="pt-2 border-t border-purple-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <p className="text-[11px] text-purple-900 font-medium leading-relaxed">
                     {i18n.language === 'az'
                       ? `ℹ️ Çekin tarixi (${formattedDate}, ${formattedTime}) və anbar qalığı dəyişməyəcək; kassa və Z-hesabat avtomatik yenilənəcək.`
@@ -1916,7 +1920,7 @@ const SaleDetailModal = ({
           </div>
 
           {/* Modal Footer */}
-          <div className="bg-gray-50/80 border-t border-gray-100 px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3 shrink-0 flex-wrap">
+          <div className="bg-gray-50/80 border-t border-gray-100 px-4 sm:px-5 py-3 flex items-center justify-between gap-2 shrink-0 flex-wrap">
             <div>
               {canDelete && (
                 <button
