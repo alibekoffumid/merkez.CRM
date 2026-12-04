@@ -1098,11 +1098,16 @@ const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
                             <Banknote className="w-4 h-4" />
                           </div>
                           <div>
-                            <div className="text-xs font-black uppercase tracking-wider text-emerald-950">
-                              Nağd Kassa Balansı (Yalnız Nağd Pul)
+                            <div className="text-xs font-black uppercase tracking-wider text-emerald-950 flex flex-wrap items-center gap-2">
+                              <span>Nağd Kassa Balansı (Yalnız Nağd Pul)</span>
+                              {Number(reportData.totalRentalFee || 0) > 0 && (
+                                <span className="px-2 py-0.5 rounded-full bg-teal-100 text-teal-800 border border-teal-200 text-[10px] font-black">
+                                  İcarə Haqqı: +{Number(reportData.totalRentalFee || 0).toFixed(2)} ₼
+                                </span>
+                              )}
                             </div>
                             <div className="text-[11px] text-emerald-700 font-medium">
-                              Səhər açılış qalığı + Günlük nağd satış − Kassa xərcləri = Gün sonu nağd kassa
+                              Səhər açılış qalığı + Nağd (Satış + İcarə) − Qaytarış / İkinci əl = Gün sonu nağd kassa
                               {reportData.openingCashUpdatedBy ? ` • Qeyd edən: ${reportData.openingCashUpdatedBy}` : ''}
                             </div>
                           </div>
@@ -1158,12 +1163,21 @@ const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
                           <div className="text-lg font-black text-sky-950 mt-0.5">{Number(reportData.openingCash || 0).toFixed(2)} ₼</div>
                         </div>
                         <div className="bg-white/90 rounded-2xl p-3.5 border border-emerald-100">
-                          <div className="text-[10px] font-black uppercase tracking-wider text-emerald-700">+ Günlük Nağd Satış</div>
-                          <div className="text-lg font-black text-emerald-700 mt-0.5">+{Number(reportData.totalCash || 0).toFixed(2)} ₼</div>
+                          <div className="text-[10px] font-black uppercase tracking-wider text-emerald-700">+ Nağd Daxilolma</div>
+                          <div className="text-lg font-black text-emerald-700 mt-0.5">
+                            +{(Number(reportData.totalCash || 0) + Number(reportData.cashRentalFee || 0)).toFixed(2)} ₼
+                          </div>
+                          {Number(reportData.cashRentalFee || 0) > 0 && (
+                            <div className="text-[10px] font-bold text-emerald-600/80 mt-0.5">
+                              Satış: {Number(reportData.totalCash || 0).toFixed(2)} + İcarə: {Number(reportData.cashRentalFee || 0).toFixed(2)}
+                            </div>
+                          )}
                         </div>
                         <div className="bg-white/90 rounded-2xl p-3.5 border border-rose-100">
-                          <div className="text-[10px] font-black uppercase tracking-wider text-rose-700">− Kassa Xərcləri</div>
-                          <div className="text-lg font-black text-rose-600 mt-0.5">−{Number(reportData.storeCashExpenses || 0).toFixed(2)} ₼</div>
+                          <div className="text-[10px] font-black uppercase tracking-wider text-rose-700">− Qaytarış / İkinci Əl (Nağd)</div>
+                          <div className="text-lg font-black text-rose-600 mt-0.5">
+                            −{Number(reportData.cashDeductionsTotal ?? reportData.storeCashExpenses ?? 0).toFixed(2)} ₼
+                          </div>
                         </div>
                         <div className="bg-emerald-600 text-white rounded-2xl p-3.5 shadow-sm">
                           <div className="text-[10px] font-black uppercase tracking-wider text-emerald-100">= Gün Sonu Nağd Kassa</div>

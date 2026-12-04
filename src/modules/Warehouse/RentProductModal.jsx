@@ -45,7 +45,7 @@ const RentProductModal = ({
   onSuccess,
 }) => {
   const { t, i18n } = useTranslation();
-  const { profile } = useUser();
+  const { profile, currentStaff } = useUser();
 
   const [loading, setLoading] = useState(false);
 
@@ -217,6 +217,7 @@ const RentProductModal = ({
           dueDate,
           notes: notes.trim(),
           userId: profile?.id,
+          staffName: currentStaff?.name || profile?.full_name || 'Kassir',
         };
 
         const res = await rentalService.createRental(payload);

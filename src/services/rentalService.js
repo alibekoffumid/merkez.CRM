@@ -135,6 +135,7 @@ export const rentalService = {
                   instrument_photo_after: parsed.instrument_photo_after || null,
                   returned_deposit_amount: parsed.returned_deposit_amount || null,
                   notes: parsed.notes || '',
+                  staff_name: parsed.staff_name || null,
                   created_at: d.created_at,
                 };
               } catch (e) {
@@ -273,6 +274,7 @@ export const rentalService = {
       dueDate,
       notes = '',
       userId,
+      staffName = null,
     } = rentalData;
 
     const rentalCode = `ICR-${Date.now().toString().slice(-6)}`;
@@ -303,6 +305,7 @@ export const rentalService = {
       return_date: null,
       status: 'ACTIVE',
       notes: notes || null,
+      staff_name: staffName || null,
       created_at: nowIso,
       updated_at: nowIso,
     };

@@ -5,6 +5,23 @@ import ExcelJS from 'exceljs';
 import { robotoAzFont } from './robotoAzFont.js';
 import { getOpeningCash, OPENING_CASH_FALLBACK_CATEGORY } from './openingCashService.js';
 
+// Feature toggle: manual cashbox/store expenses disabled without deleting code or DB records
+export const STORE_EXPENSES_ENABLED = false;
+export const AUTO_CASH_DEDUCTION_CATEGORIES = ['Müştəri qaytarışı', 'İkinci əl alış'];
+
+export const isAutoCashDeductionRecord = (exp = {}) =>
+  AUTO_CASH_DEDUCTION_CATEGORIES.includes(String(exp?.category || '').trim());
+
+export const isCashExpenseSource = (description = '') => {
+  const desc = String(description || '');
+  const sourceMatch = desc.match(/\[Mənbə:\s*([^\]]+)\]/i);
+  if (sourceMatch) {
+    const srcLower = sourceMatch[1].toLowerCase();
+    return !(srcLower.includes('bank') || srcLower.includes('kart'));
+  }
+  return !(desc.includes('Bank') || desc.includes('Kart'));
+};
+
 /**
  * Azerbaijani Month Names
  */
@@ -350,6 +367,7 @@ const groupValidSaleDispatches = (dispatches = [], productsMap = new Map(), isAd
   const validSaleDispatches = (dispatches || []).filter(d => {
     const notes = String(d?.notes || '');
     if (isCancelledOrDeleted(d)) return false;
+    if (String(d?.reason || '').toUpperCase() === 'RENTAL') return false;
     const isSale = !d.reason || d.reason === 'sale' || String(d.reason).toLowerCase().includes('sat') || /#SALE-|\[SaleID:|Ödəniş:/i.test(notes);
     const qty = Math.abs(parseFloat(d.quantity) || 0);
     return isSale && qty > 0;
@@ -466,6 +484,64 @@ export const calculateCashInflowFromDispatches = (dispatches = []) => {
     }
   });
 
+  return Number(cashTotal.toFixed(2));
+};
+
+/**
+ * Parse a RENTAL stock_dispatch row to extract strictly the rental_fee (never deposit_amount)
+ * and whether the customer paid in physical cash (Nağd).
+ */
+export const parseRentalDispatch = (d) => {
+  if (!d || String(d.reason || '').toUpperCase() !== 'RENTAL') return null;
+  let parsed = null;
+  try {
+    parsed = typeof d.notes === 'string' && d.notes.trim().startsWith('{') ? JSON.parse(d.notes) : null;
+  } catch (e) {
+    parsed = null;
+  }
+  if (!parsed) return null;
+
+  const rentalFee = Number(parsed.rental_fee || 0);
+  const paymentMethod = String(parsed.payment_method || 'Nağd').trim() || 'Nağd';
+  const methodNorm = normAz(paymentMethod);
+  const isCash = !(
+    methodNorm.includes('kart') ||
+    methodNorm.includes('card') ||
+    methodNorm.includes('terminal') ||
+    methodNorm.includes('pos') ||
+    methodNorm.includes('bank') ||
+    methodNorm.includes('kocur') ||
+    methodNorm.includes('köçür') ||
+    methodNorm.includes('transfer')
+  );
+
+  return {
+    id: d.id,
+    rentalCode: parsed.rental_code || `ICR-${String(d.id || '').slice(0, 6).toUpperCase()}`,
+    productId: d.product_id || parsed.product_id || null,
+    productName: parsed.product_name || d.products?.name || 'Məhsul',
+    clientName: parsed.client_name || '',
+    staffName: parsed.staff_name || parsed.returned_by_staff || '-',
+    rentalFee: Number.isFinite(rentalFee) ? Number(rentalFee.toFixed(2)) : 0,
+    depositAmount: Number(parsed.deposit_amount || 0),
+    paymentMethod,
+    isCash,
+    createdAt: d.issued_at || d.created_at || parsed.start_date || parsed.created_at || null
+  };
+};
+
+/**
+ * Calculate physical cash rental fees received in the register from RENTAL stock_dispatches.
+ * Counts strictly rental_fee (not deposit) where payment_method is Nağd.
+ */
+export const calculateRentalCashInflowFromDispatches = (dispatches = []) => {
+  let cashTotal = 0;
+  (dispatches || []).forEach(d => {
+    const parsed = parseRentalDispatch(d);
+    if (parsed && parsed.rentalFee > 0 && parsed.isCash) {
+      cashTotal += parsed.rentalFee;
+    }
+  });
   return Number(cashTotal.toFixed(2));
 };
 
@@ -735,10 +811,14 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
     console.warn('Error fetching stock_dispatches for advance enrichment:', dispErr);
   }
 
-  // 5. Fetch store operating/personal expenses from business_expenses for the given date
+  // 5. Fetch cash deductions (customer returns & second-hand buybacks) and optional manual store expenses
   let storeExpensesList = [];
   let storeCashExpenses = 0;
   let storeBankExpenses = 0;
+  let cashDeductionsList = [];
+  let cashDeductionsTotal = 0;
+  let cashRefundDeductions = 0;
+  let cashBuybackDeductions = 0;
   try {
     const { data: bExpData } = await supabase
       .from('business_expenses')
@@ -747,24 +827,36 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
       .or(`expense_date.eq.${dateStr},and(created_at.gte.${startOfDay.toISOString()},created_at.lte.${endOfDay.toISOString()})`);
 
     if (bExpData && bExpData.length > 0) {
-      storeExpensesList = bExpData.filter(exp => !String(exp.category || '').startsWith('__'));
-      storeExpensesList.forEach(exp => {
+      const nonSentinel = bExpData.filter(exp => !String(exp.category || '').startsWith('__'));
+      nonSentinel.forEach(exp => {
         const amt = Number(exp.amount || 0);
-        const desc = String(exp.description || '');
-        const sourceMatch = desc.match(/\[Mənbə:\s*([^\]]+)\]/i);
-        if (sourceMatch) {
-          const srcLower = sourceMatch[1].toLowerCase();
-          if (srcLower.includes('bank') || srcLower.includes('kart')) {
-            storeBankExpenses += amt;
+        if (amt <= 0) return;
+        const isCash = isCashExpenseSource(exp.description);
+        const isAutoDeduction = isAutoCashDeductionRecord(exp);
+
+        if (isAutoDeduction && isCash) {
+          cashDeductionsList.push(exp);
+          cashDeductionsTotal += amt;
+          if (String(exp.category || '').trim() === 'Müştəri qaytarışı') {
+            cashRefundDeductions += amt;
           } else {
-            storeCashExpenses += amt;
+            cashBuybackDeductions += amt;
           }
-        } else if (desc.includes('Bank') || desc.includes('Kart')) {
-          storeBankExpenses += amt;
-        } else {
-          storeCashExpenses += amt;
+        }
+
+        if (STORE_EXPENSES_ENABLED) {
+          storeExpensesList.push(exp);
+          if (isCash) {
+            storeCashExpenses += amt;
+          } else {
+            storeBankExpenses += amt;
+          }
         }
       });
+
+      if (!STORE_EXPENSES_ENABLED) {
+        storeCashExpenses = cashDeductionsTotal;
+      }
     }
   } catch (bExpErr) {
     console.warn('Error fetching business_expenses for daily report:', bExpErr);
@@ -783,14 +875,37 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
     console.warn('Error fetching opening cash for daily report:', ocErr);
   }
 
-  // Filter valid and cancelled dispatches matching WarehouseEfficiencyCharts logic
+  // Filter valid, rental, and cancelled dispatches matching WarehouseEfficiencyCharts logic
   const validSaleDispatches = allDayDispatches.filter(d => {
     const notes = String(d.notes || '');
+    if (String(d.reason || '').toUpperCase() === 'RENTAL') return false;
     if (/\[STATUS:\s*(?:REFUNDED|CANCELLED|LƏĞV|QAYTARILIB)\]/i.test(notes)) return false;
     if (/\[STATUS:\s*EXCHANGED\]/i.test(notes) && !/\[Yeni Məhsul:/i.test(notes)) return false;
     const isSale = !d.reason || d.reason === 'sale' || String(d.reason).toLowerCase().includes('sat') || /#SALE-|\[SaleID:|Ödəniş:/i.test(notes);
     const qty = Math.abs(parseFloat(d.quantity) || 0);
     return isSale && qty > 0;
+  });
+
+  // Extract paid rentals for this day (rental_fee only, never deposit)
+  const rentalsList = [];
+  let totalRentalFee = 0;
+  let cashRentalFee = 0;
+  let cardRentalFee = 0;
+  allDayDispatches.forEach(d => {
+    if (String(d.reason || '').toUpperCase() !== 'RENTAL') return;
+    const parsedRental = parseRentalDispatch(d);
+    if (!parsedRental || parsedRental.rentalFee <= 0) return;
+    if (parsedRental.createdAt) {
+      const eff = new Date(parsedRental.createdAt);
+      if (!Number.isNaN(eff.getTime()) && (eff < startOfDay || eff > endOfDay)) return;
+    }
+    rentalsList.push(parsedRental);
+    totalRentalFee += parsedRental.rentalFee;
+    if (parsedRental.isCash) {
+      cashRentalFee += parsedRental.rentalFee;
+    } else {
+      cardRentalFee += parsedRental.rentalFee;
+    }
   });
 
   const cancelledDispatches = allDayDispatches.filter(d => {
@@ -1480,21 +1595,28 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
     totalCredit: Number(totalCredit.toFixed(2)),
     totalDebt: Number(totalDebt.toFixed(2)),
     totalDeposit: Number(totalDeposit.toFixed(2)),
-    totalExpense: Number((totalExpense > 0 ? totalExpense : (storeCashExpenses + storeBankExpenses)).toFixed(2)),
+    totalExpense: Number(totalExpense.toFixed(2)),
     totalSplit: Number(totalSplit.toFixed(2)),
-    totalOther: Number((totalExpense > 0 ? totalExpense : (storeCashExpenses + storeBankExpenses)).toFixed(2)),
+    totalOther: Number(totalExpense.toFixed(2)),
     totalDiscounts: Number(totalDiscounts.toFixed(2)),
 
-    // Store Petty Cash Expenses & Net Cash Balance
-    // Store Petty Cash Expenses & Net Cash Balance (Opening Cash + Cash Sales - Cash Expenses)
+    // Rentals (rental_fee only) & Cashbox Balance (Opening Cash + Cash Sales + Cash Rental Fees - Cash Returns/Buybacks)
+    rentals: rentalsList,
+    totalRentalFee: Number(totalRentalFee.toFixed(2)),
+    cashRentalFee: Number(cashRentalFee.toFixed(2)),
+    cardRentalFee: Number(cardRentalFee.toFixed(2)),
     openingCash: Number(openingCash.toFixed(2)),
     openingCashSet,
     openingCashUpdatedBy,
+    storeExpensesEnabled: STORE_EXPENSES_ENABLED,
     storeExpenses: storeExpensesList,
     storeCashExpenses: Number(storeCashExpenses.toFixed(2)),
     storeBankExpenses: Number(storeBankExpenses.toFixed(2)),
-    netCashInHand: Number(Math.max(0, totalCash - storeCashExpenses).toFixed(2)),
-    netCashInHand: Number(Math.max(0, openingCash + totalCash - storeCashExpenses).toFixed(2)),
+    cashDeductions: cashDeductionsList,
+    cashDeductionsTotal: Number(cashDeductionsTotal.toFixed(2)),
+    cashRefundDeductions: Number(cashRefundDeductions.toFixed(2)),
+    cashBuybackDeductions: Number(cashBuybackDeductions.toFixed(2)),
+    netCashInHand: Number(Math.max(0, openingCash + totalCash + cashRentalFee - storeCashExpenses).toFixed(2)),
 
     // Strict Security RBAC: null for non-admin roles (cashier, seller, manager)
     isAdmin,
@@ -1763,13 +1885,19 @@ export const generateDailySalesReportHTML = (data, businessInfo = {}, format = '
           <span>+ Günlük Nağd Satış:</span>
           <span>${Number(data.totalCash || 0).toFixed(2)} AZN</span>
         </div>
+        ${Number(data.cashRentalFee || 0) > 0 ? `
         <div class="row">
-          <span>- Kassa Xərcləri:</span>
-          <span>-${Number(data.storeCashExpenses || 0).toFixed(2)} AZN</span>
+          <span>+ Günlük Nağd İcarə:</span>
+          <span>${Number(data.cashRentalFee || 0).toFixed(2)} AZN</span>
+        </div>
+        ` : ''}
+        <div class="row">
+          <span>- Qaytarış / İkinci Əl (Nağd):</span>
+          <span>-${Number(data.cashDeductionsTotal ?? data.storeCashExpenses ?? 0).toFixed(2)} AZN</span>
         </div>
         <div class="row bold" style="font-size: 13px; margin-top: 2px;">
           <span>= GÜN SONU NAĞD:</span>
-          <span>${Number(data.netCashInHand ?? Math.max(0, Number(data.openingCash || 0) + Number(data.totalCash || 0) - Number(data.storeCashExpenses || 0))).toFixed(2)} AZN</span>
+          <span>${Number(data.netCashInHand ?? Math.max(0, Number(data.openingCash || 0) + Number(data.totalCash || 0) + Number(data.cashRentalFee || 0) - Number(data.cashDeductionsTotal ?? data.storeCashExpenses ?? 0))).toFixed(2)} AZN</span>
         </div>
 
         <div class="divider"></div>
@@ -2370,16 +2498,16 @@ export const generateDailySalesReportHTML = (data, businessInfo = {}, format = '
             <div style="font-size: 14px; font-weight: 800; color: #064e3b; margin-top: 2px;">${Number(data.openingCash || 0).toFixed(2)} AZN</div>
           </div>
           <div>
-            <div style="font-size: 9px; font-weight: 700; text-transform: uppercase; color: #065f46;">+ Günlük Nağd Satış</div>
-            <div style="font-size: 14px; font-weight: 800; color: #047857; margin-top: 2px;">+${Number(data.totalCash || 0).toFixed(2)} AZN</div>
+            <div style="font-size: 9px; font-weight: 700; text-transform: uppercase; color: #065f46;">+ Nağd Daxilolma (Satış + İcarə)</div>
+            <div style="font-size: 14px; font-weight: 800; color: #047857; margin-top: 2px;">+${(Number(data.totalCash || 0) + Number(data.cashRentalFee || 0)).toFixed(2)} AZN</div>
           </div>
           <div>
-            <div style="font-size: 9px; font-weight: 700; text-transform: uppercase; color: #9f1239;">- Kassa Xərcləri (Nağd)</div>
-            <div style="font-size: 14px; font-weight: 800; color: #be123c; margin-top: 2px;">-${Number(data.storeCashExpenses || 0).toFixed(2)} AZN</div>
+            <div style="font-size: 9px; font-weight: 700; text-transform: uppercase; color: #9f1239;">- Qaytarış / İkinci Əl (Nağd)</div>
+            <div style="font-size: 14px; font-weight: 800; color: #be123c; margin-top: 2px;">-${Number(data.cashDeductionsTotal ?? data.storeCashExpenses ?? 0).toFixed(2)} AZN</div>
           </div>
           <div style="border-left: 1.5px solid #6ee7b7; padding-left: 10px;">
             <div style="font-size: 9px; font-weight: 800; text-transform: uppercase; color: #047857;">= Gün Sonu Nağd Kassa</div>
-            <div style="font-size: 15px; font-weight: 900; color: #064e3b; margin-top: 2px;">${Number(data.netCashInHand ?? Math.max(0, Number(data.openingCash || 0) + Number(data.totalCash || 0) - Number(data.storeCashExpenses || 0))).toFixed(2)} AZN</div>
+            <div style="font-size: 15px; font-weight: 900; color: #064e3b; margin-top: 2px;">${Number(data.netCashInHand ?? Math.max(0, Number(data.openingCash || 0) + Number(data.totalCash || 0) + Number(data.cashRentalFee || 0) - Number(data.cashDeductionsTotal ?? data.storeCashExpenses ?? 0))).toFixed(2)} AZN</div>
           </div>
         </div>
         ` : ''}
@@ -3153,7 +3281,7 @@ export const downloadDailySalesReportExcel = async (data, businessInfo = {}, opt
       }
     };
 
-    // 12 Columns: №, MALIN ADI, NAĞD, POS Terminal, KREDİT, Kartdan - karta, BORC USTA, ÇIXILAN, SATICI, SAAT, KANAL, KREDİT BANKI
+    // 12 Columns: №, MALIN ADI, NAĞD, POS Terminal, KREDİT, Kartdan - karta, BORC USTA, İCARƏ HAQQI, SATICI, SAAT, KANAL, KREDİT BANKI
     wsLedger.columns = [
       { key: 'no', width: 5 },
       { key: 'name', width: 64 }, // Large width with wrapText so long item names fit cleanly on A4 landscape
@@ -3162,10 +3290,10 @@ export const downloadDailySalesReportExcel = async (data, businessInfo = {}, opt
       { key: 'kredit', width: 13 },
       { key: 'kart', width: 16 },
       { key: 'borc', width: 13 },
-      { key: 'cixilan', width: 13 },
+      { key: 'icare', width: 14 },
       { key: 'satici', width: 30 }, // Generous width so full seller names & positions fit without truncation
-      { key: 'saat', width: 11 }, // Column for exact sale/expense time
-      { key: 'kanal', width: 17 }, // Sales channel column (Mağaza, Instagram, TikTok, etc.)
+      { key: 'saat', width: 11 }, // Column for exact sale/rental time
+      { key: 'kanal', width: 17 }, // Sales channel / rental payment method column
       { key: 'kreditBank', width: 24 } // Credit bank & duration column (e.g. Ferrum Fast (6 ay))
     ];
 
@@ -3202,7 +3330,7 @@ export const downloadDailySalesReportExcel = async (data, businessInfo = {}, opt
     cellA4.alignment = { horizontal: 'left', vertical: 'middle' };
 
     // Header Row 5: Blue fill, bold white text
-    const headerRow = wsLedger.addRow(['№', 'MALIN ADI', 'NAĞD', 'POS Terminal', 'KREDİT', 'Kartdan - karta', 'BORC USTA', 'ÇIXILAN', 'SATICI', 'SAAT', 'KANAL', 'KREDİT / BANK']);
+    const headerRow = wsLedger.addRow(['№', 'MALIN ADI', 'NAĞD', 'POS Terminal', 'KREDİT', 'Kartdan - karta', 'BORC USTA', 'İCARƏ HAQQI', 'SATICI', 'SAAT', 'KANAL', 'KREDİT / BANK']);
     headerRow.height = 26;
     headerRow.eachCell((cell, colNum) => {
       cell.fill = {
@@ -3225,7 +3353,8 @@ export const downloadDailySalesReportExcel = async (data, businessInfo = {}, opt
     let runningKredit = 0;
     let runningKart = 0;
     let runningBorcUsta = 0;
-    let runningCixilan = 0;
+    let runningIcare = 0;
+    let runningCashRental = 0;
 
     let rowSequence = 0;
 
@@ -3244,7 +3373,7 @@ export const downloadDailySalesReportExcel = async (data, businessInfo = {}, opt
         malinAdi = 'Satış';
       }
 
-      let nNagd = 0, nTerminal = 0, nKredit = 0, nKart = 0, nBorcUsta = 0, nCixilan = 0;
+      let nNagd = 0, nTerminal = 0, nKredit = 0, nKart = 0, nBorcUsta = 0;
       const method = (t.paymentMethod || '').toLowerCase();
 
       // Determine payment distribution
@@ -3271,7 +3400,6 @@ export const downloadDailySalesReportExcel = async (data, businessInfo = {}, opt
       runningKredit += nKredit;
       runningKart += nKart;
       runningBorcUsta += nBorcUsta;
-      runningCixilan += nCixilan;
 
       const sellerText = t.sellerName || '-';
       const saleTimeText = t.time || (t.createdAt ? formatTimeAz(t.createdAt) : (t.created_at ? formatTimeAz(t.created_at) : ''));
@@ -3289,7 +3417,7 @@ export const downloadDailySalesReportExcel = async (data, businessInfo = {}, opt
         nKredit > 0 ? nKredit : null,
         nKart > 0 ? nKart : null,
         nBorcUsta > 0 ? nBorcUsta : null,
-        nCixilan > 0 ? nCixilan : null,
+        null,
         sellerText,
         saleTimeText,
         channelText,
@@ -3319,52 +3447,52 @@ export const downloadDailySalesReportExcel = async (data, businessInfo = {}, opt
       });
     });
 
-    // 2. Add Store Expenses into ÇIXILAN column (from business_expenses modal)
-    const storeExpenses = data.storeExpenses || [];
-    storeExpenses.forEach((exp) => {
+    // 2. Add Rental Fee rows into İCARƏ HAQQI column (rental_fee only; customer returns & expenses are omitted from Excel)
+    const rentalRows = (data.rentals || []).filter(r => Number(r.rentalFee || 0) > 0);
+    rentalRows.forEach((r) => {
       rowSequence++;
-      const expAmt = Number(exp.amount || 0);
-      runningCixilan += expAmt;
+      const feeAmt = Number(r.rentalFee || 0);
+      runningIcare += feeAmt;
+      if (r.isCash) {
+        runningCashRental += feeAmt;
+      }
 
-      const desc = String(exp.description || '');
-      const recipientMatch = desc.match(/\[Xərcləyən:\s*([^\]]+)\]/i) || desc.match(/\[Alan:\s*([^\]]+)\]/i);
-      const expPerson = recipientMatch ? recipientMatch[1].trim() : (exp.recipient || exp.staff_name || cashierName || '-');
-      const expTimeText = exp.created_at ? formatTimeAz(exp.created_at) : '';
-      const cleanDesc = desc.replace(/\[.*?\]/g, '').trim();
-      const expTitle = `Xərc: ${exp.category || 'Xərc'}${cleanDesc ? ' (' + cleanDesc + ')' : ''}`;
+      const rentalTimeText = r.createdAt ? formatTimeAz(r.createdAt) : '';
+      const rentalTitle = `İcarə: ${r.productName || 'Məhsul'}${r.clientName ? ' (' + r.clientName + ')' : ''}`;
+      const rentalPayLabel = r.isCash ? 'İcarə (Nağd)' : `İcarə (${r.paymentMethod || 'Kart'})`;
 
-      const expRow = wsLedger.addRow([
+      const rentalRow = wsLedger.addRow([
         rowSequence,
-        expTitle,
+        rentalTitle,
         null,
         null,
         null,
         null,
         null,
-        expAmt > 0 ? expAmt : null,
-        expPerson,
-        expTimeText,
-        '-',
+        feeAmt > 0 ? feeAmt : null,
+        r.staffName || '-',
+        rentalTimeText,
+        rentalPayLabel,
         '-'
       ]);
 
-      expRow.height = 20;
-      expRow.eachCell({ includeEmpty: true }, (cell, colNum) => {
+      rentalRow.height = 20;
+      rentalRow.eachCell({ includeEmpty: true }, (cell, colNum) => {
         cell.border = borderThin;
         cell.font = { name: 'Arial', size: 9.5 };
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF1F2' } }; // Soft rose highlight for expenses
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF0FDFA' } }; // Soft teal highlight for rentals
         if (colNum === 1 || colNum === 10 || colNum === 11 || colNum === 12) {
           cell.alignment = { horizontal: 'center', vertical: 'middle' };
         } else if (colNum === 9) {
           cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
         } else if (colNum === 2) {
           cell.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
-          cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF991B1B' } };
+          cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF0F766E' } };
         } else {
           cell.alignment = { horizontal: 'right', vertical: 'middle' };
           if (typeof cell.value === 'number') {
             cell.numFmt = '#,##0.00 "₼"';
-            cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FFDC2626' } };
+            cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF0D9488' } };
           }
         }
       });
@@ -3382,10 +3510,11 @@ export const downloadDailySalesReportExcel = async (data, businessInfo = {}, opt
       });
     }
 
-    // 4. Totals rows matching Screenshot 2
+    // 4. Totals rows matching daily financial rules
     const openingCashVal = Number(data.openingCash || 0);
-    const grandTotal = Number((runningNagd + runningTerminal + runningKredit + runningKart + runningBorcUsta).toFixed(2));
-    const netCash = Number(Math.max(0, openingCashVal + runningNagd - runningCixilan).toFixed(2));
+    const cashDeductionsVal = Number(data.cashDeductionsTotal ?? data.storeCashExpenses ?? 0);
+    const grandTotal = Number((runningNagd + runningTerminal + runningKredit + runningKart + runningBorcUsta + runningIcare).toFixed(2));
+    const netCash = Number(Math.max(0, openingCashVal + runningNagd + runningCashRental - cashDeductionsVal).toFixed(2));
 
     // Summary Row 1: ÜMUMİ MƏBLƏĞ
     const sumRow1 = wsLedger.addRow([
@@ -3396,7 +3525,7 @@ export const downloadDailySalesReportExcel = async (data, businessInfo = {}, opt
       runningKredit > 0 ? runningKredit : 0,
       runningKart > 0 ? runningKart : 0,
       runningBorcUsta > 0 ? runningBorcUsta : 0,
-      runningCixilan > 0 ? runningCixilan : 0,
+      runningIcare > 0 ? runningIcare : 0,
       '',
       '',
       '',
@@ -3452,7 +3581,7 @@ export const downloadDailySalesReportExcel = async (data, businessInfo = {}, opt
       }
     });
 
-    // Summary Row 4: 4 NƏTİCƏ / NAĞD (Açılış + Nağd - Çıxılan)
+    // Summary Row 4: 4 NƏTİCƏ / NAĞD (Açılış + Nağd Satış + Nağd İcarə - Nağd Qaytarış/Alış)
     const sumRow3 = wsLedger.addRow([4, 'NƏTİCƏ / NAĞD (KASSADA)', '', '', '', '', '', netCash, '', '', '', '']);
     sumRow3.height = 24;
     sumRow3.eachCell({ includeEmpty: true }, (cell, colNum) => {

@@ -40,7 +40,13 @@ import { useUser } from '../../core/UserContext';
 import { toast } from 'react-hot-toast';
 import { printThermalExpenseVoucher } from './thermalReceiptService';
 import { getOpeningCash, saveOpeningCash, OPENING_CASH_FALLBACK_CATEGORY } from '../../services/openingCashService';
-import { calculateCashInflowFromDispatches } from '../../services/dailySalesReportService';
+import {
+  calculateCashInflowFromDispatches,
+  calculateRentalCashInflowFromDispatches,
+  STORE_EXPENSES_ENABLED,
+  isAutoCashDeductionRecord,
+  isCashExpenseSource
+} from '../../services/dailySalesReportService';
 
 const EXPENSE_CATEGORIES = [
   { 
@@ -154,6 +160,7 @@ const CashboxExpensesModal = ({ isOpen, onClose, warehouseId, warehouseName }) =
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [expenses, setExpenses] = useState([]);
   const [todayCashSalesTotal, setTodayCashSalesTotal] = useState(0);
+  const [todayCashRentalTotal, setTodayCashRentalTotal] = useState(0);
   const [staffAndMasters, setStaffAndMasters] = useState([]);
   const [openingCash, setOpeningCash] = useState(0);
   const [openingCashInput, setOpeningCashInput] = useState('');
@@ -202,7 +209,7 @@ const CashboxExpensesModal = ({ isOpen, onClose, warehouseId, warehouseName }) =
         console.warn('Error loading opening cash in CashboxExpensesModal:', ocErr);
       }
 
-      // 2. Fetch today's cash sales from stock_dispatches (matching Z-Hesabat / Tarixçə rules)
+      // 2. Fetch today's cash sales & cash rentals from stock_dispatches (matching Z-Hesabat / Tarixçə rules)
       const startOfDay = new Date(`${currentDateStr}T00:00:00.000`);
       const endOfDay = new Date(`${currentDateStr}T23:59:59.999`);
       const dayRangeFilter = `and(created_at.gte.${startOfDay.toISOString()},created_at.lte.${endOfDay.toISOString()}),and(issued_at.gte.${startOfDay.toISOString()},issued_at.lte.${endOfDay.toISOString()})`;
@@ -211,7 +218,7 @@ const CashboxExpensesModal = ({ isOpen, onClose, warehouseId, warehouseName }) =
         .from('stock_dispatches')
         .select('id, product_id, quantity, notes, created_at, issued_at, reason, total_amount, products(id, name, price)')
         .eq('user_id', profile.id)
-        .eq('reason', 'sale')
+        .in('reason', ['sale', 'RENTAL'])
         .or(dayRangeFilter);
 
       if (warehouseId) {
@@ -225,7 +232,7 @@ const CashboxExpensesModal = ({ isOpen, onClose, warehouseId, warehouseName }) =
           .from('stock_dispatches')
           .select('id, product_id, quantity, notes, created_at, issued_at, reason, products(id, name, price)')
           .eq('user_id', profile.id)
-          .eq('reason', 'sale')
+          .in('reason', ['sale', 'RENTAL'])
           .or(dayRangeFilter);
         if (warehouseId) {
           fbQuery = fbQuery.eq('warehouse_id', warehouseId);
@@ -241,6 +248,7 @@ const CashboxExpensesModal = ({ isOpen, onClose, warehouseId, warehouseName }) =
           return eff >= startOfDay && eff <= endOfDay;
         });
         setTodayCashSalesTotal(calculateCashInflowFromDispatches(dayDispatches));
+        setTodayCashRentalTotal(calculateRentalCashInflowFromDispatches(dayDispatches));
       }
 
       // 3. Fetch staff and masters
@@ -314,24 +322,28 @@ const CashboxExpensesModal = ({ isOpen, onClose, warehouseId, warehouseName }) =
   const todayEntries = useMemo(() => {
     return expenses.filter(e => {
       const d = e.expense_date || (e.created_at ? e.created_at.split('T')[0] : '');
-      return d === todayStr;
+      if (d !== todayStr) return false;
+      return STORE_EXPENSES_ENABLED ? true : isAutoCashDeductionRecord(e);
     });
   }, [expenses, todayStr]);
 
-  // Today's Cash Expenses
-  const todayCashExpensesTotal = useMemo(() => {
-    return todayEntries
-      .filter(e => {
-        const details = parseExpenseDetails(e.description);
-        return details.source === 'Nağd Kassa';
-      })
-      .reduce((sum, e) => sum + (parseFloat(e.amount) || 0), 0);
+  // Today's Cash Deductions (returns & second-hand buybacks, or all cash expenses when enabled)
+  const todayCashDeductions = useMemo(() => {
+    return todayEntries.filter(e => isCashExpenseSource(e.description));
   }, [todayEntries]);
 
-  // Actual cash in register = Opening cash + Cash sales - Cash expenses
+  const todayCashExpensesTotal = useMemo(() => {
+    return todayCashDeductions.reduce((sum, e) => sum + (parseFloat(e.amount) || 0), 0);
+  }, [todayCashDeductions]);
+
+  const todayCashInflowTotal = useMemo(() => {
+    return Number((todayCashSalesTotal + todayCashRentalTotal).toFixed(2));
+  }, [todayCashSalesTotal, todayCashRentalTotal]);
+
+  // Actual cash in register = Opening cash + Cash sales + Cash rental fees - Cash deductions (returns & 2nd-hand buybacks)
   const netCashInHand = useMemo(() => {
-    return Math.max(0, openingCash + todayCashSalesTotal - todayCashExpensesTotal);
-  }, [openingCash, todayCashSalesTotal, todayCashExpensesTotal]);
+    return Math.max(0, openingCash + todayCashSalesTotal + todayCashRentalTotal - todayCashExpensesTotal);
+  }, [openingCash, todayCashSalesTotal, todayCashRentalTotal, todayCashExpensesTotal]);
 
   const handleSaveOpeningCash = async (e) => {
     if (e) e.preventDefault();
@@ -521,7 +533,7 @@ const CashboxExpensesModal = ({ isOpen, onClose, warehouseId, warehouseName }) =
         onClick={onClose}
       >
         <div 
-          className="bg-white w-full max-w-5xl h-[94vh] max-h-[850px] rounded-3xl shadow-2xl flex flex-col overflow-hidden animate-in zoom-in-95 duration-200 border border-gray-100"
+          className={`bg-white w-full ${STORE_EXPENSES_ENABLED ? 'max-w-5xl h-[94vh] max-h-[850px]' : 'max-w-4xl max-h-[90vh]'} rounded-3xl shadow-2xl flex flex-col overflow-hidden animate-in zoom-in-95 duration-200 border border-gray-100`}
           onClick={(e) => e.stopPropagation()}
         >
           {/* Header */}
@@ -533,16 +545,22 @@ const CashboxExpensesModal = ({ isOpen, onClose, warehouseId, warehouseName }) =
               <div>
                 <div className="flex items-center gap-2">
                   <h3 className="text-xl font-black text-gray-900 tracking-tight">
-                    {i18n.language === 'az' ? 'KASSA VƏ MAĞAZA XƏRCLƏRİ' : 'КАССА И РАСХОДЫ МАГАЗИНА'}
+                    {STORE_EXPENSES_ENABLED
+                      ? (i18n.language === 'az' ? 'KASSA VƏ MAĞAZA XƏRCLƏRİ' : 'КАССА И РАСХОДЫ МАГАЗИНА')
+                      : (i18n.language === 'az' ? 'KASSA (NAĞD BALANS)' : 'КАССА (НАЛИЧНЫЙ БАЛАНС)')}
                   </h3>
                   <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-100 text-amber-800 border border-amber-200">
                     {warehouseName || 'Əsas Mağaza'}
                   </span>
                 </div>
                 <p className="text-xs text-gray-500 font-medium mt-0.5">
-                  {i18n.language === 'az' 
-                    ? 'Kassadan nağd məxaric, gündəlik təsərrüfat, taksi, yemək və şəxsi xərclərin operativ idarə edilməsi' 
-                    : 'Кассовые расходы: такси, обеды, хозяйственные нужды и зарплатные выплаты'}
+                  {STORE_EXPENSES_ENABLED
+                    ? (i18n.language === 'az'
+                        ? 'Kassadan nağd məxaric, gündəlik təsərrüfat, taksi, yemək və şəxsi xərclərin operativ idarə edilməsi'
+                        : 'Кассовые расходы: такси, обеды, хозяйственные нужды и зарплатные выплаты')
+                    : (i18n.language === 'az'
+                        ? 'Günlük nağd kassa uçotu: səhər açılış qalığı, nağd satışlar, nağd icarə haqqı və qaytarışlar'
+                        : 'Ежедневный учёт наличных в кассе: утренний остаток, продажи, аренда и возвраты')}
                 </p>
               </div>
             </div>
@@ -602,17 +620,19 @@ const CashboxExpensesModal = ({ isOpen, onClose, warehouseId, warehouseName }) =
               </div>
             </form>
 
-            {/* 1. Today's Total Cash Inflow (Sales) */}
+            {/* 1. Today's Total Cash Inflow (Sales + Cash Rental Fee) */}
             <div className="bg-white p-4 rounded-2xl border border-gray-200/80 shadow-2xs flex items-center justify-between">
               <div>
                 <span className="text-[10px] font-black uppercase tracking-wider text-gray-400 block mb-0.5">
-                  {i18n.language === 'az' ? '1. Bugünkü Nağd Satışlar' : '1. Наличные продажи за сегодня'}
+                  {i18n.language === 'az' ? '1. Nağd Daxilolma' : '1. Наличные поступления'}
                 </span>
                 <div className="text-2xl font-black text-emerald-600 tracking-tight">
-                  +₼<AnimatedNumber value={todayCashSalesTotal} />
+                  +₼<AnimatedNumber value={todayCashInflowTotal} />
                 </div>
                 <span className="text-[10px] font-bold text-emerald-600/80 mt-0.5 block">
-                  {i18n.language === 'az' ? 'Kassaya nağd daxilolma' : 'Поступления в кассу'}
+                  {todayCashRentalTotal > 0
+                    ? `Satış: ₼${todayCashSalesTotal.toFixed(2)} + İcarə: ₼${todayCashRentalTotal.toFixed(2)}`
+                    : (i18n.language === 'az' ? 'Kassaya nağd daxilolma' : 'Поступления в кассу')}
                 </span>
               </div>
               <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
@@ -620,17 +640,21 @@ const CashboxExpensesModal = ({ isOpen, onClose, warehouseId, warehouseName }) =
               </div>
             </div>
 
-            {/* 2. Today's Store Cash Expenses (Məxaric) */}
+            {/* 2. Today's Cash Deductions (Returns / Second-hand buybacks, or Store Expenses if enabled) */}
             <div className="bg-white p-4 rounded-2xl border border-gray-200/80 shadow-2xs flex items-center justify-between">
               <div>
                 <span className="text-[10px] font-black uppercase tracking-wider text-gray-400 block mb-0.5">
-                  {i18n.language === 'az' ? '2. Bugünkü Kassa Xərcləri' : '2. Расходы из кассы'}
+                  {STORE_EXPENSES_ENABLED
+                    ? (i18n.language === 'az' ? '2. Bugünkü Kassa Xərcləri' : '2. Расходы из кассы')
+                    : (i18n.language === 'az' ? '2. Qaytarış / İkinci Əl (Nağd)' : '2. Возвраты / Б/У выкуп')}
                 </span>
                 <div className="text-2xl font-black text-rose-600 tracking-tight">
                   -₼<AnimatedNumber value={todayCashExpensesTotal} />
                 </div>
                 <span className="text-[10px] font-bold text-rose-600/80 mt-0.5 block">
-                  {todayEntries.length} {i18n.language === 'az' ? 'xərc əməliyyatı' : 'операций (Taksi, yemək və s.)'}
+                  {STORE_EXPENSES_ENABLED
+                    ? `${todayEntries.length} ${i18n.language === 'az' ? 'xərc əməliyyatı' : 'операций (Taksi, yemək və s.)'}`
+                    : `${todayCashDeductions.length} ${i18n.language === 'az' ? 'nağd çıxış əməliyyatı' : 'наличных вычетов'}`}
                 </span>
               </div>
               <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
@@ -648,9 +672,13 @@ const CashboxExpensesModal = ({ isOpen, onClose, warehouseId, warehouseName }) =
                   ₼<AnimatedNumber value={netCashInHand} />
                 </div>
                 <span className="text-[10px] font-bold text-amber-100/90 mt-0.5 block">
-                  {i18n.language === 'az'
-                    ? `Açılış (₼${openingCash.toFixed(0)}) + Satış − Xərc`
-                    : `Утро (₼${openingCash.toFixed(0)}) + Нал − Расход`}
+                  {STORE_EXPENSES_ENABLED
+                    ? (i18n.language === 'az'
+                        ? `Açılış (₼${openingCash.toFixed(0)}) + Satış − Xərc`
+                        : `Утро (₼${openingCash.toFixed(0)}) + Нал − Расход`)
+                    : (i18n.language === 'az'
+                        ? `Açılış (₼${openingCash.toFixed(0)}) + Daxilolma − Qaytarış`
+                        : `Утро (₼${openingCash.toFixed(0)}) + Приход − Возврат`)}
                 </span>
               </div>
               <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center text-white shrink-0">
@@ -659,7 +687,8 @@ const CashboxExpensesModal = ({ isOpen, onClose, warehouseId, warehouseName }) =
             </div>
           </div>
 
-          {/* Modal Body: Split into Form (Left) & Operations List (Right) */}
+          {/* Modal Body */}
+          {STORE_EXPENSES_ENABLED ? (
           <div className="flex-1 overflow-y-auto p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 custom-scrollbar bg-slate-50/30">
             
             {/* LEFT COLUMN: Operations Form (5 cols) */}
@@ -1029,6 +1058,57 @@ const CashboxExpensesModal = ({ isOpen, onClose, warehouseId, warehouseName }) =
             </div>
 
           </div>
+          ) : (
+          <div className="flex-1 overflow-y-auto p-5 sm:p-6 custom-scrollbar bg-slate-50/30 space-y-4">
+            <div className="bg-white p-5 rounded-2xl border border-gray-200/80 shadow-sm">
+              <div className="flex items-center justify-between gap-3 pb-3 border-b border-gray-100">
+                <div className="flex items-center gap-2">
+                  <RotateCcw className="w-4 h-4 text-rose-500" />
+                  <h4 className="text-sm font-black text-gray-900">
+                    {i18n.language === 'az'
+                      ? 'Bugünkü Nağd Kassa Çıxışları (Qaytarış və İkinci Əl Alış)'
+                      : 'Сегодняшние вычеты из наличной кассы (Возвраты и выкуп б/у)'}
+                  </h4>
+                </div>
+                <span className="text-xs font-black text-rose-600 bg-rose-50 border border-rose-100 px-2.5 py-1 rounded-xl">
+                  -₼{todayCashExpensesTotal.toFixed(2)}
+                </span>
+              </div>
+
+              {todayCashDeductions.length === 0 ? (
+                <div className="py-8 text-center text-xs text-gray-400 font-semibold">
+                  {i18n.language === 'az'
+                    ? 'Bu gün kassadan nağd qaytarış və ya ikinci əl alış çıxışı qeydə alınmayıb.'
+                    : 'За сегодня наличных возвратов или выкупов б/у товара не зафиксировано.'}
+                </div>
+              ) : (
+                <div className="divide-y divide-gray-100 mt-2">
+                  {todayCashDeductions.map((exp) => {
+                    const details = parseExpenseDetails(exp.description);
+                    return (
+                      <div key={exp.id} className="py-3 flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-black text-gray-900">{exp.category}</span>
+                            {details.recipient && (
+                              <span className="text-[10px] font-bold text-gray-500 bg-gray-100 px-2 py-0.5 rounded">
+                                {details.recipient}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-gray-600 truncate mt-0.5">{details.cleanNote}</p>
+                        </div>
+                        <span className="text-sm font-black text-rose-600 shrink-0">
+                          -₼{Number(exp.amount || 0).toFixed(2)}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+          )}
         </div>
       </div>
     </ModalPortal>
