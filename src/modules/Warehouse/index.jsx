@@ -130,6 +130,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
   const canSeeCostAndFactoryPrices = permissions.canViewCostPrices;
   const isAdmin = permissions.isOwnerOrAdmin;
   const canDeleteHistory = permissions.canDeleteHistory;
+  const canEditSalePaymentAndChannel = permissions.canEditSalePaymentAndChannel;
   const canManageProducts = permissions.canManageProducts;
   const canPerformMovements = permissions.canPerformMovements;
   const canSellProducts = permissions.canSellProducts;
@@ -5491,9 +5492,14 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
         categoryName={categories.find(c => c.id === (selectedSaleDetail?.products?.category_id))?.name}
         onDelete={handleDeleteDispatch}
         canDelete={canDeleteHistory}
+        canEditMeta={canEditSalePaymentAndChannel}
+        customChannels={Array.isArray(profile?.custom_channels) ? profile.custom_channels : []}
         currentStaff={currentStaff}
         onOpenReturnModal={(sale) => setSaleToReturn(sale)}
-        onUpdateSale={() => { fetchDispatches(); }}
+        onUpdateSale={(updated) => {
+          if (updated) setSelectedSaleDetail(updated);
+          fetchDispatches();
+        }}
       />
 
       <ProductReturnModal

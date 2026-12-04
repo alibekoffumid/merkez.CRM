@@ -104,6 +104,148 @@ export const getChannelBadge = (channel) => {
   return { bg: 'bg-blue-50 text-blue-700 border-blue-200', label: channel || 'Mağaza' };
 };
 
+const EDITABLE_PAYMENT_OPTIONS = [
+  { key: 'cash', label: 'Nağd', az: 'Nağd', ru: 'Наличные', en: 'Cash' },
+  { key: 'terminal', label: 'POS Terminal', az: 'POS Terminal', ru: 'POS-терминал', en: 'POS Terminal' },
+  { key: 'card', label: 'Kartdan karta', az: 'Kartdan karta', ru: 'С карты на карту', en: 'Card transfer' },
+  { key: 'transfer', label: 'Köçürmə', az: 'Köçürmə', ru: 'Перевод', en: 'Bank transfer' },
+  { key: 'birmarket', label: 'Birmarket', az: 'Birmarket', ru: 'Birmarket', en: 'Birmarket' },
+  { key: 'split', label: 'Qarışıq', az: 'Qarışıq', ru: 'Смешанная', en: 'Split' },
+  { key: 'credit', label: 'Kredit', az: 'Kredit', ru: 'Кредит', en: 'Credit' }
+];
+
+const EDITABLE_BANK_LIST = [
+  'ABB Kredit',
+  'Birkart',
+  'Tamkart',
+  'Kapital Kredit 35',
+  'Ferrum Standart',
+  'Ferrum Fast',
+  'Ferrum DTI'
+];
+
+const DEFAULT_EDITABLE_CHANNELS = [
+  'Mağaza',
+  'Instagram',
+  'Web site',
+  'Birmarket',
+  'Tap.az',
+  'Lalafo',
+  'TikTok'
+];
+
+const detectSalePaymentMeta = (saleInfo, rawNote = '') => {
+  const pm = (saleInfo?.paymentMethod || '').toLowerCase();
+  let paymentKey = '__keep__';
+  if (pm === 'nağd' || pm === 'cash') paymentKey = 'cash';
+  else if (pm.includes('terminal') || pm.includes('pos')) paymentKey = 'terminal';
+  else if (pm.includes('kartdan')) paymentKey = 'card';
+  else if (pm.includes('köçürmə') || pm.includes('transfer')) paymentKey = 'transfer';
+  else if (pm.includes('birmarket')) paymentKey = 'birmarket';
+  else if (pm.includes('qarışıq') || pm.includes('split')) paymentKey = 'split';
+  else if (pm.includes('kredit')) paymentKey = 'credit';
+
+  let splitCash = 0;
+  let splitCard = 0;
+  let splitTerminal = 0;
+  const splitText = saleInfo?.splitBreakdown || (rawNote.match(/\[Qarışıq:\s*([^\]]+)\]/i)?.[1] || '');
+  if (splitText) {
+    const cM = splitText.match(/Nağd:\s*₼?([0-9.,]+)/i);
+    const kM = splitText.match(/(?:Kart(?:dan\s*karta)?|Card):\s*₼?([0-9.,]+)/i);
+    const tM = splitText.match(/(?:POS\s*)?Terminal:\s*₼?([0-9.,]+)/i);
+    if (cM) splitCash = parseFloat(cM[1].replace(',', '.')) || 0;
+    if (kM) splitCard = parseFloat(kM[1].replace(',', '.')) || 0;
+    if (tM) splitTerminal = parseFloat(tM[1].replace(',', '.')) || 0;
+  }
+
+  return {
+    paymentKey,
+    bank: saleInfo?.bank || 'Birkart',
+    months: saleInfo?.months ? String(saleInfo.months) : '',
+    splitCash,
+    splitCard,
+    splitTerminal
+  };
+};
+
+const rewriteSaleNotePaymentAndChannel = (rawNote = '', opts = {}) => {
+  const {
+    channel = 'Mağaza',
+    paymentKey = '__keep__',
+    bank = 'Birkart',
+    months = '',
+    splitCash = 0,
+    splitCard = 0,
+    splitTerminal = 0
+  } = opts;
+
+  let note = String(rawNote || '');
+
+  // Extract bracketed tail metadata we always preserve ([Satıcı], [Müştəri], [Qiymət], [Endirim], [Məbləğ], [SaleID], [STATUS], etc.)
+  note = note.replace(/\[Kanal:[^\]]+\]/gi, '');
+  note = note.replace(/\[Bank:[^\]]+\]/gi, '');
+
+  const cleanChannel = String(channel || 'Mağaza').trim() || 'Mağaza';
+  const cleanBank = String(bank || 'Birkart').trim() || 'Birkart';
+  const parsedMonths = parseInt(months, 10);
+
+  if (paymentKey && paymentKey !== '__keep__') {
+    note = note
+      .replace(/\[Qarışıq:[^\]]+\]/gi, '')
+      .replace(/\(Ödəniş:[^)]+\)/gi, '')
+      .replace(/\(Оплата:[^)]+\)/gi, '');
+
+    if (paymentKey !== 'credit') {
+      note = note
+        .replace(/Kredit\s+Satışı\s*\([^)]+\)\s*:?\s*(?:Müqavilə:[^,\[]*,?\s*)?(?:Aylıq:[^,\[]*,?\s*)?(?:Kassaya:[^,\[]*,?\s*)?(?:Mənfəət:[^,\[]*,?\s*)?/gi, '')
+        .replace(/Kredit\s*\([^)]+\)/gi, '')
+        .replace(/\[İlkin ödəniş:[^\]]+\]/gi, '')
+        .replace(/\[Kreditə qalan:[^\]]+\]/gi, '');
+    }
+
+    if (paymentKey !== 'birmarket') {
+      note = note.replace(/Satış\s*\([^)]*birmarket[^)]*\)\s*:?\s*(?:Kassaya\/Saytda:[^,\[]*,?\s*)?(?:Mənfəət:[^,\[]*,?\s*)?/gi, '');
+      note = note.replace(/Satış\s*\([^)]+\):\s*Kassaya\/Saytda:[^,\[]*,?\s*(?:Mənfəət:[^,\[]*,?\s*)?/gi, '');
+    }
+
+    const payOption = EDITABLE_PAYMENT_OPTIONS.find((o) => o.key === paymentKey);
+    const payLabel = payOption ? payOption.label : 'Nağd';
+
+    let paymentSnippet = `Məhsul Satışı (Ödəniş: ${payLabel})`;
+    if (paymentKey === 'split') {
+      const c = Math.max(0, Number(splitCash) || 0);
+      const k = Math.max(0, Number(splitCard) || 0);
+      const t = Math.max(0, Number(splitTerminal) || 0);
+      paymentSnippet = `Məhsul Satışı (Ödəniş: Qarışıq) [Qarışıq: Nağd: ₼${c.toFixed(2)}, Kartdan karta: ₼${k.toFixed(2)}, POS Terminal: ₼${t.toFixed(2)}]`;
+    } else if (paymentKey === 'credit') {
+      const hasLegacyCreditBody = /Kredit\s+Satışı\s*\(/i.test(note);
+      if (hasLegacyCreditBody) {
+        note = note.replace(/Kredit\s+Satışı\s*\(\s*([^-\)]+?)(?:\s*-\s*(\d{1,2})\s*ay)?\s*\)/i, (_, _oldB, oldM) => {
+          const finalM = !isNaN(parsedMonths) && parsedMonths > 0 ? parsedMonths : oldM;
+          return finalM ? `Kredit Satışı (${cleanBank} - ${finalM} ay)` : `Kredit Satışı (${cleanBank})`;
+        });
+        paymentSnippet = `(Ödəniş: Kredit)`;
+      } else {
+        const suffix = !isNaN(parsedMonths) && parsedMonths > 0 ? `${cleanBank} - ${parsedMonths} ay` : cleanBank;
+        paymentSnippet = `Məhsul Satışı (Ödəniş: Kredit) Kredit (${suffix})`;
+      }
+    }
+
+    // Remove bare leftover "Məhsul Satışı" header before prepending the canonical payment snippet
+    if (/^\s*Məhsul Satışı\b/i.test(note)) {
+      note = note.replace(/^\s*Məhsul Satışı\b\s*/i, `${paymentSnippet} `);
+    } else if (!/Kredit\s+Satışı/i.test(note) && !/Satış\s*\([^)]+\):\s*Kassaya\/Saytda/i.test(note)) {
+      note = `${paymentSnippet} ${note}`;
+    } else {
+      note = `${paymentSnippet.includes('Ödəniş:') && !paymentSnippet.startsWith('Məhsul') ? `${paymentSnippet} ` : ''}${note}`;
+    }
+  }
+
+  note = note.replace(/\s{2,}/g, ' ').trim();
+  const bankPrefix = paymentKey === 'credit' && cleanBank ? `[Bank: ${cleanBank}] ` : '';
+  return `[Kanal: ${cleanChannel}] ${bankPrefix}${note}`.trim();
+};
+
 export const parseSaleNote = (note = '', product = null, quantity = 1, isAdmin = true) => {
   const qty = Math.abs(parseFloat(quantity) || 1);
   const prodPrice = product?.price ? Number(product.price) : 0;
@@ -431,6 +573,9 @@ export const parseSaleNote = (note = '', product = null, quantity = 1, isAdmin =
     .replace(/\[İlkin ödəniş:[^\]]+\]/gi, '')
     .replace(/\[Kreditə qalan:[^\]]+\]/gi, '')
     .replace(/\[Kanal:[^\]]+\]/gi, '')
+    .replace(/\[Bank:[^\]]+\]/gi, '')
+    .replace(/\(Ödəniş:[^)]+\)/gi, '')
+    .replace(/Kredit\s*\([^)]+\)/gi, '')
     .replace(/\[Satıcı:[^\]]+\]/gi, '')
     .replace(/\[Kassir:[^\]]+\]/gi, '')
     .replace(/\[Müştəri:[^\]]+\]/gi, '')
@@ -486,6 +631,8 @@ const SaleDetailModal = ({
   categoryName, 
   onDelete, 
   canDelete = false,
+  canEditMeta = false,
+  customChannels = [],
   currentStaff,
   onOpenReturnModal,
   onUpdateSale
@@ -498,14 +645,33 @@ const SaleDetailModal = ({
   const [discountInput, setDiscountInput] = useState('');
   const [savingDiscount, setSavingDiscount] = useState(false);
 
+  // Payment method & sales channel inline editor state
+  const [isEditingMeta, setIsEditingMeta] = useState(false);
+  const [editChannel, setEditChannel] = useState('Mağaza');
+  const [customChannelInput, setCustomChannelInput] = useState('');
+  const [editPaymentKey, setEditPaymentKey] = useState('cash');
+  const [editBank, setEditBank] = useState('Birkart');
+  const [editMonths, setEditMonths] = useState('');
+  const [editSplitCash, setEditSplitCash] = useState('');
+  const [editSplitCard, setEditSplitCard] = useState('');
+  const [editSplitTerminal, setEditSplitTerminal] = useState('');
+  const [savingMeta, setSavingMeta] = useState(false);
+  const [linkedReceiptTotal, setLinkedReceiptTotal] = useState(null);
+  const [linkedItemsCount, setLinkedItemsCount] = useState(1);
+
   React.useEffect(() => {
     setCurrentSale(sale);
     setIsEditingDiscount(false);
     setDiscountInput('');
+    setIsEditingMeta(false);
+    setCustomChannelInput('');
+    setLinkedReceiptTotal(null);
+    setLinkedItemsCount(1);
   }, [sale]);
 
   // Strictly Owner (!currentStaff) or Admin role can view cost prices & profits
   const isAdmin = !currentStaff || currentStaff?.role === 'Admin' || currentStaff?.role?.toLowerCase() === 'admin' || currentStaff?.role?.toLowerCase() === 'owner';
+  const canEditSaleMeta = Boolean(canEditMeta || isAdmin);
 
   if (!isOpen || !sale) return null;
 
@@ -654,12 +820,202 @@ const SaleDetailModal = ({
     setTimeout(() => setCopiedField(null), 2000);
   };
 
+  const mergedChannelOptions = React.useMemo(() => {
+    let savedCustom = [];
+    try {
+      const parsed = JSON.parse(localStorage.getItem('crm_custom_sales_channels') || '[]');
+      if (Array.isArray(parsed)) savedCustom = parsed;
+    } catch (e) {}
+    const list = [
+      ...DEFAULT_EDITABLE_CHANNELS,
+      ...(Array.isArray(customChannels) ? customChannels : []),
+      ...savedCustom,
+      saleInfo.channel || 'Mağaza'
+    ]
+      .map((c) => String(c || '').trim())
+      .filter(Boolean);
+    return Array.from(new Set(list));
+  }, [customChannels, saleInfo.channel]);
+
+  const handleStartEditMeta = async () => {
+    if (!canEditSaleMeta) return;
+    setIsEditingDiscount(false);
+
+    const detected = detectSalePaymentMeta(saleInfo, activeSale.notes || '');
+    setEditChannel(saleInfo.channel || 'Mağaza');
+    setCustomChannelInput('');
+    setEditPaymentKey(detected.paymentKey);
+    setEditBank(detected.bank || 'Birkart');
+    setEditMonths(detected.months || '');
+
+    // Check if part of a multi-item receipt ([SaleID: ...]) so split total matches the whole receipt
+    const saleIdMatch = (activeSale.notes || '').match(/\[SaleID:\s*([a-zA-Z0-9_-]+)\]/i);
+    const linkedSaleId = saleIdMatch ? saleIdMatch[1] : null;
+    let receiptSum = saleInfo.totalAmount || 0;
+    let count = 1;
+
+    if (linkedSaleId && activeSale.user_id) {
+      try {
+        const { data: siblingRows } = await supabase
+          .from('stock_dispatches')
+          .select('id, product_id, quantity, notes, products(price, purchase_price)')
+          .eq('user_id', activeSale.user_id)
+          .ilike('notes', `%[SaleID: ${linkedSaleId}]%`);
+        if (Array.isArray(siblingRows) && siblingRows.length > 0) {
+          count = siblingRows.length;
+          receiptSum = siblingRows.reduce((acc, row) => {
+            const q = Math.abs(parseFloat(row.quantity) || 1);
+            const parsed = parseSaleNote(row.notes, row.products, q, isAdmin);
+            return acc + (Number(parsed.totalAmount) || 0);
+          }, 0);
+        }
+      } catch (e) {
+        console.warn('Could not inspect sibling receipt rows:', e);
+      }
+    }
+
+    setLinkedReceiptTotal(Number(receiptSum.toFixed(2)));
+    setLinkedItemsCount(count);
+
+    if (detected.paymentKey === 'split') {
+      setEditSplitCash(detected.splitCash ? String(detected.splitCash) : '0');
+      setEditSplitCard(detected.splitCard ? String(detected.splitCard) : '0');
+      setEditSplitTerminal(detected.splitTerminal ? String(detected.splitTerminal) : '0');
+    } else {
+      setEditSplitCash(receiptSum > 0 ? Number(receiptSum).toFixed(2) : '0');
+      setEditSplitCard('0');
+      setEditSplitTerminal('0');
+    }
+
+    setIsEditingMeta(true);
+  };
+
+  const handleSavePaymentAndChannel = async () => {
+    if (!canEditSaleMeta) return;
+
+    const finalChannel = (editChannel === '__custom__' ? customChannelInput : editChannel).trim();
+    if (!finalChannel) {
+      toast.error(i18n.language === 'az' ? 'Satış kanalını daxil edin' : 'Укажите канал продаж');
+      return;
+    }
+
+    const expectedReceiptTotal = linkedReceiptTotal != null ? linkedReceiptTotal : (saleInfo.totalAmount || 0);
+    const sCash = Math.max(0, parseFloat(editSplitCash) || 0);
+    const sCard = Math.max(0, parseFloat(editSplitCard) || 0);
+    const sTerminal = Math.max(0, parseFloat(editSplitTerminal) || 0);
+
+    if (editPaymentKey === 'split') {
+      const splitSum = Number((sCash + sCard + sTerminal).toFixed(2));
+      if (splitSum <= 0) {
+        toast.error(i18n.language === 'az' ? 'Qarışıq ödəniş məbləğlərini daxil edin' : 'Введите суммы смешанной оплаты');
+        return;
+      }
+      if (expectedReceiptTotal > 0 && Math.abs(splitSum - expectedReceiptTotal) > 0.05) {
+        toast.error(
+          i18n.language === 'az'
+            ? `Qarışıq ödənişlərin cəmi (₼${splitSum.toFixed(2)}) çek məbləğinə (₼${expectedReceiptTotal.toFixed(2)}) bərabər olmalıdır`
+            : `Сумма частей (₼${splitSum.toFixed(2)}) должна совпадать с суммой чека (₼${expectedReceiptTotal.toFixed(2)})`
+        );
+        return;
+      }
+    }
+
+    setSavingMeta(true);
+    try {
+      const rawNotes = activeSale.notes || '';
+      const saleIdMatch = rawNotes.match(/\[SaleID:\s*([a-zA-Z0-9_-]+)\]/i);
+      const linkedSaleId = saleIdMatch ? saleIdMatch[1] : null;
+
+      const rewriteOpts = {
+        channel: finalChannel,
+        paymentKey: editPaymentKey,
+        bank: editBank,
+        months: editMonths,
+        splitCash: sCash,
+        splitCard: sCard,
+        splitTerminal: sTerminal
+      };
+
+      let targetRows = [activeSale];
+      if (linkedSaleId && activeSale.user_id) {
+        const { data: siblingRows, error: sibErr } = await supabase
+          .from('stock_dispatches')
+          .select('id, notes')
+          .eq('user_id', activeSale.user_id)
+          .ilike('notes', `%[SaleID: ${linkedSaleId}]%`);
+        if (!sibErr && Array.isArray(siblingRows) && siblingRows.length > 0) {
+          targetRows = siblingRows;
+        }
+      }
+
+      let refreshedActive = null;
+      for (const row of targetRows) {
+        const updatedNotes = rewriteSaleNotePaymentAndChannel(row.notes || '', rewriteOpts);
+        const isCurrent = row.id === activeSale.id;
+        let q = supabase
+          .from('stock_dispatches')
+          .update({ notes: updatedNotes })
+          .eq('id', row.id);
+
+        if (isCurrent) {
+          const { data: updatedRecord, error: updErr } = await q
+            .select('*, products(id, name, barcode, category_id, price, purchase_price, unit, image_url, stock_quantity)')
+            .single();
+          if (updErr) throw updErr;
+          refreshedActive = {
+            ...activeSale,
+            notes: updatedNotes,
+            ...(updatedRecord || {})
+          };
+        } else {
+          const { error: sibUpdErr } = await q;
+          if (sibUpdErr) throw sibUpdErr;
+        }
+      }
+
+      if (linkedSaleId && editPaymentKey && editPaymentKey !== '__keep__') {
+        try {
+          await supabase
+            .from('retail_sales')
+            .update({ payment_method: editPaymentKey })
+            .eq('id', linkedSaleId);
+        } catch (rErr) {
+          console.warn('Could not update linked retail_sales payment_method:', rErr);
+        }
+      }
+
+      const finalSaleObj = refreshedActive || {
+        ...activeSale,
+        notes: rewriteSaleNotePaymentAndChannel(rawNotes, rewriteOpts)
+      };
+
+      setCurrentSale(finalSaleObj);
+      setIsEditingMeta(false);
+      toast.success(
+        i18n.language === 'az'
+          ? 'Satış kanalı və ödəniş üsulu yeniləndi! Hesabatlar və kassa yeniləndi.'
+          : i18n.language === 'ru'
+          ? 'Канал продаж и тип оплаты обновлены! Касса и отчёты пересчитаны.'
+          : 'Sales channel and payment method updated!'
+      );
+
+      if (onUpdateSale) {
+        onUpdateSale(finalSaleObj);
+      }
+    } catch (err) {
+      console.error('Error updating payment/channel:', err);
+      toast.error(err.message || 'Xəta baş verdi');
+    } finally {
+      setSavingMeta(false);
+    }
+  };
+
   const handlePrintReceipt = () => {
     printThermalReceipt57mm({
-      receiptNumber: `№${sale.id ? sale.id.slice(0, 8).toUpperCase() : Date.now().toString().slice(-6)}`,
-      transactionId: sale.id,
+      receiptNumber: `№${activeSale.id ? activeSale.id.slice(0, 8).toUpperCase() : Date.now().toString().slice(-6)}`,
+      transactionId: activeSale.id,
       storeName: 'Rast musiqi alətləri mağazası',
-      date: sale.issued_at || sale.created_at || new Date(),
+      date: activeSale.issued_at || activeSale.created_at || new Date(),
       warehouseName: warehouseName || 'Əsas Anbar / Mağaza',
       customerName: saleInfo.customerName || '',
       customerPhone: saleInfo.customerPhone || '',
@@ -1030,9 +1386,21 @@ const SaleDetailModal = ({
 
                 <div className="pt-3 mt-3 border-t border-gray-200/60 flex items-center justify-between text-xs text-gray-500 font-medium">
                   <span>{i18n.language === 'az' ? 'Satış Kanalı:' : 'Канал продаж:'}</span>
-                  <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold border ${channelBadge.bg}`}>
-                    {channelBadge.label}
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold border ${channelBadge.bg}`}>
+                      {channelBadge.label}
+                    </span>
+                    {canEditSaleMeta && saleInfo.status !== 'refunded' && (
+                      <button
+                        type="button"
+                        onClick={handleStartEditMeta}
+                        className="p-1 rounded-md text-purple-600 hover:text-purple-800 hover:bg-purple-50 transition-colors"
+                        title={i18n.language === 'az' ? 'Kanalı və ödənişi dəyiş' : 'Изменить канал и оплату'}
+                      >
+                        <Edit2 className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
                 </div>
                 {saleInfo.sellerName && (
                   <div className="pt-2 mt-2 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500 font-medium">
@@ -1058,9 +1426,21 @@ const SaleDetailModal = ({
                   <div className="space-y-2 text-xs">
                     <div className="flex items-center justify-between">
                       <span className="text-gray-500 font-medium">{i18n.language === 'az' ? 'Ödəniş üsulu:' : 'Способ оплаты:'}</span>
-                      <span className="font-bold text-gray-900 bg-white px-2 py-0.5 rounded border border-gray-200">
-                        {saleInfo.paymentMethod}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-bold text-gray-900 bg-white px-2 py-0.5 rounded border border-gray-200">
+                          {saleInfo.paymentMethod}{saleInfo.bank ? ` (${saleInfo.bank})` : ''}
+                        </span>
+                        {canEditSaleMeta && saleInfo.status !== 'refunded' && (
+                          <button
+                            type="button"
+                            onClick={handleStartEditMeta}
+                            className="p-1 rounded-md text-purple-600 hover:text-purple-800 hover:bg-purple-50 transition-colors"
+                            title={i18n.language === 'az' ? 'Kanalı və ödənişi dəyiş' : 'Изменить канал и оплату'}
+                          >
+                            <Edit2 className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     <div className="flex items-center justify-between">
@@ -1270,6 +1650,250 @@ const SaleDetailModal = ({
               </div>
             )}
 
+            {/* Inline Channel & Payment Method Editor */}
+            {isEditingMeta && canEditSaleMeta && (
+              <div className="bg-purple-50/80 border-2 border-purple-300 rounded-2xl p-4 space-y-4 shadow-sm animate-in fade-in zoom-in-95">
+                <div className="flex items-center justify-between border-b border-purple-200/80 pb-2.5">
+                  <div className="flex items-center gap-2 text-purple-900 font-bold text-sm">
+                    <CreditCard className="w-4 h-4 text-purple-600" />
+                    <span>
+                      {i18n.language === 'az'
+                        ? 'Satış Kanalı və Ödəniş Üsulunu Dəyiş'
+                        : i18n.language === 'ru'
+                        ? 'Изменение канала продаж и типа оплаты'
+                        : 'Edit Sales Channel & Payment Method'}
+                    </span>
+                  </div>
+                  {linkedItemsCount > 1 && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-200/70 text-purple-900">
+                      {i18n.language === 'az'
+                        ? `${linkedItemsCount} məhsullu çek (hamısı yenilənəcək)`
+                        : `Чек из ${linkedItemsCount} товаров`}
+                    </span>
+                  )}
+                </div>
+
+                {/* 1. Sales Channel selector */}
+                <div className="space-y-1.5">
+                  <label className="block text-[11px] font-bold text-purple-900 uppercase">
+                    {i18n.language === 'az' ? 'Satış Kanalı' : i18n.language === 'ru' ? 'Канал продаж' : 'Sales Channel'}
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {mergedChannelOptions.map((ch) => (
+                      <button
+                        key={ch}
+                        type="button"
+                        onClick={() => setEditChannel(ch)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+                          editChannel === ch
+                            ? 'bg-purple-600 text-white border-purple-600 shadow-xs'
+                            : 'bg-white text-gray-700 border-purple-200 hover:border-purple-400'
+                        }`}
+                      >
+                        {ch}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setEditChannel('__custom__')}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+                        editChannel === '__custom__'
+                          ? 'bg-purple-600 text-white border-purple-600 shadow-xs'
+                          : 'bg-white text-purple-700 border-dashed border-purple-300 hover:border-purple-500'
+                      }`}
+                    >
+                      + {i18n.language === 'az' ? 'Digər' : 'Другой'}
+                    </button>
+                  </div>
+                  {editChannel === '__custom__' && (
+                    <input
+                      type="text"
+                      value={customChannelInput}
+                      onChange={(e) => setCustomChannelInput(e.target.value)}
+                      placeholder={i18n.language === 'az' ? 'Kanal adını yazın...' : 'Введите название канала...'}
+                      className="mt-1.5 w-full bg-white border-2 border-purple-300 rounded-xl px-3 py-2 text-xs font-bold text-gray-900 focus:outline-none focus:border-purple-600"
+                    />
+                  )}
+                </div>
+
+                {/* 2. Payment Method selector */}
+                <div className="space-y-2">
+                  <label className="block text-[11px] font-bold text-purple-900 uppercase">
+                    {i18n.language === 'az' ? 'Ödəniş Üsulu' : i18n.language === 'ru' ? 'Тип оплаты' : 'Payment Method'}
+                  </label>
+                  {detectSalePaymentMeta(saleInfo, activeSale.notes || '').paymentKey === '__keep__' && (
+                    <p className="text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                      {i18n.language === 'az'
+                        ? `Mövcud ödəniş (${saleInfo.paymentMethod}) saxlanıla və ya aşağıdan yenisinə dəyişdirilə bilər.`
+                        : `Текущий тип оплаты (${saleInfo.paymentMethod}) можно оставить или переключить ниже.`}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap gap-1.5">
+                    {detectSalePaymentMeta(saleInfo, activeSale.notes || '').paymentKey === '__keep__' && (
+                      <button
+                        type="button"
+                        onClick={() => setEditPaymentKey('__keep__')}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+                          editPaymentKey === '__keep__'
+                            ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                            : 'bg-white text-amber-800 border-amber-200 hover:border-amber-400'
+                        }`}
+                      >
+                        {saleInfo.paymentMethod} ({i18n.language === 'az' ? 'dəyişmə' : 'не менять'})
+                      </button>
+                    )}
+                    {EDITABLE_PAYMENT_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        onClick={() => {
+                          setEditPaymentKey(opt.key);
+                          if (opt.key === 'birmarket') {
+                            setEditChannel('Birmarket');
+                          }
+                        }}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+                          editPaymentKey === opt.key
+                            ? 'bg-purple-600 text-white border-purple-600 shadow-xs'
+                            : 'bg-white text-gray-700 border-purple-200 hover:border-purple-400'
+                        }`}
+                      >
+                        {i18n.language === 'ru' ? opt.ru : i18n.language === 'en' ? opt.en : opt.az}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Credit Bank & Months options */}
+                  {editPaymentKey === 'credit' && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-white/90 p-3 rounded-xl border border-purple-200 mt-2">
+                      <div>
+                        <label className="block text-[10px] font-bold text-gray-500 uppercase mb-1">
+                          {i18n.language === 'az' ? 'Kredit Bankı / Təşkilat' : 'Банк / Кредитная организация'}
+                        </label>
+                        <select
+                          value={editBank}
+                          onChange={(e) => setEditBank(e.target.value)}
+                          className="w-full bg-purple-50/50 border border-purple-200 rounded-lg px-2.5 py-2 text-xs font-bold text-gray-900 focus:outline-none focus:border-purple-600"
+                        >
+                          {Array.from(new Set([...EDITABLE_BANK_LIST, ...(saleInfo.bank ? [saleInfo.bank] : [])])).map((b) => (
+                            <option key={b} value={b}>{b}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold text-gray-500 uppercase mb-1">
+                          {i18n.language === 'az' ? 'Müddət (ay, istəyə bağlı)' : 'Срок (мес., необязательно)'}
+                        </label>
+                        <input
+                          type="number"
+                          min="1"
+                          max="60"
+                          placeholder="12"
+                          value={editMonths}
+                          onChange={(e) => setEditMonths(e.target.value)}
+                          className="w-full bg-purple-50/50 border border-purple-200 rounded-lg px-2.5 py-2 text-xs font-bold text-gray-900 focus:outline-none focus:border-purple-600"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Split Payment amounts */}
+                  {editPaymentKey === 'split' && (
+                    <div className="bg-white/90 p-3 rounded-xl border border-purple-200 mt-2 space-y-2.5">
+                      <div className="flex items-center justify-between text-[11px] font-bold">
+                        <span className="text-purple-900">
+                          {i18n.language === 'az' ? 'Məbləğ bölgüsü' : 'Разбивка оплаты'}
+                        </span>
+                        <span className="text-gray-600">
+                          {i18n.language === 'az' ? 'Çek cəmi:' : 'Сумма чека:'}{' '}
+                          <strong className="text-emerald-700">
+                            ₼{(linkedReceiptTotal != null ? linkedReceiptTotal : saleInfo.totalAmount).toFixed(2)}
+                          </strong>
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <div>
+                          <label className="block text-[10px] font-bold text-gray-500 uppercase mb-1">
+                            {i18n.language === 'az' ? 'Nağd (₼)' : 'Наличные (₼)'}
+                          </label>
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            value={editSplitCash}
+                            onChange={(e) => setEditSplitCash(e.target.value)}
+                            className="w-full bg-purple-50/50 border border-purple-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-gray-900 focus:outline-none focus:border-purple-600"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold text-gray-500 uppercase mb-1">
+                            {i18n.language === 'az' ? 'Kartdan karta (₼)' : 'С карты на карту (₼)'}
+                          </label>
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            value={editSplitCard}
+                            onChange={(e) => setEditSplitCard(e.target.value)}
+                            className="w-full bg-purple-50/50 border border-purple-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-gray-900 focus:outline-none focus:border-purple-600"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold text-gray-500 uppercase mb-1">
+                            {i18n.language === 'az' ? 'POS Terminal (₼)' : 'POS-терминал (₼)'}
+                          </label>
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            value={editSplitTerminal}
+                            onChange={(e) => setEditSplitTerminal(e.target.value)}
+                            className="w-full bg-purple-50/50 border border-purple-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-gray-900 focus:outline-none focus:border-purple-600"
+                          />
+                        </div>
+                      </div>
+                      <div className="text-[11px] font-bold text-right text-gray-600">
+                        {i18n.language === 'az' ? 'Daxil edilən cəm:' : 'Итого введено:'}{' '}
+                        <span className={
+                          Math.abs(((parseFloat(editSplitCash) || 0) + (parseFloat(editSplitCard) || 0) + (parseFloat(editSplitTerminal) || 0)) - (linkedReceiptTotal != null ? linkedReceiptTotal : saleInfo.totalAmount)) <= 0.05
+                            ? 'text-emerald-700'
+                            : 'text-rose-600'
+                        }>
+                          ₼{((parseFloat(editSplitCash) || 0) + (parseFloat(editSplitCard) || 0) + (parseFloat(editSplitTerminal) || 0)).toFixed(2)}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="pt-2.5 border-t border-purple-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <p className="text-[11px] text-purple-900 font-medium leading-relaxed">
+                    {i18n.language === 'az'
+                      ? `ℹ️ Çekin tarixi (${formattedDate}, ${formattedTime}) və anbar qalığı dəyişməyəcək; kassa və Z-hesabat avtomatik yenilənəcək.`
+                      : `ℹ️ Дата чека (${formattedDate}, ${formattedTime}) и остатки не изменятся; касса и Z-отчёт пересчитаются автоматически.`}
+                  </p>
+                  <div className="flex items-center gap-2 self-end sm:self-auto">
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingMeta(false)}
+                      className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-gray-600 hover:bg-gray-200/60 transition-colors"
+                    >
+                      {i18n.language === 'az' ? 'Ləğv et' : 'Отмена'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingMeta}
+                      onClick={handleSavePaymentAndChannel}
+                      className="px-4 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold shadow-md shadow-purple-500/20 flex items-center gap-1.5 disabled:opacity-50"
+                    >
+                      {savingMeta ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                      <span>{i18n.language === 'az' ? 'Yadda Saxla' : 'Сохранить'}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* 4. Notes Section (if cleanNote exists) */}
             {saleInfo.cleanNote && (
               <div className="bg-amber-50/50 border border-amber-200/60 rounded-xl p-3.5">
@@ -1286,19 +1910,19 @@ const SaleDetailModal = ({
             {/* Raw System Log note preview */}
             <div className="bg-gray-50 border border-gray-100 rounded-lg p-2.5 text-[10px] font-mono text-gray-500 break-words">
               <span className="font-bold text-gray-700 uppercase mr-1">Sistem jurnalı:</span>
-              {sale.notes || '—'}
+              {activeSale.notes || '—'}
             </div>
 
           </div>
 
           {/* Modal Footer */}
-          <div className="bg-gray-50/80 border-t border-gray-100 px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3 shrink-0">
+          <div className="bg-gray-50/80 border-t border-gray-100 px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3 shrink-0 flex-wrap">
             <div>
               {canDelete && (
                 <button
                   type="button"
                   onClick={() => {
-                    onDelete(sale);
+                    onDelete(activeSale);
                     onClose();
                   }}
                   className="px-3.5 py-2 rounded-xl text-xs font-bold text-red-600 hover:text-red-700 hover:bg-red-50 border border-red-200 transition-colors flex items-center gap-1.5"
@@ -1309,11 +1933,25 @@ const SaleDetailModal = ({
               )}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              {canEditSaleMeta && saleInfo.status !== 'refunded' && (
+                <button
+                  type="button"
+                  onClick={handleStartEditMeta}
+                  className="px-3.5 py-2 rounded-xl text-xs font-bold text-purple-700 hover:text-purple-800 bg-purple-50 hover:bg-purple-100 border border-purple-200 transition-all flex items-center gap-1.5 active:scale-95 shadow-sm"
+                >
+                  <CreditCard className="w-3.5 h-3.5 text-purple-600" />
+                  <span>{i18n.language === 'az' ? 'Kanal / Ödəniş' : i18n.language === 'ru' ? 'Канал / Оплата' : 'Channel / Payment'}</span>
+                </button>
+              )}
+
               {saleInfo.status !== 'refunded' && (
                 <button
                   type="button"
-                  onClick={handleStartEditDiscount}
+                  onClick={() => {
+                    setIsEditingMeta(false);
+                    handleStartEditDiscount();
+                  }}
                   className="px-3.5 py-2 rounded-xl text-xs font-bold text-blue-700 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 transition-all flex items-center gap-1.5 active:scale-95 shadow-sm"
                 >
                   <Edit2 className="w-3.5 h-3.5 text-blue-600" />
@@ -1326,7 +1964,7 @@ const SaleDetailModal = ({
                   type="button"
                   onClick={() => {
                     onClose();
-                    onOpenReturnModal(sale);
+                    onOpenReturnModal(activeSale);
                   }}
                   className="px-3.5 py-2 rounded-xl text-xs font-bold text-amber-700 hover:text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition-all flex items-center gap-1.5 active:scale-95 shadow-sm"
                 >

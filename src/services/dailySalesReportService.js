@@ -855,9 +855,9 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
 
         groupMethod = p.paymentMethod;
         if (p.channel) groupChannel = p.channel;
-        if (p.splitCash) groupSplitCash += p.splitCash;
-        if (p.splitCard) groupSplitCard += p.splitCard;
-        if (p.splitCredit) groupSplitCredit += p.splitCredit;
+        if (p.splitCash) groupSplitCash = Math.max(groupSplitCash, p.splitCash);
+        if (p.splitCard) groupSplitCard = Math.max(groupSplitCard, p.splitCard);
+        if (p.splitCredit) groupSplitCredit = Math.max(groupSplitCredit, p.splitCredit);
         if (p.customerName) groupCust = p.customerName;
         if (p.advanceAmount) groupAdvAmt = p.advanceAmount;
         if (p.advanceRecipient) groupAdvRecip = p.advanceRecipient;
@@ -3254,9 +3254,9 @@ export const downloadDailySalesReportExcel = async (data, businessInfo = {}, opt
         nKredit = Number(t.splitDetails.credit || 0);
       } else if (method.includes('terminal') || method.includes('pos')) {
         nTerminal = Number(t.total || 0);
-      } else if (method.includes('kredit') || method.includes('tamkart') || method.includes('birbank') || method.includes('birkart') || method.includes('abb') || method.includes('kapital')) {
+      } else if (method.includes('kredit') || method.includes('birmarket') || method.includes('tamkart') || method.includes('birbank') || method.includes('birkart') || method.includes('abb') || method.includes('kapital')) {
         nKredit = Number(t.total || 0);
-      } else if (method.includes('kart') || method.includes('card')) {
+      } else if (method.includes('kart') || method.includes('card') || method.includes('köçürmə') || method.includes('kocurme') || method.includes('transfer')) {
         nKart = Number(t.total || 0);
       } else if (method.includes('borc') || method.includes('nisyə') || method.includes('usta')) {
         nBorcUsta = Number(t.total || 0);

@@ -66,6 +66,13 @@ export const PERMISSION_DEFINITIONS = [
     en: 'View history'
   },
   {
+    key: 'canEditSalePaymentAndChannel',
+    group: 'audit',
+    az: 'Satışdan sonra ödəniş növünü və satış kanalını dəyişmək',
+    ru: 'Изменять тип оплаты и канал продаж после продажи',
+    en: 'Edit payment method & sales channel after sale'
+  },
+  {
     key: 'canDeleteHistory',
     group: 'audit',
     az: 'Tarixçədən satış və ya əməliyyat silmək',
@@ -143,7 +150,8 @@ export function getDefaultRolePermissions(role) {
     return {
       ...ALL_TRUE_PERMS,
       canViewCostPrices: false,
-      canDeleteHistory: false
+      canDeleteHistory: false,
+      canEditSalePaymentAndChannel: false
     };
   }
 
