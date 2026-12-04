@@ -16,7 +16,8 @@ export type PermissionKey =
   | 'canViewReports'
   | 'canViewCostPrices'
   | 'canManageClientsAndDebts'
-  | 'canManageSettingsAndStaff';
+  | 'canManageSettingsAndStaff'
+  | 'canEditSalePaymentAndChannel';
 
 export const PERMISSION_KEYS: PermissionKey[] = [
   'canSellProducts',
@@ -32,6 +33,7 @@ export const PERMISSION_KEYS: PermissionKey[] = [
   'canViewCostPrices',
   'canManageClientsAndDebts',
   'canManageSettingsAndStaff',
+  'canEditSalePaymentAndChannel',
 ];
 
 export type RolePermissionsMap = Record<string, any>;
@@ -50,6 +52,7 @@ const ALL_TRUE: Record<PermissionKey, boolean> = {
   canViewCostPrices: true,
   canManageClientsAndDebts: true,
   canManageSettingsAndStaff: true,
+  canEditSalePaymentAndChannel: true,
 };
 
 const ALL_FALSE: Record<PermissionKey, boolean> = {
@@ -66,6 +69,7 @@ const ALL_FALSE: Record<PermissionKey, boolean> = {
   canViewCostPrices: false,
   canManageClientsAndDebts: false,
   canManageSettingsAndStaff: false,
+  canEditSalePaymentAndChannel: false,
 };
 
 export function getDefaultRolePermissions(role?: string): Record<PermissionKey, boolean> {
@@ -143,7 +147,21 @@ export function resolveMobileEffectivePermissions(
   currentStaff: StaffMember | 'owner' | null,
   rolePermissionsMap: RolePermissionsMap = {}
 ): StaffPermissions {
-  if (!currentStaff || currentStaff === 'owner') {
+  if (!currentStaff) {
+    return {
+      ...ALL_FALSE,
+      canViewSupplier: false,
+      canViewStockStats: false,
+      isOwnerOrAdmin: false,
+      isManager: false,
+      isStoreman: false,
+      isCashier: false,
+      isHeadCashier: false,
+      isMaster: false,
+    };
+  }
+
+  if (currentStaff === 'owner') {
     return {
       ...ALL_TRUE,
       canViewSupplier: true,
@@ -210,10 +228,10 @@ export function resolveMobileEffectivePermissions(
     canViewStockStats: isOwnerOrAdmin || resolved.canViewCostPrices || resolved.canViewReports,
     isOwnerOrAdmin,
     isManager,
-    isStoreman: roleLower === 'storeman',
-    isCashier: roleLower === 'cashier' || roleLower === 'kreditor',
+    isStoreman: roleLower === 'storeman' || roleLower === 'anbardar',
+    isCashier: roleLower === 'cashier' || roleLower === 'kassir' || roleLower === 'kreditor',
     isHeadCashier: roleLower === 'baş kassir',
-    isMaster: roleLower === 'master',
+    isMaster: roleLower === 'master' || roleLower === 'usta',
   };
 }
 

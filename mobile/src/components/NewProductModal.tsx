@@ -13,6 +13,7 @@ import {
 import { X, Barcode, Sparkles, Check, Plus, RotateCcw, ChevronDown, Folder } from 'lucide-react-native';
 import { Product, Category, ProductAttribute } from '../types';
 import { productService, getActiveUserId } from '../services/productService';
+import { getLocalDateStr } from '../services/openingCashService';
 import { supabase } from '../config/supabase';
 import { ProductCharacteristicsSection } from './ProductCharacteristicsSection';
 import { CategoryPickerModal } from './CategoryPickerModal';
@@ -56,7 +57,7 @@ export const NewProductModal: React.FC<NewProductModalProps> = ({
 
   const cachedProducts = useMemo(() => {
     return productService.getCachedProducts() || [];
-  }, []);
+  }, [visible]);
 
   const hierarchicalCategories = useMemo(() => {
     return formatCategoriesHierarchically(categories);
@@ -74,7 +75,10 @@ export const NewProductModal: React.FC<NewProductModalProps> = ({
 
   useEffect(() => {
     if (visible) {
-      if (initialBarcode) setBarcode(initialBarcode);
+      setBarcode(initialBarcode || '');
+      setSelectedCategoryId('');
+      setCriticalStock('5');
+      setFactoryCurrency('USD');
       setIsSecondHand(false);
       setSellerName('');
       setSellerPhone('');
@@ -138,7 +142,7 @@ export const NewProductModal: React.FC<NewProductModalProps> = ({
         if (expenseAmt > 0) {
           try {
             const userId = await getActiveUserId();
-            const todayStr = new Date().toISOString().split('T')[0];
+            const todayStr = getLocalDateStr();
             let sellerInfo = '';
             if (sellerName.trim()) sellerInfo += ` [Satan: ${sellerName.trim()}]`;
             if (sellerPhone.trim()) sellerInfo += ` [Tel: ${sellerPhone.trim()}]`;
@@ -236,7 +240,8 @@ export const NewProductModal: React.FC<NewProductModalProps> = ({
                   value={barcode}
                   onChangeText={setBarcode}
                   placeholder="EAN-13 barkod və ya artikul"
-                  keyboardType="numeric"
+                  keyboardType="default"
+                  autoCapitalize="characters"
                 />
                 {onOpenScanner && (
                   <TouchableOpacity style={styles.scanBtn} onPress={onOpenScanner}>

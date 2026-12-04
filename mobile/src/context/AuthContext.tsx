@@ -1,9 +1,12 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../config/supabase';
 import { User, Session } from '@supabase/supabase-js';
 import { StaffMember, StaffPermissions } from '../types';
 import { staffService } from '../services/staffService';
 import { fetchMobileRolePermissionsMap, RolePermissionsMap } from '../services/permissionsService';
+import { productService } from '../services/productService';
+import { movementService } from '../services/movementService';
 
 export interface UserProfile {
   id: string;
@@ -35,7 +38,7 @@ interface AuthContextType {
   refreshStaffList: () => Promise<void>;
 }
 
-const defaultPermissions: StaffPermissions = staffService.computePermissions('owner', {});
+const defaultPermissions: StaffPermissions = staffService.computePermissions(null, {});
 
 const AuthContext = createContext<AuthContextType>({
   user: null,
@@ -68,6 +71,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isStaffLocked, setIsStaffLocked] = useState(false);
   const [staffList, setStaffList] = useState<StaffMember[]>([]);
   const [rolePermissionsMap, setRolePermissionsMap] = useState<RolePermissionsMap>({});
+  const initInFlightRef = useRef<{ userId: string; promise: Promise<void> } | null>(null);
+
+  const clearLocalSessionCaches = async () => {
+    productService.invalidateCache();
+    await productService.clearStoredWarehouse();
+    movementService.invalidateCache();
+    try {
+      await AsyncStorage.multiRemove(['@merkez_rentals_cache_v1', '@merkez_custom_sales_channels']);
+    } catch (e) {}
+  };
 
   useEffect(() => {
     // Restore existing session
@@ -87,6 +100,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (currentSession?.user) {
         await initUserAndStaff(currentSession.user.id);
       } else {
+        await clearLocalSessionCaches();
         setProfile(null);
         setCurrentStaff(null);
         setStaffList([]);
@@ -102,31 +116,52 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const initUserAndStaff = async (userId: string) => {
-    try {
-      const [, list] = await Promise.all([
-        fetchProfile(userId),
-        fetchStaffList(userId),
-      ]);
-
-      // Check if there was a saved staff session
-      const saved = await staffService.loadSavedStaffSession();
-      if (saved) {
-        if (saved !== 'owner' && Array.isArray(list)) {
-          const fresh = list.find((s) => s.id === saved.id);
-          setCurrentStaff(fresh || saved);
-        } else {
-          setCurrentStaff(saved);
-        }
-        setIsStaffLocked(false);
-      } else {
-        // By default prompt who is working
-        setIsStaffLocked(true);
-      }
-    } catch (e) {
-      console.warn('initUserAndStaff error:', e);
-    } finally {
-      setLoading(false);
+    if (initInFlightRef.current && initInFlightRef.current.userId === userId) {
+      return initInFlightRef.current.promise;
     }
+
+    const task = (async () => {
+      try {
+        const [, list] = await Promise.all([
+          fetchProfile(userId),
+          fetchStaffList(userId),
+        ]);
+
+        // Check if there was a saved staff session
+        const saved = await staffService.loadSavedStaffSession();
+        if (saved) {
+          if (saved !== 'owner' && Array.isArray(list)) {
+            const fresh = list.find((s) => s.id === saved.id);
+            if (fresh) {
+              setCurrentStaff(fresh);
+              setIsStaffLocked(false);
+            } else {
+              // Deleted or deactivated staff must be locked out immediately
+              setCurrentStaff(null);
+              await staffService.saveCurrentStaffSession(null);
+              setIsStaffLocked(true);
+            }
+          } else {
+            setCurrentStaff(saved);
+            setIsStaffLocked(false);
+          }
+        } else {
+          // By default prompt who is working
+          setCurrentStaff(null);
+          setIsStaffLocked(true);
+        }
+      } catch (e) {
+        console.warn('initUserAndStaff error:', e);
+      } finally {
+        if (initInFlightRef.current?.userId === userId) {
+          initInFlightRef.current = null;
+        }
+        setLoading(false);
+      }
+    })();
+
+    initInFlightRef.current = { userId, promise: task };
+    return task;
   };
 
   const fetchProfile = async (userId: string) => {
@@ -139,7 +174,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (data) {
         setProfile(data);
-        const permMap = await fetchMobileRolePermissionsMap(data.business_id || userId, data);
+        const permMap = await fetchMobileRolePermissionsMap((data as any).tenant_id || data.business_id || userId, data);
         setRolePermissionsMap(permMap || {});
       } else {
         const permMap = await fetchMobileRolePermissionsMap(userId, null);
@@ -156,7 +191,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setCurrentStaff((prev) => {
       if (prev && prev !== 'owner') {
         const fresh = list.find((s) => s.id === prev.id);
-        return fresh || prev;
+        if (!fresh) {
+          staffService.saveCurrentStaffSession(null);
+          setIsStaffLocked(true);
+          return null;
+        }
+        return fresh;
       }
       return prev;
     });
@@ -198,12 +238,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const logout = async () => {
     try {
       await staffService.saveCurrentStaffSession(null);
+      await clearLocalSessionCaches();
       await supabase.auth.signOut();
       setSession(null);
       setUser(null);
       setProfile(null);
       setCurrentStaff(null);
       setStaffList([]);
+      setRolePermissionsMap({});
       setIsStaffLocked(false);
     } catch (e) {
       console.error('Logout error:', e);

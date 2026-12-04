@@ -64,18 +64,16 @@ export const ProductDetailsModal: React.FC<ProductDetailsModalProps> = ({
   canViewSupplier = true,
   isAdmin = true,
 }) => {
-  if (!visible || !product || !isAdmin) return null;
-
   const [saving, setSaving] = useState(false);
-  const [nameInput, setNameInput] = useState(product.name || '');
-  const [stockInput, setStockInput] = useState(String(product.stock_quantity));
-  const [priceInput, setPriceInput] = useState(String(product.sale_price ?? product.price ?? 0));
-  const [costInput, setCostInput] = useState(String(product.purchase_price ?? 0));
-  const [factoryPriceInput, setFactoryPriceInput] = useState(String(product.factory_price ?? ''));
+  const [nameInput, setNameInput] = useState(product?.name || '');
+  const [stockInput, setStockInput] = useState(String(product?.stock_quantity ?? 0));
+  const [priceInput, setPriceInput] = useState(String(product?.sale_price ?? product?.price ?? 0));
+  const [costInput, setCostInput] = useState(String(product?.purchase_price ?? 0));
+  const [factoryPriceInput, setFactoryPriceInput] = useState(String(product?.factory_price ?? ''));
   const [factoryCurrency, setFactoryCurrency] = useState<'AZN' | 'USD' | 'UAN' | 'TRY'>('USD');
   const [currencyPickerOpen, setCurrencyPickerOpen] = useState(false);
   const [attributes, setAttributes] = useState<ProductAttribute[]>([]);
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(product.category_id || null);
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(product?.category_id || null);
   const [categoryPickerVisible, setCategoryPickerVisible] = useState(false);
   const [categorySearch, setCategorySearch] = useState('');
 
@@ -83,11 +81,11 @@ export const ProductDetailsModal: React.FC<ProductDetailsModalProps> = ({
     return categories && categories.length > 0
       ? categories
       : productService.getCachedCategories() || [];
-  }, [categories]);
+  }, [categories, visible]);
 
   const allProducts = useMemo(() => {
     return productService.getCachedProducts() || [];
-  }, []);
+  }, [visible]);
 
   useEffect(() => {
     if (product) {
@@ -135,11 +133,11 @@ export const ProductDetailsModal: React.FC<ProductDetailsModalProps> = ({
       const found = allCategories.find((c: any) => c.id === selectedCategoryId);
       if (found?.name) return found.name;
     }
-    if (product.category && product.category.trim() && product.category !== 'Kateqoriyasız') {
+    if (product?.category && product.category.trim() && product.category !== 'Kateqoriyasız') {
       return product.category;
     }
     return 'Kateqoriyasız';
-  }, [selectedCategoryId, allCategories, product.category]);
+  }, [selectedCategoryId, allCategories, product?.category]);
 
   const currentCategoryColor = useMemo(() => {
     if (selectedCategoryId) {
@@ -154,6 +152,8 @@ export const ProductDetailsModal: React.FC<ProductDetailsModalProps> = ({
     const q = categorySearch.toLowerCase().trim();
     return allCategories.filter((c) => c.name.toLowerCase().includes(q));
   }, [allCategories, categorySearch]);
+
+  if (!visible || !product || !isAdmin) return null;
 
   const handleQuickStockDelta = async (delta: number) => {
     const current = Number(product.stock_quantity) || 0;
@@ -191,6 +191,12 @@ export const ProductDetailsModal: React.FC<ProductDetailsModalProps> = ({
       const updatedData: Partial<Product> = {
         id: product.id,
         name: isAdmin && trimmedName ? trimmedName : product.name,
+        barcode: product.barcode,
+        supplier_id: product.supplier_id,
+        critical_stock: product.critical_stock,
+        unit: product.unit,
+        warehouse_id: product.warehouse_id,
+        image_url: product.image_url,
         category_id: selectedCategoryId || undefined,
         stock_quantity: parseFloat(stockInput) || 0,
         sale_price: parseFloat(priceInput) || 0,

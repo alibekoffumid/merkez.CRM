@@ -51,6 +51,27 @@ export interface ProcessSaleOptions {
   sellerName?: string;
 }
 
+function resolveCartItemPrice(item: POSCartItem): number {
+  if (item.isGift) return 0;
+  if (item.customPrice !== undefined && item.customPrice !== null) return item.customPrice;
+  const base = Number(item.product.sale_price ?? item.product.price ?? 0);
+  if (item.discount && item.discount > 0) {
+    if (item.discountType === 'percent') {
+      return Math.max(0, base * (1 - item.discount / 100));
+    }
+    return Math.max(0, base - item.discount);
+  }
+  if (item.product.discount_value && item.product.discount_value > 0) {
+    if (item.product.discount_type === 'percent') {
+      return Math.max(0, base * (1 - item.product.discount_value / 100));
+    }
+    if (item.product.discount_type === 'fixed') {
+      return Math.max(0, base - item.product.discount_value);
+    }
+  }
+  return base;
+}
+
 export const salesService = {
   async processSale(
     items: POSCartItem[],
@@ -66,8 +87,7 @@ export const salesService = {
     total: number;
     discountAmount: number;
   }> {
-    const { data: userData } = await supabase.auth.getUser();
-    const userId = userData?.user?.id;
+    const userId = await getActiveUserId();
     const saleId = `SALE-${Date.now().toString().slice(-6)}`;
     let createdSaleId: string | undefined;
 
@@ -99,9 +119,9 @@ export const salesService = {
       discountValue = discountAmount;
     }
 
-    // 1. Calculate totals
+    // 1. Calculate totals (matching POSScreen.getItemEffectivePrice)
     const subtotal = items.reduce((sum, item) => {
-      const price = item.isGift ? 0 : (item.customPrice ?? item.product.sale_price ?? item.product.price ?? 0);
+      const price = resolveCartItemPrice(item);
       return sum + price * item.quantity;
     }, 0);
 
@@ -129,16 +149,16 @@ export const salesService = {
         const bc = (i.product.barcode || '').trim();
         if (bc && userId) {
           try {
-            const { data: matchingProd } = await supabase
+            const { data: matchingProds } = await supabase
               .from('products')
               .select('id')
               .eq('user_id', userId)
               .eq('warehouse_id', activeWarehouseId)
               .eq('barcode', bc)
               .eq('is_deleted', false)
-              .maybeSingle();
-            if (matchingProd?.id) {
-              targetProductId = matchingProd.id;
+              .limit(1);
+            if (matchingProds && matchingProds[0]?.id) {
+              targetProductId = matchingProds[0].id;
             }
           } catch (e) {
             console.warn('Could not map product to active warehouse:', e);
@@ -157,19 +177,19 @@ export const salesService = {
 
     if (paymentMethod === 'CREDIT' && creditDetails) {
       channelPrefix = `[Kanal: ${salesChannel || 'Mağaza'}] [Bank: ${creditDetails.bank}] `;
-      saleDetailsNote = `Kredit Satışı (${creditDetails.bank} - ${creditDetails.months} ay): Müqavilə: ₼${creditDetails.contractTotal.toFixed(2)}, Aylıq: ₼${creditDetails.monthlyPayment.toFixed(2)}, Faiz: ${creditDetails.markupPercent.toFixed(1)}%`;
+      saleDetailsNote = `Kredit Satışı (${creditDetails.bank} - ${creditDetails.months} ay): Müqavilə: ₼${creditDetails.contractTotal.toFixed(2)}, Aylıq: ₼${creditDetails.monthlyPayment.toFixed(2)}, Faiz: ${creditDetails.markupPercent.toFixed(1)}% (Ödəniş: Kredit)`;
     } else if (paymentMethod === 'BIRMARKET') {
       channelPrefix = '[Kanal: Birmarket] ';
       const cat = birmarketDetails?.category || 'Alətlər';
       const gross = birmarketDetails?.grossAmount ?? birmarketGross;
       const profit = birmarketDetails?.pureProfit ?? netSaleBase;
       const noComSuffix = birmarketDetails?.noCommission ? ' - Komissiyasız' : '';
-      saleDetailsNote = `Satış (${cat}${noComSuffix}): Kassaya/Saytda: ₼${gross.toFixed(2)}, Mənfəət: ₼${profit.toFixed(2)}`;
+      saleDetailsNote = `Satış (${cat}${noComSuffix}): Kassaya/Saytda: ₼${gross.toFixed(2)}, Mənfəət: ₼${profit.toFixed(2)} (Ödəniş: Birmarket)`;
     } else if (paymentMethod === 'SPLIT' && splitDetails) {
       const spCredit = splitDetails.credit > 0
         ? `, Kredit: ₼${splitDetails.credit.toFixed(2)} (${splitDetails.creditBank} - ${splitDetails.creditMonths} ay, Müqavilə: ₼${(splitDetails.creditContract || 0).toFixed(2)})`
         : '';
-      saleDetailsNote = `POS Satış #${saleId} [Qarışıq: Nağd: ₼${splitDetails.cash.toFixed(2)}, Kartdan karta: ₼${splitDetails.card.toFixed(2)}, POS Terminal: ₼${splitDetails.terminal.toFixed(2)}${spCredit}]`;
+      saleDetailsNote = `POS Satış #${saleId} (Ödəniş: Qarışıq) [Qarışıq: Nağd: ₼${splitDetails.cash.toFixed(2)}, Kartdan karta: ₼${splitDetails.card.toFixed(2)}, POS Terminal: ₼${splitDetails.terminal.toFixed(2)}${spCredit}]`;
       if (splitDetails.credit > 0 && splitDetails.creditBank) {
         channelPrefix = `[Kanal: ${salesChannel || 'Mağaza'}] [Bank: ${splitDetails.creditBank}] `;
       } else {
@@ -223,6 +243,37 @@ export const salesService = {
       fullNote += ` [Satıcı: ${sellerName.trim()}]`;
     }
 
+    const nonGiftGrossTotal = items.reduce((sum, it) => {
+      if (it?.isGift) return sum;
+      return sum + resolveCartItemPrice(it) * Number(it?.quantity || 1);
+    }, 0);
+    const nonGiftIndices = items.reduce<number[]>((acc, it, idx) => {
+      if (!it?.isGift) acc.push(idx);
+      return acc;
+    }, []);
+    const lastNonGiftIdx = nonGiftIndices.length > 0 ? nonGiftIndices[nonGiftIndices.length - 1] : -1;
+
+    // Pre-allocate cart-level discount proportionally once across non-gift items
+    const perItemAlloc = items.map((it, idx) => {
+      const q = Number(it?.quantity || 1);
+      const itPrice = it?.isGift ? 0 : resolveCartItemPrice(it);
+      const itGross = itPrice * q;
+      return { q, itPrice, itGross, itDiscount: 0, itNetTotal: itGross };
+    });
+    let allocatedCartDiscount = 0;
+    perItemAlloc.forEach((row, idx) => {
+      const it = items[idx];
+      if (!it?.isGift && discountAmount > 0 && nonGiftGrossTotal > 0) {
+        if (idx === lastNonGiftIdx) {
+          row.itDiscount = Math.max(0, Number((discountAmount - allocatedCartDiscount).toFixed(2)));
+        } else {
+          row.itDiscount = Number(((row.itGross / nonGiftGrossTotal) * discountAmount).toFixed(2));
+          allocatedCartDiscount += row.itDiscount;
+        }
+        row.itNetTotal = Math.max(0, Number((row.itGross - row.itDiscount).toFixed(2)));
+      }
+    });
+
     // Persist to retail_sales and retail_sale_items first so [SaleID: ...] links stock_dispatches
     try {
       if (userId) {
@@ -230,10 +281,10 @@ export const salesService = {
           .from('retail_sales')
           .insert([{
             user_id: userId,
-            total_amount: total,
+            total_amount: Number(netSaleBase.toFixed(2)),
             tax_amount: 0,
             payment_method: paymentMethod.toLowerCase(),
-            discount_amount: discountAmount,
+            discount_amount: Number(discountAmount.toFixed(2)),
             discount_type: discountType,
             is_hidden: false,
             created_at: new Date().toISOString(),
@@ -245,18 +296,22 @@ export const salesService = {
           createdSaleId = saleRow.id;
           fullNote += ` [SaleID: ${createdSaleId}]`;
           const saleItems = items.map((i, idx) => {
+            const alloc = perItemAlloc[idx];
             const basePrice = i.originalPrice ?? i.product.sale_price ?? i.product.price ?? 0;
-            const effPrice = i.isGift ? 0 : (i.customPrice ?? basePrice);
+            const netPerUnit = alloc.q > 0 ? Number((alloc.itNetTotal / alloc.q).toFixed(2)) : alloc.itPrice;
+            const totalItemDisc = i.isGift
+              ? basePrice * alloc.q
+              : Number(Math.max(0, basePrice * alloc.q - alloc.itNetTotal).toFixed(2));
             return {
               sale_id: saleRow.id,
               product_id: dispatchItems[idx]?.productId || i.product.id,
               product_name: i.isGift ? `[🎁 Hədiyyə] ${i.product.name}` : i.product.name,
               quantity: i.quantity,
-              price_at_sale: effPrice,
+              price_at_sale: i.isGift ? 0 : netPerUnit,
               base_price: basePrice,
-              discount_amount: i.isGift ? basePrice * i.quantity : Math.max(0, basePrice - effPrice),
-              discount_type: i.isGift ? 'gift' : 'fixed',
-              total: effPrice * i.quantity,
+              discount_amount: totalItemDisc,
+              discount_type: i.isGift ? 'gift' : discountType,
+              total: i.isGift ? 0 : alloc.itNetTotal,
               created_at: new Date().toISOString(),
             };
           });
@@ -267,44 +322,23 @@ export const salesService = {
       console.warn('retail_sales sync optional write error:', retailErr);
     }
 
-    const nonGiftGrossTotal = items.reduce((sum, it) => {
-      if (it?.isGift) return sum;
-      const p = it?.customPrice ?? (it?.product?.sale_price ?? it?.product?.price ?? 0);
-      return sum + p * Number(it?.quantity || 1);
-    }, 0);
-    const nonGiftIndices = items.reduce<number[]>((acc, it, idx) => {
-      if (!it?.isGift) acc.push(idx);
-      return acc;
-    }, []);
-    const lastNonGiftIdx = nonGiftIndices.length > 0 ? nonGiftIndices[nonGiftIndices.length - 1] : -1;
-    let allocatedDiscount = 0;
-
     const dispatchItemsWithNotes = dispatchItems.map((dItem, idx) => {
       const it = items[idx];
-      const itPrice = it?.isGift ? 0 : (it?.customPrice ?? (it?.product?.sale_price ?? it?.product?.price ?? 0));
-      const itGross = itPrice * Number(it?.quantity || 1);
-      let itDiscount = 0;
-      if (!it?.isGift && discountAmount > 0 && nonGiftGrossTotal > 0) {
-        if (idx === lastNonGiftIdx) {
-          itDiscount = Math.max(0, Number((discountAmount - allocatedDiscount).toFixed(2)));
-        } else {
-          itDiscount = Number(((itGross / nonGiftGrossTotal) * discountAmount).toFixed(2));
-          allocatedDiscount += itDiscount;
-        }
-      }
-      const itNetTotal = Math.max(0, Number((itGross - itDiscount).toFixed(2)));
-      const itDiscountTag = itDiscount > 0 ? ` [Endirim: ₼${itDiscount.toFixed(2)}]` : '';
+      const alloc = perItemAlloc[idx];
+      const itDiscountTag = alloc.itDiscount > 0 ? ` [Endirim: ₼${alloc.itDiscount.toFixed(2)}]` : '';
       const itNoteSuffix = it?.isGift
         ? ` [🎁 HƏDİYYƏ (Dəyəri: ₼${Number(it.originalPrice || it?.product?.price || 0).toFixed(2)})] [Qiymət: ₼0.00] [Məbləğ: ₼0.00]`
-        : ` [Qiymət: ₼${itPrice.toFixed(2)}]${itDiscountTag} [Məbləğ: ₼${itNetTotal.toFixed(2)}]`;
+        : ` [Qiymət: ₼${alloc.itPrice.toFixed(2)}]${itDiscountTag} [Məbləğ: ₼${alloc.itNetTotal.toFixed(2)}]`;
 
       return {
         ...dItem,
         note: `${fullNote}${itNoteSuffix}`,
+        discountAmount: it?.isGift ? 0 : alloc.itDiscount,
+        totalAmount: it?.isGift ? 0 : alloc.itNetTotal,
       };
     });
 
-    // Call recordDispatch with reason='sale' and discount fields
+    // Call recordDispatch with reason='sale' and per-item totals (no multi-item duplication)
     await movementService.recordDispatch(
       dispatchItemsWithNotes,
       'sale',
@@ -330,7 +364,8 @@ export const salesService = {
           query = query.ilike('name', parsedClientName);
         }
 
-        const { data: existingCust } = await query.maybeSingle();
+        const { data: custRows } = await query.limit(1);
+        const existingCust = Array.isArray(custRows) && custRows.length > 0 ? custRows[0] : null;
 
         const isCreditActive = (paymentMethod === 'CREDIT' && creditDetails) || (paymentMethod === 'SPLIT' && splitDetails && splitDetails.credit > 0);
         const cTotal = paymentMethod === 'CREDIT' ? (creditDetails?.contractTotal || 0) : (splitDetails?.creditContract || splitDetails?.credit || 0);
@@ -383,7 +418,7 @@ export const salesService = {
           : `Məhsul(lar): ${productNames} | Bank: ${cBank}, Müqavilə: ₼${cTotal.toFixed(2)}, Aylıq: ₼${cMonthly.toFixed(2)}, Faiz: ${cMarkup.toFixed(1)}%`;
 
         // 1. Log to customer_debts
-        await supabase.from('customer_debts').insert([{
+        const { error: debtErr } = await supabase.from('customer_debts').insert([{
           user_id: userId,
           customer_id: customerId,
           type: 'debt',
@@ -392,6 +427,7 @@ export const salesService = {
             ? `Qarışıq Satışda Kredit Payı (${cBank} - ${cMonths} ay) [${productNames}]: Müqavilə: ₼${cTotal.toFixed(2)}, Aylıq: ₼${cMonthly.toFixed(2)}, Faiz: ${cMarkup.toFixed(1)}%`
             : `Kredit (${cBank} - ${cMonths} ay) [${productNames}]: Müqavilə: ₼${cTotal.toFixed(2)}, Aylıq: ₼${cMonthly.toFixed(2)}, Faiz: ${cMarkup.toFixed(1)}%`
         }]);
+        if (debtErr) throw debtErr;
 
         // 2. Insert into customer_credits
         const { data: creditData, error: creditErr } = await supabase
@@ -409,8 +445,10 @@ export const salesService = {
           .select('id')
           .single();
 
+        if (creditErr) throw creditErr;
+
         // 3. Generate monthly installments
-        if (!creditErr && creditData?.id) {
+        if (creditData?.id) {
           const installmentsToInsert = [];
           for (let i = 1; i <= cMonths; i++) {
             const dueDate = new Date();
@@ -423,10 +461,12 @@ export const salesService = {
               status: 'unpaid'
             });
           }
-          await supabase.from('customer_credit_installments').insert(installmentsToInsert);
+          const { error: instErr } = await supabase.from('customer_credit_installments').insert(installmentsToInsert);
+          if (instErr) throw instErr;
         }
-      } catch (credErr) {
-        console.warn('Customer credit create error in salesService:', credErr);
+      } catch (credErr: any) {
+        console.error('Customer credit create error in salesService:', credErr);
+        throw new Error(credErr?.message || 'Kredit müqaviləsi yaradılarkən xəta baş verdi');
       }
     }
 
@@ -454,19 +494,19 @@ export const salesService = {
       const isCentralWh = isCentralWarehouseName((currentWh as any)?.name);
       const isAutoSend = (currentWh as any)?.auto_send_order !== false;
       if (isAutoSend && !isCentralWh && activeWarehouseId) {
-        const orderItems: WarehouseOrderItem[] = items.map((item) => {
-          const itemPrice = item.customPrice ?? item.product.sale_price ?? item.product.price ?? 0;
+        const orderItems: WarehouseOrderItem[] = items.map((item, idx) => {
+          const alloc = perItemAlloc[idx];
           return {
-            product_id: item.product.id,
+            product_id: dispatchItems[idx]?.productId || item.product.id,
             name: item.product.name,
             barcode: item.product.barcode || item.product.article_number || '',
             article: item.product.article_number || item.product.barcode || '',
             quantity: item.quantity,
             unit: item.product.unit || 'əd',
-            price: itemPrice,
-            total: item.isGift ? 0 : itemPrice * item.quantity,
+            price: alloc.itPrice,
+            total: item.isGift ? 0 : alloc.itNetTotal,
             channel: salesChannel || 'Mağaza',
-            saleRef: saleId ? `#SALE-${saleId}` : '',
+            saleRef: saleId ? (saleId.startsWith('SALE-') ? `#${saleId}` : `#SALE-${saleId}`) : '',
             sellerName: sellerName || '',
             date: new Date(),
           };

@@ -36,7 +36,7 @@ export const ReturnRentalModal: React.FC<ReturnRentalModalProps> = ({
   onClose,
   onSuccess,
 }) => {
-  const { currentStaff, user } = useAuth();
+  const { currentStaff, user, profile } = useAuth();
   const [loading, setLoading] = useState(false);
   const [conditionStatus, setConditionStatus] = useState<'GOOD' | 'DAMAGED'>('GOOD');
   const [conditionNotes, setConditionNotes] = useState('Saz vəziyyətdə təhvil alındı.');
@@ -66,8 +66,15 @@ export const ReturnRentalModal: React.FC<ReturnRentalModalProps> = ({
         conditionStatus,
         conditionNotes,
         returnedDeposit: refundAmount,
-        staffName: typeof currentStaff === 'object' && currentStaff ? currentStaff.name : typeof currentStaff === 'string' ? currentStaff : 'Mobil Kassir',
-        userId: user?.id,
+        staffName:
+          currentStaff === 'owner'
+            ? (profile?.full_name || 'Sahib')
+            : typeof currentStaff === 'object' && currentStaff
+            ? currentStaff.name
+            : typeof currentStaff === 'string'
+            ? currentStaff
+            : (profile?.full_name || 'Mobil Kassir'),
+        userId: user?.id || profile?.id,
       });
 
       Alert.alert(

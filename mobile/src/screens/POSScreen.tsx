@@ -713,6 +713,7 @@ export const POSScreen: React.FC<POSScreenProps> = ({
       setSplitCard('');
       setSplitTerminal('');
       setSplitCredit('');
+      setBirmarketCustomPrice('');
     } catch (e: any) {
       Alert.alert('Rəsmiləşdirmə xətası', e.message);
     } finally {
@@ -2130,6 +2131,7 @@ export const POSScreen: React.FC<POSScreenProps> = ({
           ...item.product,
           price: getItemEffectivePrice(item),
           sale_price: getItemEffectivePrice(item),
+          rentalQuantity: item.quantity,
         }))}
         onSuccess={() => {
           setRentModalVisible(false);

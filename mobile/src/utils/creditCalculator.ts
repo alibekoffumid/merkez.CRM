@@ -50,19 +50,21 @@ export function calculateCredit(
 ): CreditCalculationResult {
   const base = Math.max(0, amount);
   const exactMarkup = isZeroInterest ? 0 : (MARKUP_RATES[bank]?.[months] ?? 0);
-  const contractTotal = isZeroInterest ? base : Number((base * (1 + exactMarkup)).toFixed(2));
+  const contractTotal = isZeroInterest ? Number(base.toFixed(2)) : Number((base * (1 + exactMarkup)).toFixed(2));
   const interestAmount = isZeroInterest ? 0 : Number((contractTotal - base).toFixed(2));
   const markupPercent = exactMarkup * 100;
-  const monthlyPayment = months > 0 ? Number((Math.ceil(contractTotal) / months).toFixed(2)) : contractTotal;
+  const monthlyPayment = months > 0
+    ? (isZeroInterest ? Number((base / months).toFixed(2)) : Number((Math.ceil(contractTotal) / months).toFixed(2)))
+    : contractTotal;
   const bankSentAmount = isZeroInterest
-    ? Math.ceil(contractTotal)
+    ? contractTotal
     : (bank === 'Kapital Kredit 35'
         ? Math.ceil(base * 1.0575)
         : Math.ceil(contractTotal));
 
   const dBank = isZeroInterest ? 0 : (BANK_RATES[bank]?.[months] || 0);
   const grossAmount = isZeroInterest
-    ? Math.ceil(contractTotal)
+    ? contractTotal
     : (bank === 'Kapital Kredit 35'
         ? bankSentAmount
         : (bank.toLowerCase() === 'birkart' || bank.toLowerCase() === 'tamkart'

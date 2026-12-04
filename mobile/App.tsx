@@ -128,7 +128,14 @@ function MainApp() {
       // Count stocktake
       const prod = await productService.lookupByBarcode(barcode);
       if (prod) {
-        await productService.updateStock(prod.id, (prod.stock_quantity || 0) + 1);
+        try {
+          await productService.updateStock(prod.id, (prod.stock_quantity || 0) + 1);
+          productService.invalidateCache();
+        } catch (err: any) {
+          Alert.alert('Xəta', err?.message || 'Sayım yenilənə bilmədi');
+        }
+      } else {
+        Alert.alert('Məhsul tapılmadı', `${barcode} barkodu bazada qeydiyyatda deyil`);
       }
     } else {
       // Terminal: pass barcode to warehouse screen to open product details
@@ -176,7 +183,7 @@ function MainApp() {
     setCart((prev) =>
       prev.map((item) =>
         item.product.id === productId
-          ? { ...item, customPrice, discount, discountType }
+          ? { ...item, customPrice, discount, discountType, isGift: false }
           : item
       )
     );
@@ -246,7 +253,7 @@ function MainApp() {
 
         {(currentStaff === 'owner' || permissions.canViewReports) && loadedTabs.has('reports') && (
           <View style={[styles.screenTab, currentTab !== 'reports' && styles.screenHidden]}>
-            <ReportsScreen />
+            <ReportsScreen isActive={currentTab === 'reports'} />
           </View>
         )}
 

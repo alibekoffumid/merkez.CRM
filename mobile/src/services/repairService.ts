@@ -5,18 +5,40 @@ import { getActiveUserId } from './productService';
 export const repairService = {
   async getRepairs(): Promise<WarehouseRepair[]> {
     const userId = await getActiveUserId();
-    const { data, error } = await supabase
-      .from('warehouse_repairs')
-      .select('*, warehouse_masters(name)')
-      .eq('user_id', userId)
-      .order('created_at', { ascending: false });
+    if (!userId) return [];
 
-    if (error) {
-      console.warn('Could not load repairs:', error);
-      return [];
+    const step = 1000;
+    let from = 0;
+    let hasMore = true;
+    const allData: any[] = [];
+
+    while (hasMore) {
+      const { data, error } = await supabase
+        .from('warehouse_repairs')
+        .select('*, warehouse_masters(name)')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: true })
+        .range(from, from + step - 1);
+
+      if (error) {
+        console.warn('Could not load repairs:', error);
+        return allData.map((r: any) => ({
+          ...r,
+          master_name: r.warehouse_masters?.name || '',
+        }));
+      }
+
+      if (data && data.length > 0) {
+        allData.push(...data);
+        if (data.length < step) hasMore = false;
+        else from += step;
+      } else {
+        hasMore = false;
+      }
     }
 
-    return (data || []).map((r: any) => ({
+    return allData.map((r: any) => ({
       ...r,
       master_name: r.warehouse_masters?.name || '',
     }));
@@ -24,17 +46,36 @@ export const repairService = {
 
   async getMasters(): Promise<WarehouseMaster[]> {
     const userId = await getActiveUserId();
-    const { data, error } = await supabase
-      .from('warehouse_masters')
-      .select('*')
-      .eq('user_id', userId)
-      .order('name', { ascending: true });
+    if (!userId) return [];
 
-    if (error) {
-      console.warn('Could not load masters:', error);
-      return [];
+    const step = 1000;
+    let from = 0;
+    let hasMore = true;
+    const allData: any[] = [];
+
+    while (hasMore) {
+      const { data, error } = await supabase
+        .from('warehouse_masters')
+        .select('*')
+        .eq('user_id', userId)
+        .order('name', { ascending: true })
+        .order('id', { ascending: true })
+        .range(from, from + step - 1);
+
+      if (error) {
+        console.warn('Could not load masters:', error);
+        return allData;
+      }
+
+      if (data && data.length > 0) {
+        allData.push(...data);
+        if (data.length < step) hasMore = false;
+        else from += step;
+      } else {
+        hasMore = false;
+      }
     }
-    return data || [];
+    return allData;
   },
 
   async createRepair(repair: {
@@ -104,12 +145,15 @@ export const repairService = {
 
     if (error && (error.code === '42703' || error.message?.includes('quantity'))) {
       delete payload.quantity;
-      await supabase
+      const retry = await supabase
         .from('warehouse_repairs')
         .update(payload)
         .eq('id', repairId)
         .eq('user_id', userId);
+      error = retry.error;
     }
+
+    if (error) throw error;
   },
 
   async createMaster(name: string, phone?: string): Promise<WarehouseMaster> {

@@ -229,6 +229,7 @@ export interface StaffPermissions {
   canViewRepairsAndRentals: boolean;
   canManageClientsAndDebts: boolean;
   canManageSettingsAndStaff: boolean;
+  canEditSalePaymentAndChannel: boolean;
   isOwnerOrAdmin: boolean;
   isManager: boolean;
   isStoreman: boolean;

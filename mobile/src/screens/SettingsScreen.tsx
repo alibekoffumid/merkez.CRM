@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ManageStaffModal } from '../components/ManageStaffModal';
 import {
   View,
@@ -48,8 +49,13 @@ import {
   SavedPrinter,
   DEFAULT_PRINTER_CONFIG,
 } from '../services/receiptService';
+import { productService } from '../services/productService';
+import { movementService } from '../services/movementService';
+import { rentalService } from '../services/rentalService';
 import { useAuth } from '../context/AuthContext';
 import { PCGunScreen } from './PCGunScreen';
+
+const POS_PREFS_STORAGE_KEY = '@merkez_pos_prefs_v1';
 
 interface SettingsScreenProps {
   onBack?: () => void;
@@ -122,6 +128,20 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
       const list = await receiptService.getSavedPrinters();
       setPrinters(list);
+
+      const prefsRaw = await AsyncStorage.getItem(POS_PREFS_STORAGE_KEY);
+      if (prefsRaw) {
+        const parsedPrefs = JSON.parse(prefsRaw);
+        if (typeof parsedPrefs.autoPrintAfterSale === 'boolean') {
+          setAutoPrintAfterSale(parsedPrefs.autoPrintAfterSale);
+        }
+        if (typeof parsedPrefs.enableHaptics === 'boolean') {
+          setEnableHaptics(parsedPrefs.enableHaptics);
+        }
+        if (typeof parsedPrefs.autoOpenDrawerOnCash === 'boolean') {
+          setAutoOpenDrawerOnCash(parsedPrefs.autoOpenDrawerOnCash);
+        }
+      }
     } catch (e) {
       console.warn('Failed to load settings:', e);
     } finally {
@@ -393,8 +413,15 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         {
           text: 'Təmizlə',
           style: 'destructive',
-          onPress: () => {
-            Alert.alert('✅ Keş Təmizləndi', 'Lokal yaddaş və keş uğurla boşaldıldı.');
+          onPress: async () => {
+            try {
+              productService.invalidateCache();
+              movementService.invalidateCache();
+              await rentalService.clearCache();
+              Alert.alert('✅ Keş Təmizləndi', 'Lokal yaddaş və keş uğurla boşaldıldı.');
+            } catch {
+              Alert.alert('Xəta', 'Keş təmizlənərkən xəta baş verdi.');
+            }
           },
         },
       ]
@@ -582,9 +609,21 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
           <TouchableOpacity
             style={[styles.saveRequisitesBtn, { backgroundColor: '#D97706' }]}
-            onPress={() => {
-              Alert.alert('✅ Saxlanıldı', 'Kassa parametrləri uğurla yadda saxlanıldı.');
-              setActiveSection('menu');
+            onPress={async () => {
+              try {
+                await AsyncStorage.setItem(
+                  POS_PREFS_STORAGE_KEY,
+                  JSON.stringify({
+                    autoPrintAfterSale,
+                    enableHaptics,
+                    autoOpenDrawerOnCash,
+                  })
+                );
+                Alert.alert('✅ Saxlanıldı', 'Kassa parametrləri uğurla yadda saxlanıldı.');
+                setActiveSection('menu');
+              } catch {
+                Alert.alert('Xəta', 'Kassa parametrləri yadda saxlanıla bilmədi.');
+              }
             }}
           >
             <CheckCircle2 size={18} color="#fff" />
@@ -1242,25 +1281,27 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           <ChevronRight size={18} color="#9CA3AF" />
         </TouchableOpacity>
 
-        {/* Staff & Roles Management */}
-        <TouchableOpacity
-          style={styles.menuItemCard}
-          onPress={() => setShowStaffModal(true)}
-          activeOpacity={0.7}
-        >
-          <View style={[styles.menuItemIconBox, { backgroundColor: '#EEF2FF' }]}>
-            <Briefcase size={22} color="#4F46E5" />
-          </View>
-          <View style={styles.menuItemContent}>
-            <View style={styles.menuItemTopRow}>
-              <Text style={styles.menuItemTitle}>Heyət və Rollar (Personal)</Text>
+        {/* Staff & Roles Management (Restricted to admins / authorized roles) */}
+        {(permissions.canManageSettingsAndStaff || permissions.isOwnerOrAdmin) && (
+          <TouchableOpacity
+            style={styles.menuItemCard}
+            onPress={() => setShowStaffModal(true)}
+            activeOpacity={0.7}
+          >
+            <View style={[styles.menuItemIconBox, { backgroundColor: '#EEF2FF' }]}>
+              <Briefcase size={22} color="#4F46E5" />
             </View>
-            <Text style={styles.menuItemDesc}>
-              Əməkdaşları idarə edin, kateqoriya və vəzifə təyin edin
-            </Text>
-          </View>
-          <ChevronRight size={18} color="#9CA3AF" />
-        </TouchableOpacity>
+            <View style={styles.menuItemContent}>
+              <View style={styles.menuItemTopRow}>
+                <Text style={styles.menuItemTitle}>Heyət və Rollar (Personal)</Text>
+              </View>
+              <Text style={styles.menuItemDesc}>
+                Əməkdaşları idarə edin, kateqoriya və vəzifə təyin edin
+              </Text>
+            </View>
+            <ChevronRight size={18} color="#9CA3AF" />
+          </TouchableOpacity>
+        )}
 
         {/* Item 6: Switch Staff / PIN Lock */}
         <TouchableOpacity

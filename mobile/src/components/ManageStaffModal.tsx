@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Modal,
   View,
@@ -47,6 +47,7 @@ const AVAILABLE_ROLES: { role: StaffRole; label: string; desc: string }[] = [
   { role: 'Baş Kassir', label: 'Baş Kassir', desc: 'Baş kassa və maliyyə məsuliyyəti' },
   { role: 'Cashier', label: 'Kassir', desc: 'Kassa əməliyyatları və satış' },
   { role: 'Storeman', label: 'Anbardar', desc: 'Anbar qəbulu və hərəkətlər' },
+  { role: 'Master', label: 'Usta', desc: 'Təmir və servis mütəxəssisi' },
   { role: 'Manager', label: 'Menecer', desc: 'Məhsul və müştəri idarəçiliyi' },
   { role: 'Staff', label: 'İşçi', desc: 'Ümumi satış və heyət' },
 ];
@@ -103,6 +104,12 @@ export const ManageStaffModal: React.FC<ManageStaffModalProps> = ({ visible, onC
       return;
     }
 
+    const cleanPin = pin.replace(/\D/g, '');
+    if (cleanPin.length < 4 || cleanPin.length > 6) {
+      Alert.alert('Xəta', 'PIN kod 4–6 rəqəmdən ibarət olmalıdır');
+      return;
+    }
+
     try {
       setSaving(true);
       const userId = user?.id || (await getActiveUserId());
@@ -111,7 +118,7 @@ export const ManageStaffModal: React.FC<ManageStaffModalProps> = ({ visible, onC
           id: editingId || undefined,
           name: name.trim(),
           role: selectedRole,
-          pin: pin.trim() || '0000',
+          pin: cleanPin,
           phone: phone.trim() || undefined,
           status: 'Active',
         },
@@ -181,12 +188,12 @@ export const ManageStaffModal: React.FC<ManageStaffModalProps> = ({ visible, onC
                 placeholderTextColor="#9CA3AF"
               />
 
-              <Text style={styles.label}>PIN Kod (Kassaya giriş üçün) *</Text>
+              <Text style={styles.label}>PIN Kod (Kassaya giriş üçün, 4–6 rəqəm) *</Text>
               <TextInput
                 style={styles.input}
                 value={pin}
                 onChangeText={setPin}
-                placeholder="4 rəqəmli PIN (məs. 1234)"
+                placeholder="4-6 rəqəmli PIN (məs. 1234)"
                 placeholderTextColor="#9CA3AF"
                 keyboardType="numeric"
                 maxLength={6}

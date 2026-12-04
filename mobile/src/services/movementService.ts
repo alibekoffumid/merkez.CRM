@@ -40,6 +40,7 @@ export const movementService = {
     cachedDispatchesWarehouseId = null;
     cachedTransfers = null;
     cachedTransfersWarehouseId = null;
+    cachedDefaultWarehouseId = null;
   },
 
   getCachedData(): {
@@ -82,7 +83,8 @@ export const movementService = {
         }]);
 
       if (receiptErr) {
-        console.warn('Could not write to stock_receipts:', receiptErr);
+        console.error('Could not write to stock_receipts:', receiptErr);
+        throw new Error(receiptErr.message || 'Mədaxil qeydi yazıla bilmədi');
       }
 
       // 2. Increment stock quantity in products
@@ -112,17 +114,20 @@ export const movementService = {
           }
         }
 
-        await supabase
+        const { error: prodUpdErr } = await supabase
           .from('products')
           .update(updatePayload)
           .eq('id', item.productId)
           .eq('user_id', userId);
+        if (prodUpdErr) {
+          throw new Error(prodUpdErr.message || 'Məhsul qalığı yenilənə bilmədi');
+        }
       }
     }
   },
 
   async recordDispatch(
-    items: Array<{ productId: string; quantity: number; warehouseId?: string; note?: string }>,
+    items: Array<{ productId: string; quantity: number; warehouseId?: string; note?: string; discountAmount?: number; totalAmount?: number }>,
     reason: string = 'Mobil terminal ilə silinmə',
     notes?: string,
     warehouseId?: string,
@@ -147,11 +152,13 @@ export const movementService = {
         warehouse_id: itemWarehouseId || null,
       };
 
+      const effectiveDiscount = item.discountAmount !== undefined ? item.discountAmount : (discountAmount || 0);
+      const effectiveTotal = item.totalAmount !== undefined ? item.totalAmount : (totalAmount ?? null);
       const payloadWithDiscount = {
         ...basePayload,
-        discount_amount: discountAmount || 0,
+        discount_amount: effectiveDiscount,
         discount_type: discountType || 'fixed',
-        total_amount: totalAmount || null,
+        total_amount: effectiveTotal,
       };
 
       let { error: dispatchErr } = await supabase
@@ -180,7 +187,7 @@ export const movementService = {
       if (prod) {
         const curQty = Number(prod.stock_quantity || 0);
         const newQty = Math.max(0, curQty - item.quantity);
-        await supabase
+        const { error: prodUpdErr } = await supabase
           .from('products')
           .update({
             stock_quantity: newQty,
@@ -188,6 +195,9 @@ export const movementService = {
           })
           .eq('id', item.productId)
           .eq('user_id', userId);
+        if (prodUpdErr) {
+          throw new Error(prodUpdErr.message || 'Anbar qalığı yenilənə bilmədi');
+        }
       }
     }
   },
@@ -200,24 +210,43 @@ export const movementService = {
 
     try {
       const userId = await getActiveUserId();
-      let query = supabase
-        .from('stock_receipts')
-        .select('*, products(name, barcode), suppliers(name)')
-        .eq('user_id', userId)
-        .order('received_at', { ascending: false });
+      if (!userId) return [];
 
-      if (wId && wId !== 'ALL') {
-        query = query.eq('warehouse_id', wId);
+      const step = 1000;
+      let from = 0;
+      let hasMore = true;
+      const allData: any[] = [];
+
+      while (hasMore) {
+        let query = supabase
+          .from('stock_receipts')
+          .select('*, products(name, barcode), suppliers(name)')
+          .eq('user_id', userId)
+          .order('received_at', { ascending: false })
+          .order('id', { ascending: true })
+          .range(from, from + step - 1);
+
+        if (wId && wId !== 'ALL') {
+          query = query.eq('warehouse_id', wId);
+        }
+
+        const { data, error } = await query;
+
+        if (error) {
+          console.error('getReceipts error:', error);
+          return cachedReceipts || [];
+        }
+
+        if (data && data.length > 0) {
+          allData.push(...data);
+          if (data.length < step) hasMore = false;
+          else from += step;
+        } else {
+          hasMore = false;
+        }
       }
 
-      const { data, error } = await query;
-
-      if (error) {
-        console.error('getReceipts error:', error);
-        return cachedReceipts || [];
-      }
-
-      const res = (data || []).map((r: any) => ({
+      const res = allData.map((r: any) => ({
         id: r.id,
         product_id: r.product_id,
         product_name: r.products?.name || 'Məhsul',
@@ -246,6 +275,7 @@ export const movementService = {
 
     try {
       const userId = await getActiveUserId();
+      if (!userId) return { sales: [], dispatches: [] };
       let records: any[] = [];
 
       // 1. Try join with products table filtered by warehouse with full pagination
@@ -261,6 +291,7 @@ export const movementService = {
           .select('*, products(id, name, barcode, category_id, price, purchase_price, unit, image_url, stock_quantity)')
           .eq('user_id', userId)
           .order('created_at', { ascending: false })
+          .order('id', { ascending: true })
           .range(dFrom, dFrom + dStep - 1);
 
         if (wId && wId !== 'ALL') {
@@ -294,6 +325,7 @@ export const movementService = {
             .select('*')
             .eq('user_id', userId)
             .order('created_at', { ascending: false })
+            .order('id', { ascending: true })
             .range(rFrom, rFrom + dStep - 1);
 
           if (wId && wId !== 'ALL') {
@@ -338,6 +370,9 @@ export const movementService = {
       const dispatches: any[] = [];
 
       records.forEach((d: any) => {
+        if (d.is_deleted === true || d.is_hidden === true || String(d.reason || '').toUpperCase() === 'RENTAL') {
+          return;
+        }
         const prod = d.products || cachedProds.find((p) => p.id === d.product_id);
         const supplierName = prod?.supplier_name || (prod?.supplier_id ? supMap.get(prod.supplier_id) : '') || '';
 
@@ -394,24 +429,43 @@ export const movementService = {
 
     try {
       const userId = await getActiveUserId();
-      let query = supabase
-        .from('stock_transfers')
-        .select('*, stock_transfer_items(*, products(name, barcode))')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false });
+      if (!userId) return [];
 
-      if (wId && wId !== 'ALL') {
-        query = query.or(`from_warehouse_id.eq.${wId},to_warehouse_id.eq.${wId}`);
+      const step = 1000;
+      let from = 0;
+      let hasMore = true;
+      const allData: any[] = [];
+
+      while (hasMore) {
+        let query = supabase
+          .from('stock_transfers')
+          .select('*, stock_transfer_items(*, products(name, barcode))')
+          .eq('user_id', userId)
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: true })
+          .range(from, from + step - 1);
+
+        if (wId && wId !== 'ALL') {
+          query = query.or(`from_warehouse_id.eq.${wId},to_warehouse_id.eq.${wId}`);
+        }
+
+        const { data, error } = await query;
+
+        if (error) {
+          console.error('getTransfers error:', error);
+          return cachedTransfers || [];
+        }
+
+        if (data && data.length > 0) {
+          allData.push(...data);
+          if (data.length < step) hasMore = false;
+          else from += step;
+        } else {
+          hasMore = false;
+        }
       }
 
-      const { data, error } = await query;
-
-      if (error) {
-        console.error('getTransfers error:', error);
-        return cachedTransfers || [];
-      }
-
-      const res = (data || []).map((t: any) => ({
+      const res = allData.map((t: any) => ({
         id: t.id,
         from_warehouse_id: t.from_warehouse_id,
         to_warehouse_id: t.to_warehouse_id,

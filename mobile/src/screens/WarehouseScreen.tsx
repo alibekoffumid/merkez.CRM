@@ -77,6 +77,7 @@ export const WarehouseScreen: React.FC<WarehouseScreenProps> = ({
   const [opModalProduct, setOpModalProduct] = useState<Product | null>(null);
   const [opType, setOpType] = useState<'RECEIVE' | 'DISPATCH' | null>(null);
   const [newProductVisible, setNewProductVisible] = useState(false);
+  const [pendingNewBarcode, setPendingNewBarcode] = useState('');
   const [categoryPickerVisible, setCategoryPickerVisible] = useState(false);
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedProductIds, setSelectedProductIds] = useState<Set<string>>(new Set());
@@ -141,6 +142,7 @@ export const WarehouseScreen: React.FC<WarehouseScreenProps> = ({
         }
       } else if (permissions.isOwnerOrAdmin) {
         // Offer to create product with this barcode
+        setPendingNewBarcode(barcode);
         setNewProductVisible(true);
       }
     }
@@ -225,7 +227,7 @@ export const WarehouseScreen: React.FC<WarehouseScreenProps> = ({
     }
 
     return result;
-  }, [products, activeWarehouseId, searchTerm, selectedCategory, showLowStockOnly]);
+  }, [products, activeWarehouseId, searchTerm, selectedCategory, showLowStockOnly, descendantMap]);
 
   // Inventory stats summary
   const stats = useMemo(() => {
@@ -353,6 +355,19 @@ export const WarehouseScreen: React.FC<WarehouseScreenProps> = ({
           <View style={styles.headerRight}>
             <TouchableOpacity
               style={styles.calculatorHeaderBtn}
+              onPress={() => setRentalsListVisible(true)}
+              activeOpacity={0.8}
+            >
+              <KeyRound size={17} color="#059669" />
+              {overdueRentalsCount > 0 && (
+                <View style={styles.rentalOverdueBadge}>
+                  <Text style={styles.rentalOverdueBadgeText}>{overdueRentalsCount}</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.calculatorHeaderBtn}
               onPress={() => setCreditCalculatorVisible(true)}
               activeOpacity={0.8}
             >
@@ -429,7 +444,10 @@ export const WarehouseScreen: React.FC<WarehouseScreenProps> = ({
           {permissions.canManageProducts && (
             <TouchableOpacity
               style={styles.addStatBox}
-              onPress={() => setNewProductVisible(true)}
+              onPress={() => {
+                setPendingNewBarcode('');
+                setNewProductVisible(true);
+              }}
             >
               <Plus size={15} color="#10B981" />
               <Text style={styles.addStatText} numberOfLines={1}>Əlavə et</Text>
@@ -530,7 +548,10 @@ export const WarehouseScreen: React.FC<WarehouseScreenProps> = ({
                 </Text>
                 <TouchableOpacity
                   style={styles.emptyBtn}
-                  onPress={() => setNewProductVisible(true)}
+                  onPress={() => {
+                setPendingNewBarcode('');
+                setNewProductVisible(true);
+              }}
                 >
                   <Plus size={16} color="#fff" />
                   <Text style={styles.emptyBtnText}>İlk məhsulu əlavə et</Text>
@@ -584,8 +605,15 @@ export const WarehouseScreen: React.FC<WarehouseScreenProps> = ({
         {/* Add Product Modal */}
         <NewProductModal
           visible={newProductVisible}
-          onClose={() => setNewProductVisible(false)}
-          onCreated={handleProductCreated}
+          initialBarcode={pendingNewBarcode}
+          onClose={() => {
+            setNewProductVisible(false);
+            setPendingNewBarcode('');
+          }}
+          onCreated={(np) => {
+            setPendingNewBarcode('');
+            handleProductCreated(np);
+          }}
           warehouseId={activeWarehouseId}
           onOpenScanner={() => {
             setNewProductVisible(false);
@@ -639,6 +667,7 @@ export const WarehouseScreen: React.FC<WarehouseScreenProps> = ({
         {/* Rentals Management List Modal */}
         <RentalsListModal
           visible={rentalsListVisible}
+          warehouseId={activeWarehouseId}
           onClose={() => {
             setRentalsListVisible(false);
             checkOverdueRentals();
@@ -764,6 +793,23 @@ const styles = StyleSheet.create({
     borderColor: '#C7D2FE',
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  rentalOverdueBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#EF4444',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 3,
+  },
+  rentalOverdueBadgeText: {
+    color: '#fff',
+    fontSize: 9,
+    fontWeight: '900',
   },
   scanHeaderBtn: {
     flexDirection: 'row',

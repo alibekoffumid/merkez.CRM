@@ -40,6 +40,14 @@ import {
   OPENING_CASH_FALLBACK_CATEGORY,
 } from '../services/openingCashService';
 import { OpeningCashModal } from '../components/OpeningCashModal';
+import {
+  parseSaleNote as parseUnifiedSaleNote,
+  STORE_EXPENSES_ENABLED,
+  isAutoCashDeductionRecord,
+  isCashExpenseSource,
+  parseRentalDispatchFee,
+  normAz,
+} from '../utils/saleUtils';
 
 type PeriodType = 'today' | '7days' | '30days' | 'thisMonth' | 'all';
 
@@ -70,217 +78,20 @@ interface DispatchItem {
  * Exact port of parseSaleNote from web src/modules/Warehouse/SaleDetailModal.jsx
  */
 function parseSaleNote(note = '', product: any = null, quantity = 1, isAdmin = true) {
-  const qty = Math.abs(parseFloat(String(quantity)) || 1);
-  const prodPrice = product?.price ? Number(product.price) : 0;
-  const prodCost = isAdmin && product?.purchase_price ? Number(product.purchase_price) : null;
-
-  const info: {
-    channel: string;
-    paymentMethod: string;
-    sellerName: string | null;
-    customerName: string | null;
-    customerPhone: string | null;
-    unitPrice: number;
-    totalAmount: number;
-    costPrice: number | null;
-    totalCost: number | null;
-    profit: number | null;
-    kassaAmount: number | null;
-    months: number | null;
-    bank: string | null;
-    birmarketCategory: string | null;
-    advanceAmount: number | null;
-    advanceRecipient: string | null;
-    expenseCategory: string | null;
-    expenseDescription: string | null;
-    expenseRecipient: string | null;
-    discount: number;
-    discountPercent: number | null;
-    originalGross: number;
-    rawNotes: string;
-  } = {
-    channel: 'Mağaza',
-    paymentMethod: 'Nağd',
-    sellerName: null,
-    customerName: null,
-    customerPhone: null,
-    unitPrice: prodPrice,
-    totalAmount: prodPrice * qty,
-    costPrice: prodCost,
-    totalCost: prodCost !== null ? prodCost * qty : null,
-    profit: null,
-    kassaAmount: null,
-    months: null,
-    bank: null,
-    birmarketCategory: null,
-    advanceAmount: null,
-    advanceRecipient: null,
-    expenseCategory: null,
-    expenseDescription: null,
-    expenseRecipient: null,
-    discount: 0,
-    discountPercent: null,
-    originalGross: prodPrice * qty,
-    rawNotes: note || '',
+  const parsed = parseUnifiedSaleNote(note || '', product, quantity);
+  const expCatMatch = (note || '').match(/\[Xərc:\s*([^\]]+)\]/i);
+  if (expCatMatch && (!parsed.paymentMethod || parsed.paymentMethod === 'Nağd')) {
+    parsed.paymentMethod = 'Digər xərclər';
+  }
+  return {
+    ...parsed,
+    costPrice: isAdmin ? parsed.costPrice : 0,
+    totalCost: isAdmin ? parsed.totalCost : 0,
+    profit: isAdmin ? parsed.profit : 0,
   };
-
-  if (!note) {
-    if (isAdmin && info.totalCost !== null) {
-      info.profit = info.totalAmount - info.totalCost;
-    }
-    return info;
-  }
-
-  // 1. Channel
-  const channelMatch = note.match(/\[Kanal:\s*([^\]]+)\]/i);
-  if (channelMatch) {
-    info.channel = channelMatch[1].trim();
-    if (info.channel.toLowerCase().startsWith('kredit - ')) {
-      info.bank = info.channel.replace(/kredit - /i, '').trim();
-    }
-  }
-
-  // 1.5. Seller / Cashier
-  const sellerMatch = note.match(/\[(?:Satıcı|Kassir|Seller):\s*([^\]]+)\]/i);
-  if (sellerMatch) {
-    info.sellerName = sellerMatch[1].trim();
-  }
-
-  // 2. Customer
-  const customerMatch = note.match(/\[Müştəri:\s*([^\]]+)\]/i);
-  if (customerMatch) {
-    const custRaw = customerMatch[1].trim();
-    const phoneMatch = custRaw.match(/\(([^)]+)\)/);
-    if (phoneMatch) {
-      info.customerPhone = phoneMatch[1].trim();
-      info.customerName = custRaw.replace(/\([^)]+\)/, '').trim();
-    } else {
-      info.customerName = custRaw;
-    }
-  }
-
-  // 3. Payment Method
-  const payMatch = note.match(/\(Ödəniş:\s*([^)]+)\)/i);
-  if (payMatch) {
-    const raw = payMatch[1].trim();
-    const lower = raw.toLowerCase();
-    if (lower === 'nəqd' || lower === 'nağd' || lower === 'cash' || lower === 'neqd' || lower === 'nagd') {
-      info.paymentMethod = 'Nağd';
-    } else if (lower.includes('terminal') || lower.includes('pos')) {
-      info.paymentMethod = 'POS Terminal';
-    } else if (lower.includes('kart') || lower.includes('card')) {
-      info.paymentMethod = 'Kartdan karta';
-    } else if (lower.includes('qarışıq') || lower.includes('bölünmüş') || lower.includes('split')) {
-      info.paymentMethod = 'Qarışıq (Bölünmüş)';
-    } else if (lower.includes('köçürmə') || lower.includes('kocurme') || lower.includes('transfer')) {
-      info.paymentMethod = 'Köçürmə';
-    } else if (lower.includes('kredit')) {
-      info.paymentMethod = 'Kredit';
-    } else if (lower.includes('nisyə') || lower.includes('nisye') || lower.includes('borc')) {
-      info.paymentMethod = 'Nisyə';
-    } else if (lower.includes('beh') || lower.includes('avans')) {
-      info.paymentMethod = 'Beh';
-    } else {
-      info.paymentMethod = raw;
-    }
-  } else if (/qarışıq|bölünmüş|split/i.test(note)) {
-    info.paymentMethod = 'Qarışıq (Bölünmüş)';
-  } else if (/xərc|расход|expense/i.test(note)) {
-    info.paymentMethod = 'Digər xərclər';
-  } else if (/beh|avans|deposit/i.test(note)) {
-    info.paymentMethod = 'Beh';
-  } else if (/birmarket/i.test(note) || /birmarket/i.test(info.channel)) {
-    info.paymentMethod = 'Birmarket';
-  } else if (/kredit/i.test(note) || /kredit/i.test(info.channel)) {
-    info.paymentMethod = 'Kredit';
-  } else if (/nisyə|borc/i.test(note)) {
-    info.paymentMethod = 'Nisyə';
-  } else if (/terminal|pos/i.test(note)) {
-    info.paymentMethod = 'POS Terminal';
-  } else if (/kart|card/i.test(note)) {
-    info.paymentMethod = 'Kartdan karta';
-  } else {
-    info.paymentMethod = 'Nağd';
-  }
-
-  // 4. Stored price / total if saved in note
-  const priceMatch = note.match(/\[Qiymət:\s*₼?([0-9.,]+)\]/i);
-  if (priceMatch) {
-    info.unitPrice = parseFloat(priceMatch[1].replace(',', '.'));
-  }
-  const originalGross = info.unitPrice * qty;
-  info.originalGross = originalGross;
-
-  // 5. Discount detection
-  let discountAmount = 0;
-  let discountPercent: number | null = null;
-  const discBracketMatch = note.match(/\[(?:Endirim|Скидка|Discount):\s*₼?([0-9.,]+)%?\]/i);
-  if (discBracketMatch) {
-    if (discBracketMatch[0].includes('%')) {
-      discountPercent = parseFloat(discBracketMatch[1].replace(',', '.'));
-      discountAmount = (originalGross * discountPercent) / 100;
-    } else {
-      discountAmount = parseFloat(discBracketMatch[1].replace(',', '.'));
-    }
-  } else {
-    const looseDiscMatch = note.match(/(?:endirim|скидка|discount)\s*:\s*₼?([0-9.,]+)%?/i);
-    if (looseDiscMatch) {
-      if (looseDiscMatch[0].includes('%')) {
-        discountPercent = parseFloat(looseDiscMatch[1].replace(',', '.'));
-        discountAmount = (originalGross * discountPercent) / 100;
-      } else {
-        discountAmount = parseFloat(looseDiscMatch[1].replace(',', '.'));
-      }
-    }
-  }
-
-  const totalMatch = note.match(/\[Məbləğ:\s*₼?([0-9.,]+)\]/i) || note.match(/\[Cəmi:\s*₼?([0-9.,]+)\]/i);
-  if (totalMatch) {
-    info.totalAmount = parseFloat(totalMatch[1].replace(',', '.'));
-    if (discountAmount === 0 && info.totalAmount < originalGross && info.unitPrice > 0) {
-      discountAmount = Math.max(0, originalGross - info.totalAmount);
-    }
-  } else {
-    info.totalAmount = Math.max(0, originalGross - discountAmount);
-  }
-
-  info.discount = discountAmount;
-  info.discountPercent = discountPercent;
-
-  // 6. Birmarket details
-  const birmarketMatch = note.match(/Satış\s*\(([^)]+)\):\s*Kassaya\/Saytda:\s*₼?([0-9.,]+),\s*Mənfəət:\s*₼?([0-9.,]+)/i);
-  if (birmarketMatch) {
-    info.birmarketCategory = birmarketMatch[1].trim();
-    info.kassaAmount = parseFloat(birmarketMatch[2].replace(',', '.'));
-    info.profit = parseFloat(birmarketMatch[3].replace(',', '.'));
-  }
-
-  // 7. Credit details
-  const creditMatch = note.match(/Kredit Satışı\s*\(([0-9]+)\s*ay\):\s*Kassaya:\s*₼?([0-9.,]+),\s*Mənfəət:\s*₼?([0-9.,]+)/i);
-  if (creditMatch) {
-    info.months = parseInt(creditMatch[1], 10);
-    info.kassaAmount = parseFloat(creditMatch[2].replace(',', '.'));
-    info.profit = parseFloat(creditMatch[3].replace(',', '.'));
-  }
-
-  // 8.5. Other Expense details
-  const expCatMatch = note.match(/\[Xərc:\s*([^\]]+)\]/i);
-  if (expCatMatch) {
-    info.expenseCategory = expCatMatch[1].trim();
-    if (!info.paymentMethod || info.paymentMethod === 'Nağd') {
-      info.paymentMethod = 'Digər xərclər';
-    }
-  }
-
-  // Fallback profit calculation if not parsed
-  if (info.profit === null) {
-    info.profit = info.totalAmount - (info.totalCost || 0);
-  }
-
-  return info;
 }
 
-export const ReportsScreen: React.FC = () => {
+export const ReportsScreen: React.FC<{ isActive?: boolean }> = ({ isActive = true }) => {
   const { permissions, profile, currentStaff } = useAuth();
   const canSeeCostPrices = permissions?.canViewCostPrices !== false;
 
@@ -303,10 +114,21 @@ export const ReportsScreen: React.FC = () => {
   const [openingCashUpdatedBy, setOpeningCashUpdatedBy] = useState<string | null>(null);
   const [todayCashExpenses, setTodayCashExpenses] = useState<number>(0);
   const [openingCashModalVisible, setOpeningCashModalVisible] = useState<boolean>(false);
+  const hasMountedRef = React.useRef(false);
 
   useEffect(() => {
     loadInitialData();
   }, []);
+
+  useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      return;
+    }
+    if (isActive && selectedWarehouseId) {
+      fetchReportsData(selectedWarehouseId);
+    }
+  }, [isActive]);
 
   const loadInitialData = async (force = false) => {
     if (!force) setLoading(true);
@@ -320,7 +142,7 @@ export const ReportsScreen: React.FC = () => {
       if (selectedWarehouseId === 'ALL' && activeWId) {
         setSelectedWarehouseId(activeWId);
       }
-      await fetchReportsData(targetWId);
+      await fetchReportsData(targetWId, wList);
     } catch (e) {
       console.error('Reports loadInitialData error:', e);
     } finally {
@@ -329,11 +151,12 @@ export const ReportsScreen: React.FC = () => {
     }
   };
 
-  const fetchReportsData = async (targetWId: string) => {
+  const fetchReportsData = async (targetWId: string, passedWarehouses?: Warehouse[]) => {
     try {
       const userId = await getActiveUserId();
+      if (!userId) return;
 
-      // 1. Fetch Products with range pagination batching (exact match with web WarehouseReports.jsx)
+      // 1. Fetch Products with range pagination batching & deterministic ordering
       let allProducts: Product[] = [];
       let from = 0;
       const step = 1000;
@@ -348,7 +171,9 @@ export const ReportsScreen: React.FC = () => {
           .from('products')
           .select(productCols)
           .eq('user_id', userId)
-          .eq('is_deleted', false);
+          .eq('is_deleted', false)
+          .order('name', { ascending: true })
+          .order('id', { ascending: true });
 
         if (targetWId && targetWId !== 'ALL') {
           query = query.eq('warehouse_id', targetWId);
@@ -373,31 +198,50 @@ export const ReportsScreen: React.FC = () => {
       }
       setProducts(allProducts);
 
-      // 2. Fetch Stock Dispatches with full pagination (exact match with web WarehouseReports.jsx)
+      // 2. Fetch Stock Dispatches with full pagination & deterministic ordering
       let allDisps: DispatchItem[] = [];
       let dFrom = 0;
       const dStep = 1000;
       let dHasMore = true;
+      let dispCols = 'id, product_id, quantity, reason, notes, issued_at, created_at, total_amount, is_deleted, is_hidden, status';
 
       while (dHasMore) {
         let dispQuery = supabase
           .from('stock_dispatches')
-          .select('id, product_id, quantity, reason, notes, issued_at, created_at')
+          .select(dispCols)
           .eq('user_id', userId)
           .order('created_at', { ascending: false })
+          .order('id', { ascending: true })
           .range(dFrom, dFrom + dStep - 1);
 
         if (targetWId && targetWId !== 'ALL') {
           dispQuery = dispQuery.eq('warehouse_id', targetWId);
         }
 
-        const { data: dispData, error: dispErr } = await dispQuery;
+        let { data: dispData, error: dispErr } = await dispQuery;
+        if (dispErr && dispCols !== 'id, product_id, quantity, reason, notes, issued_at, created_at') {
+          dispCols = 'id, product_id, quantity, reason, notes, issued_at, created_at';
+          let fbQuery = supabase
+            .from('stock_dispatches')
+            .select(dispCols)
+            .eq('user_id', userId)
+            .order('created_at', { ascending: false })
+            .order('id', { ascending: true })
+            .range(dFrom, dFrom + dStep - 1);
+          if (targetWId && targetWId !== 'ALL') {
+            fbQuery = fbQuery.eq('warehouse_id', targetWId);
+          }
+          const fbRes = await fbQuery;
+          dispData = fbRes.data as any;
+          dispErr = fbRes.error;
+        }
+
         if (dispErr) {
           console.warn('stock_dispatches fetch error in ReportsScreen:', dispErr);
           break;
         }
         if (dispData && dispData.length > 0) {
-          allDisps = allDisps.concat(dispData as DispatchItem[]);
+          allDisps = allDisps.concat(dispData as unknown as DispatchItem[]);
           if (dispData.length < dStep) {
             dHasMore = false;
           } else {
@@ -409,14 +253,30 @@ export const ReportsScreen: React.FC = () => {
       }
       setDispatches(allDisps);
 
-      // 3. Fetch today's opening cash & cash expenses for Cash Register Balance
+      // 3. Fetch today's opening cash & cash deductions (returns & 2nd-hand buybacks)
       const todayStr = getLocalDateStr();
       try {
-        const ocWh = targetWId && targetWId !== 'ALL' ? targetWId : undefined;
-        const oc = await openingCashService.getOpeningCash(ocWh, todayStr);
-        setOpeningCash(oc.opening_cash || 0);
-        setOpeningCashSet(Boolean(oc.is_set));
-        setOpeningCashUpdatedBy(oc.updated_by || null);
+        if (targetWId && targetWId !== 'ALL') {
+          const oc = await openingCashService.getOpeningCash(targetWId, todayStr);
+          setOpeningCash(oc.opening_cash || 0);
+          setOpeningCashSet(Boolean(oc.is_set));
+          setOpeningCashUpdatedBy(oc.updated_by || null);
+        } else {
+          const whList = passedWarehouses || warehouses;
+          if (whList.length > 0) {
+            const results = await Promise.all(
+              whList.map((w) => openingCashService.getOpeningCash(w.id, todayStr))
+            );
+            const sumOpen = results.reduce((s, r) => s + Number(r.opening_cash || 0), 0);
+            setOpeningCash(Number(sumOpen.toFixed(2)));
+            setOpeningCashSet(results.some((r) => r.is_set));
+            setOpeningCashUpdatedBy(null);
+          } else {
+            setOpeningCash(0);
+            setOpeningCashSet(false);
+            setOpeningCashUpdatedBy(null);
+          }
+        }
       } catch (ocErr) {
         console.warn('Reports opening cash error:', ocErr);
       }
@@ -435,11 +295,11 @@ export const ReportsScreen: React.FC = () => {
         let cashExpSum = 0;
         (expData || []).forEach((exp: any) => {
           if (String(exp.category || '').startsWith('__')) return;
-          const desc = String(exp.description || '');
-          if (desc.includes('Bank') || desc.includes('Kart')) return;
+          if (!STORE_EXPENSES_ENABLED && !isAutoCashDeductionRecord(exp)) return;
+          if (!isCashExpenseSource(exp.description || '')) return;
           cashExpSum += Number(exp.amount || 0);
         });
-        setTodayCashExpenses(cashExpSum);
+        setTodayCashExpenses(Number(cashExpSum.toFixed(2)));
       } catch (expErr) {
         console.warn('Reports business_expenses error:', expErr);
       }
@@ -500,7 +360,8 @@ export const ReportsScreen: React.FC = () => {
         if (['cancelled', 'canceled', 'deleted', 'refunded', 'void', 'silindi', 'ləğv'].includes(st)) return false;
         if (/\[STATUS:\s*(?:REFUNDED|CANCELLED|LƏĞV|QAYTARILIB)\]/i.test(d.notes || '')) return false;
         if (/\[STATUS:\s*EXCHANGED\]/i.test(d.notes || '') && !/\[Yeni Məhsul:/i.test(d.notes || '')) return false;
-        const isSaleReason = !d.reason || d.reason === 'sale';
+        const isSaleReason = !d.reason || d.reason === 'sale' || String(d.reason).toLowerCase().includes('sat');
+        if (String(d.reason || '').toUpperCase() === 'RENTAL') return false;
         const qty = Math.abs(parseFloat(String(d.quantity)) || 0);
         return isSaleReason && qty > 0;
       })
@@ -537,6 +398,10 @@ export const ReportsScreen: React.FC = () => {
           profitMargin,
           paymentMethod: parsed.paymentMethod || 'Nağd',
           channel: parsed.channel || 'Mağaza',
+          splitDetails: parsed.splitDetails,
+          downpaymentAmount: parsed.downpaymentAmount || 0,
+          downpaymentBucket: parsed.downpaymentBucket || 'cash',
+          notes: d.notes || '',
         };
       });
 
@@ -627,35 +492,120 @@ export const ReportsScreen: React.FC = () => {
 
     const normalizePayment = (val: string) => {
       if (!val) return 'Nağd';
-      const lower = String(val).toLowerCase().trim();
+      const lower = normAz(val);
       if (lower === 'nəqd' || lower === 'nağd' || lower === 'cash' || lower === 'neqd' || lower === 'nagd') {
         return 'Nağd';
       }
+      if (lower.includes('qarışıq') || lower.includes('bölünmüş') || lower.includes('split')) return 'Qarışıq (Bölünmüş)';
       if (lower.includes('terminal') || lower.includes('pos')) return 'POS Terminal';
+      if (
+        lower.includes('kredit') ||
+        lower.includes('birmarket') ||
+        lower.includes('birkart') ||
+        lower.includes('tamkart') ||
+        lower.includes('birbank') ||
+        lower.includes('ferrum') ||
+        lower.includes('abb') ||
+        lower.includes('kapital')
+      ) {
+        return 'Kredit';
+      }
       if (lower.includes('kart') || lower.includes('card')) return 'Kartdan karta';
       if (lower.includes('köçürmə') || lower.includes('kocurme') || lower.includes('transfer')) return 'Köçürmə';
-      if (lower.includes('kredit') || lower.includes('birmarket')) return 'Kredit';
       if (lower.includes('nisyə') || lower.includes('nisye') || lower.includes('borc')) return 'Nisyə';
       if (lower.includes('beh') || lower.includes('avans')) return 'Beh';
       return String(val).trim();
     };
 
-    filteredSales.forEach((s) => {
+    const allocateSaleBuckets = (
+      s: any,
+      targets: { cash: number; card: number; terminal: number; transfer: number; credit: number; debt: number; deposit: number }
+    ) => {
       const pay = normalizePayment(s.paymentMethod);
-      payMap.set(pay, (payMap.get(pay) || 0) + s.totalAmount);
+      if (pay === 'Qarışıq (Bölünmüş)' && s.splitDetails?.hasSplit) {
+        targets.cash += s.splitDetails.cash || 0;
+        targets.card += s.splitDetails.cardTransfer || 0;
+        targets.terminal += s.splitDetails.terminal || 0;
+        targets.credit += s.splitDetails.credit || 0;
+      } else if (pay === 'Nağd') {
+        targets.cash += s.totalAmount;
+      } else if (pay === 'Kart' || pay === 'Kartdan karta') {
+        targets.card += s.totalAmount;
+      } else if (pay === 'Terminal' || pay === 'POS Terminal') {
+        targets.terminal += s.totalAmount;
+      } else if (pay === 'Kredit') {
+        if (s.downpaymentAmount > 0) {
+          if (s.downpaymentBucket === 'terminal') targets.terminal += s.downpaymentAmount;
+          else if (s.downpaymentBucket === 'card') targets.card += s.downpaymentAmount;
+          else targets.cash += s.downpaymentAmount;
+          targets.credit += Math.max(0, s.totalAmount - s.downpaymentAmount);
+        } else {
+          targets.credit += s.totalAmount;
+        }
+      } else if (pay === 'Köçürmə') {
+        targets.transfer += s.totalAmount;
+      } else if (pay === 'Nisyə') {
+        targets.debt += s.totalAmount;
+      } else if (pay === 'Beh') {
+        targets.deposit += s.totalAmount;
+      } else {
+        targets.cash += s.totalAmount;
+      }
+      return pay;
+    };
 
-      if (pay === 'Nağd') paymentBreakdown.cash += s.totalAmount;
-      else if (pay === 'Kart' || pay === 'Kartdan karta') paymentBreakdown.card += s.totalAmount;
-      else if (pay === 'Terminal' || pay === 'POS Terminal') paymentBreakdown.terminal += s.totalAmount;
-      else if (pay === 'Kredit') paymentBreakdown.credit += s.totalAmount;
-      else if (pay === 'Köçürmə') paymentBreakdown.transfer += s.totalAmount;
-      else if (pay === 'Nisyə') paymentBreakdown.debt += s.totalAmount;
-      else if (pay === 'Beh') paymentBreakdown.deposit += s.totalAmount;
-      else paymentBreakdown.cash += s.totalAmount;
+    const periodSeenSplits = new Set<string>();
+    filteredSales.forEach((s) => {
+      let pay = normalizePayment(s.paymentMethod);
+      if (s.splitDetails?.hasSplit) {
+        const saleIdM = (s.notes || '').match(/\[SaleID:\s*([^\]]+)\]/i);
+        const refM = (s.notes || '').match(/#SALE-[0-9A-Za-z]+/i);
+        const spKey = saleIdM ? `id:${saleIdM[1]}` : (refM ? `ref:${refM[0]}` : s.id);
+        if (!periodSeenSplits.has(spKey)) {
+          periodSeenSplits.add(spKey);
+          pay = allocateSaleBuckets(s, paymentBreakdown);
+        }
+      } else {
+        pay = allocateSaleBuckets(s, paymentBreakdown);
+      }
+      payMap.set(pay, (payMap.get(pay) || 0) + s.totalAmount);
 
       const chan = s.channel || 'Mağaza';
       chanMap.set(chan, (chanMap.get(chan) || 0) + s.totalAmount);
     });
+
+    // Strict today cashbox inflow (sales + cash credit downpayments + cash rental_fee), independent of selected chart period
+    const nowDay = new Date();
+    const startOfTodayTs = new Date(nowDay.getFullYear(), nowDay.getMonth(), nowDay.getDate(), 0, 0, 0, 0).getTime();
+    const endOfTodayTs = new Date(nowDay.getFullYear(), nowDay.getMonth(), nowDay.getDate(), 23, 59, 59, 999).getTime();
+
+    const todayBuckets = { cash: 0, card: 0, terminal: 0, transfer: 0, credit: 0, debt: 0, deposit: 0 };
+    const seenSplitKeys = new Set<string>();
+    parsedSales
+      .filter((s) => s.timestamp >= startOfTodayTs && s.timestamp <= endOfTodayTs)
+      .forEach((s) => {
+        if (s.splitDetails?.hasSplit) {
+          const saleIdM = (s.notes || '').match(/\[SaleID:\s*([^\]]+)\]/i);
+          const refM = (s.notes || '').match(/#SALE-[0-9A-Za-z]+/i);
+          const spKey = saleIdM ? `id:${saleIdM[1]}` : (refM ? `ref:${refM[0]}` : s.id);
+          if (seenSplitKeys.has(spKey)) return;
+          seenSplitKeys.add(spKey);
+        }
+        allocateSaleBuckets(s, todayBuckets);
+      });
+
+    let todayCashRentalInflow = 0;
+    (dispatches || []).forEach((d) => {
+      if (String(d.reason || '').toUpperCase() !== 'RENTAL') return;
+      const rTs = new Date(d.issued_at || d.created_at || 0).getTime();
+      if (rTs < startOfTodayTs || rTs > endOfTodayTs) return;
+      const rParsed = parseRentalDispatchFee(d);
+      if (rParsed && rParsed.rentalFee > 0 && rParsed.isCash) {
+        todayCashRentalInflow += rParsed.rentalFee;
+      }
+    });
+    const todayCashSalesInflow = Number(todayBuckets.cash.toFixed(2));
+    todayCashRentalInflow = Number(todayCashRentalInflow.toFixed(2));
 
     const channelsBreakdown = Array.from(chanMap.entries())
       .map(([name, amount]) => ({
@@ -740,6 +690,8 @@ export const ReportsScreen: React.FC = () => {
       uniqueProductsCount,
       avgTicket,
       totalDiscounts,
+      todayCashSalesInflow,
+      todayCashRentalInflow,
       paymentBreakdown,
       channelsBreakdown,
       topSellingProducts,
@@ -1455,15 +1407,17 @@ export const ReportsScreen: React.FC = () => {
                     ) : null}
                   </View>
                 </View>
-                <TouchableOpacity
-                  style={styles.openingEditPill}
-                  onPress={() => setOpeningCashModalVisible(true)}
-                  activeOpacity={0.8}
-                >
-                  <Text style={styles.openingEditPillText}>
-                    {openingCashSet ? 'Düzəlt' : '+ Açılış daxil et'}
-                  </Text>
-                </TouchableOpacity>
+                {selectedWarehouseId !== 'ALL' && (
+                  <TouchableOpacity
+                    style={styles.openingEditPill}
+                    onPress={() => setOpeningCashModalVisible(true)}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={styles.openingEditPillText}>
+                      {openingCashSet ? 'Düzəlt' : '+ Açılış daxil et'}
+                    </Text>
+                  </TouchableOpacity>
+                )}
               </View>
 
               <View style={styles.payMethodsList}>
@@ -1474,11 +1428,19 @@ export const ReportsScreen: React.FC = () => {
                 <View style={styles.payRow}>
                   <Text style={styles.payName}>+ Günlük nağd satış:</Text>
                   <Text style={[styles.payVal, { color: '#059669' }]}>
-                    +₼{stats.paymentBreakdown.cash.toFixed(2)}
+                    +₼{stats.todayCashSalesInflow.toFixed(2)}
                   </Text>
                 </View>
+                {stats.todayCashRentalInflow > 0 && (
+                  <View style={styles.payRow}>
+                    <Text style={styles.payName}>+ Günlük nağd icarə:</Text>
+                    <Text style={[styles.payVal, { color: '#0D9488' }]}>
+                      +₼{stats.todayCashRentalInflow.toFixed(2)}
+                    </Text>
+                  </View>
+                )}
                 <View style={styles.payRow}>
-                  <Text style={styles.payName}>− Kassa xərcləri (Nağd):</Text>
+                  <Text style={styles.payName}>− Qaytarış / İkinci Əl (Nağd):</Text>
                   <Text style={[styles.payVal, { color: '#DC2626' }]}>
                     −₼{todayCashExpenses.toFixed(2)}
                   </Text>
@@ -1486,7 +1448,7 @@ export const ReportsScreen: React.FC = () => {
                 <View style={styles.cashBalanceTotalRow}>
                   <Text style={styles.cashBalanceTotalLabel}>= Kassada yekun nağd:</Text>
                   <Text style={styles.cashBalanceTotalVal}>
-                    ₼{Math.max(0, openingCash + stats.paymentBreakdown.cash - todayCashExpenses).toFixed(2)}
+                    ₼{Math.max(0, openingCash + stats.todayCashSalesInflow + stats.todayCashRentalInflow - todayCashExpenses).toFixed(2)}
                   </Text>
                 </View>
               </View>

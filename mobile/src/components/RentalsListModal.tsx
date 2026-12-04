@@ -137,8 +137,17 @@ export const RentalsListModal: React.FC<RentalsListModalProps> = ({
           text: 'Bəli, Sil',
           style: 'destructive',
           onPress: async () => {
-            await rentalService.deleteRental(rental.id, rental.product_id, rental.quantity);
-            loadRentals();
+            try {
+              await rentalService.deleteRental(
+                rental.id,
+                rental.product_id,
+                rental.quantity,
+                rental.status !== 'RETURNED'
+              );
+              loadRentals();
+            } catch (err: any) {
+              Alert.alert('Xəta', err?.message || 'İcarə silinə bilmədi');
+            }
           },
         },
       ]
@@ -213,7 +222,11 @@ export const RentalsListModal: React.FC<RentalsListModalProps> = ({
 
             <TouchableOpacity
               style={styles.callBtn}
-              onPress={() => Linking.openURL(`tel:${item.client_phone}`)}
+              onPress={() => {
+                if (item.client_phone) {
+                  Linking.openURL(`tel:${item.client_phone}`).catch(() => {});
+                }
+              }}
             >
               <Phone size={13} color="#2563EB" />
               <Text style={styles.callBtnText}>{item.client_phone}</Text>

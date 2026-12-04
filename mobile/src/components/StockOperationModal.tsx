@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -30,13 +30,21 @@ export const StockOperationModal: React.FC<StockOperationModalProps> = ({
   onSuccess,
   canViewSupplier = true,
 }) => {
-  if (!product || !operationType) return null;
-
   const isReceive = operationType === 'RECEIVE';
   const [quantity, setQuantity] = useState('1');
-  const [unitPrice, setUnitPrice] = useState(String(product.purchase_price ?? ''));
+  const [unitPrice, setUnitPrice] = useState(String(product?.purchase_price ?? ''));
   const [notes, setNotes] = useState('');
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (visible && product) {
+      setQuantity('1');
+      setUnitPrice(String(product.purchase_price ?? ''));
+      setNotes('');
+    }
+  }, [visible, product?.id, operationType]);
+
+  if (!product || !operationType) return null;
 
   const handleSubmit = async () => {
     const qtyNum = parseFloat(quantity);

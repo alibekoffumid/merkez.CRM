@@ -36,10 +36,11 @@ function parseFallbackBy(desc: string = ''): string | null {
 }
 
 function matchesWarehouseTag(desc: string = '', warehouseId?: string | null): boolean {
-  if (!warehouseId) return true;
   const m = String(desc).match(/\[WH:\s*([^\]]+)\]/i);
-  if (!m) return true;
-  return m[1].trim() === String(warehouseId);
+  if (!warehouseId) {
+    return m ? m[1].trim() === 'default' : true;
+  }
+  return m ? m[1].trim() === String(warehouseId) : false;
 }
 
 export const openingCashService = {
@@ -65,7 +66,8 @@ export const openingCashService = {
         query = query.is('warehouse_id', null);
       }
 
-      const { data, error } = await query.maybeSingle();
+      const { data: rows, error } = await query.limit(1);
+      const data = rows?.[0] || null;
 
       if (!error) {
         if (!data) {
@@ -149,7 +151,8 @@ export const openingCashService = {
         existingQuery = existingQuery.is('warehouse_id', null);
       }
 
-      const { data: existing, error: selErr } = await existingQuery.maybeSingle();
+      const { data: existingRows, error: selErr } = await existingQuery.limit(1);
+      const existing = existingRows?.[0] || null;
 
       if (!selErr) {
         if (existing?.id) {

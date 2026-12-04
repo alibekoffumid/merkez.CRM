@@ -345,6 +345,11 @@ export const RepairsScreen: React.FC = () => {
 
   // Give Tool to master
   const handleCreateTool = async () => {
+    const resolvedMasterId = toolMasterId || selectedMaster?.id;
+    if (!resolvedMasterId) {
+      Alert.alert('Xəta', 'Zəhmət olmasa usta seçin');
+      return;
+    }
     if (!toolName.trim()) {
       Alert.alert('Xəta', 'Alətin / malın adını daxil edin');
       return;
@@ -359,7 +364,7 @@ export const RepairsScreen: React.FC = () => {
         serial_number: toolSerial.trim() || undefined,
         issue_description: toolIssue.trim() || undefined,
         type: 'INTERNAL_STOCK',
-        master_id: toolMasterId || selectedMaster?.id || undefined,
+        master_id: resolvedMasterId,
       });
 
       setToolModalVisible(false);
@@ -579,7 +584,7 @@ export const RepairsScreen: React.FC = () => {
                           disabled={!master.phone}
                           onPress={() => {
                             if (master.phone) {
-                              Linking.openURL(`tel:${master.phone}`);
+                              Linking.openURL(`tel:${master.phone}`).catch(() => {});
                             }
                           }}
                         >
@@ -729,7 +734,7 @@ export const RepairsScreen: React.FC = () => {
                 {selectedMaster.phone ? (
                   <TouchableOpacity
                     style={styles.phoneRow}
-                    onPress={() => Linking.openURL(`tel:${selectedMaster.phone}`)}
+                    onPress={() => Linking.openURL(`tel:${selectedMaster.phone}`).catch(() => {})}
                   >
                     <Phone size={12} color="#059669" />
                     <Text style={[styles.phoneText, { color: '#059669', fontWeight: '700' }]}>

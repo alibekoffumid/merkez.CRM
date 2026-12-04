@@ -83,6 +83,24 @@ export const StaffPinGuardModal: React.FC<StaffPinGuardModalProps> = ({
     return staffList.filter((s) => isMasterRole(s.role));
   }, [staffList]);
 
+  // Support 4-to-6 digit PINs dynamically so 5-6 digit staff PINs created in ManageStaffModal are never locked out
+  const targetPinLength = useMemo(() => {
+    if (selectedStaff === 'owner') {
+      const len = String(profile?.admin_pin || '0000').trim().length;
+      return Math.max(4, Math.min(6, len));
+    }
+    if (selectedStaff) {
+      const len = String(selectedStaff.pin || '0000').trim().length;
+      return Math.max(4, Math.min(6, len));
+    }
+    let maxLen = Math.max(4, String(profile?.admin_pin || '0000').trim().length);
+    for (const s of staffList) {
+      const len = String(s.pin || '0000').trim().length;
+      if (len > maxLen) maxLen = len;
+    }
+    return Math.min(6, maxLen);
+  }, [selectedStaff, staffList, profile?.admin_pin]);
+
   const triggerShake = () => {
     try {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
@@ -107,7 +125,7 @@ export const StaffPinGuardModal: React.FC<StaffPinGuardModalProps> = ({
   };
 
   const handleNumberPress = async (digit: string) => {
-    if (pin.length >= 4 || verifying) return;
+    if (pin.length >= targetPinLength || verifying) return;
 
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -117,12 +135,21 @@ export const StaffPinGuardModal: React.FC<StaffPinGuardModalProps> = ({
     setPin(nextPin);
     setErrorMsg(null);
 
-    if (nextPin.length === 4) {
+    if (nextPin.length === targetPinLength) {
       if (selectedStaff) {
         await attemptSubmit(nextPin, selectedStaff);
       } else {
         await attemptDirectPinLogin(nextPin);
       }
+    }
+  };
+
+  const handleConfirmVariablePin = async () => {
+    if (pin.length < 4 || verifying) return;
+    if (selectedStaff) {
+      await attemptSubmit(pin, selectedStaff);
+    } else {
+      await attemptDirectPinLogin(pin);
     }
   };
 
@@ -762,7 +789,7 @@ export const StaffPinGuardModal: React.FC<StaffPinGuardModalProps> = ({
                         : staffService.getRoleLabel(selectedStaff.role)}
                     </Text>
                   </View>
-                  <Text style={styles.pinPrompt}>4 rəqəmli PIN kodunuzu daxil edin</Text>
+                  <Text style={styles.pinPrompt}>{targetPinLength} rəqəmli PIN kodunuzu daxil edin</Text>
                 </View>
               ) : (
                 /* Direct PIN Login Hero */
@@ -772,12 +799,14 @@ export const StaffPinGuardModal: React.FC<StaffPinGuardModalProps> = ({
                   </View>
                   <Text style={styles.pinUserName}>PIN kod daxil edin</Text>
                   <Text style={styles.pinPrompt}>
-                    Öz 4 rəqəmli PIN kodunuzu yazın — profiliniz avtomatik açılacaq
+                    {targetPinLength > 4
+                      ? `Öz 4–${targetPinLength} rəqəmli PIN kodunuzu yazın`
+                      : 'Öz 4 rəqəmli PIN kodunuzu yazın — profiliniz avtomatik açılacaq'}
                   </Text>
                 </View>
               )}
 
-              {/* 4 PIN Dots with shake animation */}
+              {/* PIN Dots with shake animation */}
               <Animated.View
                 style={[
                   styles.dotsRow,
@@ -786,7 +815,7 @@ export const StaffPinGuardModal: React.FC<StaffPinGuardModalProps> = ({
                   },
                 ]}
               >
-                {[0, 1, 2, 3].map((idx) => {
+                {Array.from({ length: targetPinLength }, (_, idx) => {
                   const filled = pin.length > idx;
                   const isError = !!errorMsg;
                   return (
@@ -815,11 +844,23 @@ export const StaffPinGuardModal: React.FC<StaffPinGuardModalProps> = ({
                   ['1', '2', '3'],
                   ['4', '5', '6'],
                   ['7', '8', '9'],
-                  ['', '0', 'del'],
+                  ['confirm', '0', 'del'],
                 ].map((row, rIdx) => (
                   <View key={rIdx} style={styles.keypadRow}>
                     {row.map((btn, bIdx) => {
-                      if (btn === '') {
+                      if (btn === 'confirm') {
+                        if (targetPinLength > 4 && pin.length >= 4 && !selectedStaff) {
+                          return (
+                            <TouchableOpacity
+                              key={bIdx}
+                              style={[styles.keypadBtn, { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' }]}
+                              onPress={handleConfirmVariablePin}
+                              activeOpacity={0.6}
+                            >
+                              <Check size={24} color="#2563EB" />
+                            </TouchableOpacity>
+                          );
+                        }
                         return <View key={bIdx} style={styles.keypadEmpty} />;
                       }
 

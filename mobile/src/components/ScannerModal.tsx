@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -48,6 +48,7 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
   const [facing, setFacing] = useState<'back' | 'front'>('back');
   const [scanned, setScanned] = useState(false);
   const [lastScannedCode, setLastScannedCode] = useState<string | null>(null);
+  const scanTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Laser animation line
   const [scanAnim] = useState(new Animated.Value(0));
@@ -58,7 +59,16 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
       setScanned(false);
       setLastScannedCode(null);
       startScanAnimation();
+    } else if (scanTimerRef.current) {
+      clearTimeout(scanTimerRef.current);
+      scanTimerRef.current = null;
     }
+    return () => {
+      if (scanTimerRef.current) {
+        clearTimeout(scanTimerRef.current);
+        scanTimerRef.current = null;
+      }
+    };
   }, [visible, initialMode]);
 
   const startScanAnimation = () => {
@@ -91,15 +101,20 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
 
     setLastScannedCode(data);
 
+    if (scanTimerRef.current) {
+      clearTimeout(scanTimerRef.current);
+      scanTimerRef.current = null;
+    }
+
     if (mode === 'stocktake') {
       // In stocktake mode, quick debounce instead of closing
       setScanned(true);
       onScan(data, mode);
-      setTimeout(() => setScanned(false), 900);
+      scanTimerRef.current = setTimeout(() => setScanned(false), 900);
     } else {
       setScanned(true);
       onScan(data, mode);
-      setTimeout(() => {
+      scanTimerRef.current = setTimeout(() => {
         setScanned(false);
         if (mode !== 'gun') {
           onClose();

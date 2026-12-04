@@ -58,13 +58,12 @@ export const SaleDetailModal: React.FC<SaleDetailModalProps> = ({
   permissions,
   onUpdateSale,
 }) => {
-  if (!sale) return null;
-
   const [currentSale, setCurrentSale] = useState<StockSaleItem | null>(sale);
   const [isEditingDiscount, setIsEditingDiscount] = useState(false);
   const [discountType, setDiscountType] = useState<'amount' | 'percent'>('amount');
   const [discountInput, setDiscountInput] = useState('');
   const [savingDiscount, setSavingDiscount] = useState(false);
+  const [reprinting, setReprinting] = React.useState(false);
 
   useEffect(() => {
     setCurrentSale(sale);
@@ -73,6 +72,7 @@ export const SaleDetailModal: React.FC<SaleDetailModalProps> = ({
   }, [sale]);
 
   const activeSale = currentSale || sale;
+  if (!activeSale) return null;
 
   // Resolve full product data
   const cachedProducts = productService.getCachedProducts() || [];
@@ -179,14 +179,6 @@ export const SaleDetailModal: React.FC<SaleDetailModalProps> = ({
       if (linkedSaleId) {
         try {
           await supabase
-            .from('retail_sales')
-            .update({
-              total_amount: previewNewTotal,
-              discount_amount: calculatedDiscountAmount
-            })
-            .eq('id', linkedSaleId);
-
-          await supabase
             .from('retail_sale_items')
             .update({
               total: previewNewTotal,
@@ -195,6 +187,32 @@ export const SaleDetailModal: React.FC<SaleDetailModalProps> = ({
             })
             .eq('sale_id', linkedSaleId)
             .eq('product_id', activeSale.product_id);
+
+          // Sum across ALL line items of the receipt so multi-item sales stay accurate
+          const { data: allItems } = await supabase
+            .from('retail_sale_items')
+            .select('total, discount_amount')
+            .eq('sale_id', linkedSaleId);
+
+          if (Array.isArray(allItems) && allItems.length > 0) {
+            const receiptNewTotal = allItems.reduce((sum, it) => sum + Number(it.total || 0), 0);
+            const receiptNewDisc = allItems.reduce((sum, it) => sum + Number(it.discount_amount || 0), 0);
+            await supabase
+              .from('retail_sales')
+              .update({
+                total_amount: Number(receiptNewTotal.toFixed(2)),
+                discount_amount: Number(receiptNewDisc.toFixed(2))
+              })
+              .eq('id', linkedSaleId);
+          } else {
+            await supabase
+              .from('retail_sales')
+              .update({
+                total_amount: previewNewTotal,
+                discount_amount: calculatedDiscountAmount
+              })
+              .eq('id', linkedSaleId);
+          }
         } catch (rErr) {
           console.warn('Could not update linked retail_sales:', rErr);
         }
@@ -228,17 +246,15 @@ export const SaleDetailModal: React.FC<SaleDetailModalProps> = ({
     });
   };
 
-  const [reprinting, setReprinting] = React.useState(false);
-
   const handleReprint = async () => {
     setReprinting(true);
     try {
       const receiptData: SaleReceiptData = {
-        saleId: sale.id,
-        receiptNumber: sale.id ? `D${sale.id.replace(/-/g, '').slice(0, 7).toUpperCase()}` : undefined,
-        transactionId: sale.id,
+        saleId: activeSale.id,
+        receiptNumber: activeSale.id ? `D${activeSale.id.replace(/-/g, '').slice(0, 7).toUpperCase()}` : undefined,
+        transactionId: activeSale.id,
         date: primaryDate,
-        warehouseName: (sale as any).warehouse_name || 'DÜKKAN - ƏHMƏDLİ',
+        warehouseName: (activeSale as any).warehouse_name || 'DÜKKAN - ƏHMƏDLİ',
         cashierName: 'Kassir',
         items: [
           {
@@ -256,7 +272,7 @@ export const SaleDetailModal: React.FC<SaleDetailModalProps> = ({
             : 0,
         total: saleInfo.totalAmount,
         paymentMethod: saleInfo.paymentMethod || 'Nağd',
-        notes: saleInfo.cleanNote || `POS Satış #${sale.id.slice(0, 8).toUpperCase()}`,
+        notes: saleInfo.cleanNote || `POS Satış #${activeSale.id.slice(0, 8).toUpperCase()}`,
         depositDetails: saleInfo.advanceAmount ? {
           advanceAmount: saleInfo.advanceAmount,
           advanceRecipient: saleInfo.advanceRecipient || undefined,
@@ -301,7 +317,7 @@ export const SaleDetailModal: React.FC<SaleDetailModalProps> = ({
                 </View>
                 <View style={styles.headerSubRow}>
                   <Text style={styles.codeText}>
-                    #{sale.id.slice(0, 8).toUpperCase()}
+                    #{activeSale.id.slice(0, 8).toUpperCase()}
                   </Text>
                   <Text style={styles.dotSeparator}>•</Text>
                   <Calendar size={12} color="#9CA3AF" />
@@ -422,15 +438,15 @@ export const SaleDetailModal: React.FC<SaleDetailModalProps> = ({
               </View>
 
               <Text style={styles.productNameText}>
-                {sale.product_name || prod?.name || 'Məhsul'}
+                {activeSale.product_name || prod?.name || 'Məhsul'}
               </Text>
 
               <View style={styles.badgesRow}>
-                {sale.barcode || prod?.barcode ? (
+                {activeSale.barcode || prod?.barcode ? (
                   <View style={styles.barcodeBadge}>
                     <BarcodeIcon size={12} color="#4B5563" />
                     <Text style={styles.barcodeBadgeText}>
-                      {sale.barcode || prod?.barcode}
+                      {activeSale.barcode || prod?.barcode}
                     </Text>
                   </View>
                 ) : null}
@@ -689,10 +705,10 @@ export const SaleDetailModal: React.FC<SaleDetailModalProps> = ({
             ) : null}
 
             {/* 6. System Log Preview */}
-            {sale.notes ? (
+            {activeSale.notes ? (
               <View style={styles.logCard}>
                 <Text style={styles.logLabel}>SİSTEM JURNALI:</Text>
-                <Text style={styles.logText}>{sale.notes}</Text>
+                <Text style={styles.logText}>{activeSale.notes}</Text>
               </View>
             ) : null}
           </ScrollView>
@@ -704,7 +720,7 @@ export const SaleDetailModal: React.FC<SaleDetailModalProps> = ({
                 style={styles.deleteBtn}
                 onPress={() => {
                   onClose();
-                  onDelete(sale);
+                  onDelete(activeSale);
                 }}
                 activeOpacity={0.8}
               >

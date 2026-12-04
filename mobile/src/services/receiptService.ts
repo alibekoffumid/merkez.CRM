@@ -790,10 +790,10 @@ export const receiptService = {
       console.warn('QR DataURL generation error:', e);
     }
 
-    // Payment method labels
+    // Payment method labels (check Kredit/Birmarket before generic 'kart' so Birkart/Tamkart never mislabels)
     let paymentTitle = 'Nağd';
     let paidLabel = 'nağd';
-    const lowerMethod = String(data.paymentMethod || '').toLowerCase();
+    const lowerMethod = String(data.paymentMethod || '').replace(/İ/g, 'i').replace(/\u0307/g, '').toLowerCase();
 
     if (lowerMethod.includes('split') || lowerMethod.includes('qarışıq') || lowerMethod.includes('bölünmüş')) {
       paymentTitle = 'Qarışıq (Bölünmüş)';
@@ -801,19 +801,30 @@ export const receiptService = {
     } else if (lowerMethod.includes('terminal') || lowerMethod.includes('pos')) {
       paymentTitle = 'POS Terminal';
       paidLabel = 'pos terminal';
-    } else if (lowerMethod.includes('card') || lowerMethod.includes('kart')) {
-      paymentTitle = 'Kartdan karta';
-      paidLabel = 'kartdan karta';
-    } else if (lowerMethod.includes('deposit') || lowerMethod.includes('beh') || lowerMethod.includes('avans')) {
-      paymentTitle = 'Beh (Avans)';
-      paidLabel = 'avans';
-    } else if (lowerMethod.includes('credit') || lowerMethod.includes('kredit')) {
-      const bankName = data.creditDetails?.bank || 'Bank';
-      paymentTitle = `Kredit (${bankName})`;
-      paidLabel = 'kredit';
     } else if (lowerMethod.includes('birmarket')) {
       paymentTitle = 'Birmarket';
       paidLabel = 'birmarket';
+    } else if (
+      lowerMethod.includes('credit') ||
+      lowerMethod.includes('kredit') ||
+      lowerMethod.includes('birkart') ||
+      lowerMethod.includes('tamkart') ||
+      lowerMethod.includes('ferrum') ||
+      lowerMethod.includes('abb') ||
+      lowerMethod.includes('kapital')
+    ) {
+      const bankName = data.creditDetails?.bank || 'Bank';
+      paymentTitle = `Kredit (${bankName})`;
+      paidLabel = 'kredit';
+    } else if (lowerMethod.includes('card') || lowerMethod.includes('kart')) {
+      paymentTitle = 'Kartdan karta';
+      paidLabel = 'kartdan karta';
+    } else if (lowerMethod.includes('transfer') || lowerMethod.includes('köçürmə') || lowerMethod.includes('kocurme')) {
+      paymentTitle = 'Köçürmə';
+      paidLabel = 'köçürmə';
+    } else if (lowerMethod.includes('deposit') || lowerMethod.includes('beh') || lowerMethod.includes('avans')) {
+      paymentTitle = 'Beh (Avans)';
+      paidLabel = 'avans';
     } else if (lowerMethod.includes('debt') || lowerMethod.includes('nisyə') || lowerMethod.includes('borc')) {
       paymentTitle = 'Nisyə (Borc)';
       paidLabel = 'nisyə';
@@ -1206,13 +1217,26 @@ export const receiptService = {
           }
 
           ${
+            data.splitDetails
+              ? `
+            <div class="credit-info" style="margin-top: 4px; padding: 3px 0; border-top: 1px dashed #000;">
+              <div class="bold">QARIŞIQ ÖDƏNİŞ BÖLGÜSÜ</div>
+              ${Number(data.splitDetails.cash || 0) > 0 ? `<div>Nağd: ${Number(data.splitDetails.cash).toFixed(2)} AZN</div>` : ''}
+              ${Number(data.splitDetails.card || 0) > 0 ? `<div>Kartdan karta: ${Number(data.splitDetails.card).toFixed(2)} AZN</div>` : ''}
+              ${Number(data.splitDetails.terminal || 0) > 0 ? `<div>POS Terminal: ${Number(data.splitDetails.terminal).toFixed(2)} AZN</div>` : ''}
+              ${Number(data.splitDetails.credit || 0) > 0 ? `<div>Kredit (${escapeHtml(data.splitDetails.creditBank || 'Bank')} - ${data.splitDetails.creditMonths || 12} ay): ${Number(data.splitDetails.credit).toFixed(2)} AZN</div>` : ''}
+            </div>
+          `
+              : ''
+          }
+
+          ${
             data.birmarketDetails
               ? `
             <div class="credit-info" style="margin-top: 4px; padding: 3px 0; border-top: 1px dashed #000;">
               <div class="bold">BİRMARKET SATIŞI</div>
               <div>Kateqoriya: ${escapeHtml(data.birmarketDetails.category)}</div>
-              <div>Saytda məbləğ: ${Number(data.birmarketDetails.grossAmount || 0).toFixed(2)} AZN</div>
-              <div>Xalis mənfəət: ${Number(data.birmarketDetails.pureProfit || 0).toFixed(2)} AZN</div>
+              <div>Məbləğ: ${Number(data.birmarketDetails.grossAmount || 0).toFixed(2)} AZN</div>
             </div>
           `
               : ''
@@ -1285,11 +1309,21 @@ export const receiptService = {
     const dateFormatted = `${day}.${month}.${year} ${hours}:${minutes}:${seconds}`;
 
     let payTitle = 'Nagd';
-    const lowerPay = (data.paymentMethod || '').toLowerCase();
-    if (lowerPay.includes('terminal') || lowerPay.includes('pos')) payTitle = 'POS Terminal';
+    const lowerPay = cleanAzeriText(data.paymentMethod || '').toLowerCase();
+    if (lowerPay.includes('split') || lowerPay.includes('qarisiq') || lowerPay.includes('bolunmus')) payTitle = 'Qarisiq (Bolunmus)';
+    else if (lowerPay.includes('terminal') || lowerPay.includes('pos')) payTitle = 'POS Terminal';
+    else if (lowerPay.includes('birmarket')) payTitle = 'Birmarket';
+    else if (
+      lowerPay.includes('credit') ||
+      lowerPay.includes('kredit') ||
+      lowerPay.includes('birkart') ||
+      lowerPay.includes('tamkart') ||
+      lowerPay.includes('ferrum') ||
+      lowerPay.includes('abb') ||
+      lowerPay.includes('kapital')
+    ) payTitle = 'Kredit';
     else if (lowerPay.includes('card') || lowerPay.includes('kart')) payTitle = 'Kartdan karta';
     else if (lowerPay.includes('transfer') || lowerPay.includes('kocurme')) payTitle = 'Kocurme';
-    else if (lowerPay.includes('credit') || lowerPay.includes('kredit')) payTitle = 'Kredit';
     else if (lowerPay.includes('deposit') || lowerPay.includes('beh') || lowerPay.includes('avans')) payTitle = 'Beh (Avans)';
 
     const builder = new EscPosBuilder();
@@ -1400,13 +1434,31 @@ export const receiptService = {
       builder.line(padRow('Qaliq borc:', `${Number(data.depositDetails.remainingBalance).toFixed(2)} AZN`, width));
     }
 
-    // Birmarket details
+    // Split breakdown details
+    if (data.splitDetails) {
+      builder.line(dividerSingle);
+      centerWrapped(builder, 'QARISIQ ODENIS BOLGUSU', width);
+      if (Number(data.splitDetails.cash || 0) > 0) {
+        builder.line(padRow('Nagd:', `${Number(data.splitDetails.cash).toFixed(2)} AZN`, width));
+      }
+      if (Number(data.splitDetails.card || 0) > 0) {
+        builder.line(padRow('Kartdan karta:', `${Number(data.splitDetails.card).toFixed(2)} AZN`, width));
+      }
+      if (Number(data.splitDetails.terminal || 0) > 0) {
+        builder.line(padRow('POS Terminal:', `${Number(data.splitDetails.terminal).toFixed(2)} AZN`, width));
+      }
+      if (Number(data.splitDetails.credit || 0) > 0) {
+        const crBank = cleanAzeriText(data.splitDetails.creditBank || 'Bank');
+        builder.line(padRow(`Kredit (${crBank}):`, `${Number(data.splitDetails.credit).toFixed(2)} AZN`, width));
+      }
+    }
+
+    // Birmarket details (do not print merchant internal profit on customer receipt)
     if (data.birmarketDetails) {
       builder.line(dividerSingle);
       centerWrapped(builder, 'BIRMARKET SATISI', width);
       builder.line(padRow('Kateqoriya:', cleanAzeriText(data.birmarketDetails.category), width));
-      builder.line(padRow('Saytda mebleg:', `${Number(data.birmarketDetails.grossAmount).toFixed(2)} AZN`, width));
-      builder.line(padRow('Xalis menfeet:', `${Number(data.birmarketDetails.pureProfit).toFixed(2)} AZN`, width));
+      builder.line(padRow('Mebleg:', `${Number(data.birmarketDetails.grossAmount).toFixed(2)} AZN`, width));
     }
 
     builder.line(dividerDouble);

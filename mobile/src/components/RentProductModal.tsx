@@ -32,6 +32,8 @@ import {
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Product } from '../types';
 import { rentalService } from '../services/rentalService';
+import { getLocalDateStr } from '../services/openingCashService';
+import { productService } from '../services/productService';
 import { useAuth } from '../context/AuthContext';
 
 const { width } = Dimensions.get('window');
@@ -49,10 +51,11 @@ export const RentProductModal: React.FC<RentProductModalProps> = ({
   products = [],
   onSuccess,
 }) => {
-  const { user, profile } = useAuth();
+  const { user, profile, currentStaff } = useAuth();
   const [permission, requestPermission] = useCameraPermissions();
 
   const [loading, setLoading] = useState(false);
+  const [takingPhoto, setTakingPhoto] = useState(false);
 
   // Client Details
   const [clientName, setClientName] = useState('');
@@ -72,24 +75,27 @@ export const RentProductModal: React.FC<RentProductModalProps> = ({
 
   // Duration
   const [daysCount, setDaysCount] = useState(3);
-  const [startDateStr, setStartDateStr] = useState(() => new Date().toISOString().split('T')[0]);
+  const [startDateStr, setStartDateStr] = useState(() => getLocalDateStr());
   const [dueDateStr, setDueDateStr] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() + 3);
-    return d.toISOString().split('T')[0];
+    return getLocalDateStr(d);
   });
 
   // Financials
-  const [depositAmount, setDepositAmount] = useState(0);
+  const [depositInput, setDepositInput] = useState('0');
   const [rentalFee, setRentalFee] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('Nağd');
 
   // Compute total retail value of selected products
-  const totalRetailPrice = products.reduce((acc, p) => acc + (p.price || p.sale_price || 0), 0);
+  const totalRetailPrice = products.reduce(
+    (acc, p) => acc + (p.price || p.sale_price || 0) * ((p as any).rentalQuantity || 1),
+    0
+  );
 
   useEffect(() => {
     if (visible) {
-      setDepositAmount(totalRetailPrice);
+      setDepositInput(String(totalRetailPrice));
       setRentalFee('');
       setClientName('');
       setClientPhone('');
@@ -100,12 +106,13 @@ export const RentProductModal: React.FC<RentProductModalProps> = ({
       setToolPhotoBefore('');
       setConditionNotes('Saz vəziyyətdə, tam işlək.');
       setDaysCount(3);
+      setActiveCameraTarget(null);
 
-      const today = new Date().toISOString().split('T')[0];
+      const today = getLocalDateStr();
       setStartDateStr(today);
       const in3 = new Date();
       in3.setDate(in3.getDate() + 3);
-      setDueDateStr(in3.toISOString().split('T')[0]);
+      setDueDateStr(getLocalDateStr(in3));
     }
   }, [visible, totalRetailPrice]);
 
@@ -113,11 +120,23 @@ export const RentProductModal: React.FC<RentProductModalProps> = ({
     setDaysCount(days);
     const d = new Date();
     d.setDate(d.getDate() + days);
-    setDueDateStr(d.toISOString().split('T')[0]);
+    setDueDateStr(getLocalDateStr(d));
+  };
+
+  const openCameraFor = async (target: 'idFront' | 'idBack' | 'tool') => {
+    if (!permission?.granted) {
+      const res = await requestPermission();
+      if (!res?.granted) {
+        Alert.alert('İcazə lazımdır', 'Şəkil çəkmək üçün kamera icazəsi verməlisiniz.');
+        return;
+      }
+    }
+    setActiveCameraTarget(target);
   };
 
   const takePhoto = async () => {
-    if (!cameraRef.current) return;
+    if (!cameraRef.current || takingPhoto) return;
+    setTakingPhoto(true);
     try {
       const pic = await cameraRef.current.takePictureAsync({
         base64: true,
@@ -134,6 +153,8 @@ export const RentProductModal: React.FC<RentProductModalProps> = ({
     } catch (err) {
       Alert.alert('Xəta', 'Şəkil çəkilə bilmədi');
       setActiveCameraTarget(null);
+    } finally {
+      setTakingPhoto(false);
     }
   };
 
@@ -143,42 +164,36 @@ export const RentProductModal: React.FC<RentProductModalProps> = ({
       return;
     }
 
-    if (!clientName.trim()) {
-      Alert.alert('Xəta', 'Müştərinin Ad və Soyadını daxil edin');
-      return;
-    }
-
-    if (!clientPhone.trim()) {
-      Alert.alert('Xəta', 'Müştərinin əlaqə nömrəsini daxil edin');
-      return;
-    }
-
-    if (!clientIdSerial.trim() && !clientFin.trim()) {
-      Alert.alert('Xəta', 'Şəxsiyyət vəsiqəsi seriyasını və ya FİN kodunu daxil edin');
-      return;
-    }
-
-    if (!idPhotoFront) {
-      Alert.alert('Xəta', 'Şəxsiyyət vəsiqəsinin şəklini çəkin (Məcburidir)');
-      return;
-    }
-
-    if (!toolPhotoBefore) {
-      Alert.alert('Xəta', 'Alətin cari vəziyyətinin şəklini çəkin (Məcburidir)');
-      return;
-    }
+    const parsedDeposit = Math.max(0, parseFloat(depositInput.replace(',', '.')) || 0);
+    const parsedFee = Math.max(0, parseFloat(rentalFee.replace(',', '.')) || 0);
+    const activeWarehouseId = await productService.getActiveWarehouseId();
+    const activeStaffName =
+      currentStaff === 'owner'
+        ? (profile?.full_name || 'Sahib')
+        : typeof currentStaff === 'object' && currentStaff
+        ? currentStaff.name
+        : (profile?.full_name || 'Mobil Kassir');
 
     try {
       setLoading(true);
 
       for (const prod of products) {
-        const itemDeposit = products.length === 1 ? Number(depositAmount) : (prod.price || prod.sale_price || 0);
-        const itemFee = products.length === 1 ? Number(rentalFee) || 0 : Math.round(((Number(rentalFee) || 0) / products.length) * 100) / 100;
+        const qty = Math.max(1, Math.floor(Number((prod as any).rentalQuantity) || 1));
+        const itemDeposit =
+          products.length === 1
+            ? parsedDeposit
+            : (prod.price || prod.sale_price || 0) * qty;
+        const itemFee =
+          products.length === 1
+            ? parsedFee
+            : Math.round((parsedFee / products.length) * 100) / 100;
 
         await rentalService.createRental({
           product: prod,
-          clientName: clientName.trim(),
-          clientPhone: clientPhone.trim(),
+          quantity: qty,
+          warehouseId: prod.warehouse_id || activeWarehouseId || undefined,
+          clientName: clientName.trim() || 'Müştəri',
+          clientPhone: clientPhone.trim() || '',
           clientIdSerial: clientIdSerial.trim().toUpperCase(),
           clientFin: clientFin.trim().toUpperCase(),
           idPhotoFront,
@@ -191,12 +206,13 @@ export const RentProductModal: React.FC<RentProductModalProps> = ({
           startDate: startDateStr,
           dueDate: dueDateStr,
           userId: user?.id || profile?.id,
+          staffName: activeStaffName,
         });
       }
 
       Alert.alert(
         'Uğurlu',
-        `${products.length} məhsul icarəyə verildi.\nGirov məbləği: ₼${depositAmount}`
+        `${products.length} məhsul icarəyə verildi.\nGirov məbləği: ₼${parsedDeposit.toFixed(2)}`
       );
 
       if (onSuccess) onSuccess();
@@ -280,10 +296,10 @@ export const RentProductModal: React.FC<RentProductModalProps> = ({
               <View style={styles.sectionCard}>
                 <View style={styles.sectionHeader}>
                   <User size={16} color="#4F46E5" />
-                  <Text style={styles.sectionTitle}>Müştəri Məlumatları (Məcburidir)</Text>
+                  <Text style={styles.sectionTitle}>Müştəri Məlumatları (İstəyə bağlı)</Text>
                 </View>
 
-                <Text style={styles.inputLabel}>Ad və Soyad *</Text>
+                <Text style={styles.inputLabel}>Ad və Soyad</Text>
                 <TextInput
                   style={styles.input}
                   placeholder="Məs: Əli Məmmədov"
@@ -292,7 +308,7 @@ export const RentProductModal: React.FC<RentProductModalProps> = ({
                   onChangeText={setClientName}
                 />
 
-                <Text style={styles.inputLabel}>Əlaqə Nömrəsi *</Text>
+                <Text style={styles.inputLabel}>Əlaqə Nömrəsi</Text>
                 <TextInput
                   style={styles.input}
                   placeholder="+994 50 123 45 67"
@@ -304,7 +320,7 @@ export const RentProductModal: React.FC<RentProductModalProps> = ({
 
                 <View style={styles.row}>
                   <View style={styles.col}>
-                    <Text style={styles.inputLabel}>Ş/V Seriya və № *</Text>
+                    <Text style={styles.inputLabel}>Ş/V Seriya və №</Text>
                     <TextInput
                       style={styles.input}
                       placeholder="AZE 12345678"
@@ -315,7 +331,7 @@ export const RentProductModal: React.FC<RentProductModalProps> = ({
                     />
                   </View>
                   <View style={styles.col}>
-                    <Text style={styles.inputLabel}>FİN Kod (7 simvol) *</Text>
+                    <Text style={styles.inputLabel}>FİN Kod (7 simvol)</Text>
                     <TextInput
                       style={styles.input}
                       placeholder="7ABC123"
@@ -333,11 +349,11 @@ export const RentProductModal: React.FC<RentProductModalProps> = ({
               <View style={styles.sectionCard}>
                 <View style={styles.sectionHeader}>
                   <Camera size={16} color="#4F46E5" />
-                  <Text style={styles.sectionTitle}>Foto Təsdiqlər (Məcburidir)</Text>
+                  <Text style={styles.sectionTitle}>Foto Təsdiqlər (İstəyə bağlı)</Text>
                 </View>
 
                 {/* ID Front */}
-                <Text style={styles.inputLabel}>Şəxsiyyət Vəsiqəsi (Ön tərəfi) *</Text>
+                <Text style={styles.inputLabel}>Şəxsiyyət Vəsiqəsi (Ön tərəfi)</Text>
                 {idPhotoFront ? (
                   <View style={styles.photoPreviewWrap}>
                     <Image source={{ uri: idPhotoFront }} style={styles.photoPreview} />
@@ -351,10 +367,7 @@ export const RentProductModal: React.FC<RentProductModalProps> = ({
                 ) : (
                   <TouchableOpacity
                     style={styles.cameraTriggerBtn}
-                    onPress={async () => {
-                      if (!permission?.granted) await requestPermission();
-                      setActiveCameraTarget('idFront');
-                    }}
+                    onPress={() => openCameraFor('idFront')}
                   >
                     <Camera size={20} color="#4F46E5" />
                     <Text style={styles.cameraTriggerText}>Vəsiqənin ön tərəfini çək</Text>
@@ -376,10 +389,7 @@ export const RentProductModal: React.FC<RentProductModalProps> = ({
                 ) : (
                   <TouchableOpacity
                     style={styles.cameraTriggerBtn}
-                    onPress={async () => {
-                      if (!permission?.granted) await requestPermission();
-                      setActiveCameraTarget('idBack');
-                    }}
+                    onPress={() => openCameraFor('idBack')}
                   >
                     <Camera size={20} color="#6B7280" />
                     <Text style={styles.cameraTriggerTextGray}>Vəsiqənin arxa tərəfini çək</Text>
@@ -387,7 +397,7 @@ export const RentProductModal: React.FC<RentProductModalProps> = ({
                 )}
 
                 {/* Tool Before */}
-                <Text style={styles.inputLabel}>Alətin Cari Vəziyyəti (Foto) *</Text>
+                <Text style={styles.inputLabel}>Alətin Cari Vəziyyəti (Foto)</Text>
                 {toolPhotoBefore ? (
                   <View style={styles.photoPreviewWrap}>
                     <Image source={{ uri: toolPhotoBefore }} style={styles.photoPreview} />
@@ -401,10 +411,7 @@ export const RentProductModal: React.FC<RentProductModalProps> = ({
                 ) : (
                   <TouchableOpacity
                     style={[styles.cameraTriggerBtn, { borderColor: '#F59E0B' }]}
-                    onPress={async () => {
-                      if (!permission?.granted) await requestPermission();
-                      setActiveCameraTarget('tool');
-                    }}
+                    onPress={() => openCameraFor('tool')}
                   >
                     <Camera size={20} color="#D97706" />
                     <Text style={[styles.cameraTriggerText, { color: '#D97706' }]}>
@@ -482,8 +489,8 @@ export const RentProductModal: React.FC<RentProductModalProps> = ({
                   <TextInput
                     style={styles.depositInput}
                     keyboardType="numeric"
-                    value={String(depositAmount)}
-                    onChangeText={(t) => setDepositAmount(Number(t) || 0)}
+                    value={depositInput}
+                    onChangeText={setDepositInput}
                   />
                 </View>
 

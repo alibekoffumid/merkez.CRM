@@ -13,10 +13,10 @@ export async function getActiveUserId(): Promise<string> {
     const { data: sessionData } = await supabase.auth.getSession();
     if (sessionData?.session?.user?.id) return sessionData.session.user.id;
   } catch (e) {
-    // fallback
+    // session unavailable
   }
 
-  return DEFAULT_USER_ID;
+  return '';
 }
 
 export function extractFactoryPrice(desc?: string): string {
@@ -62,6 +62,8 @@ let cachedSuppliers: Supplier[] | null = null;
 let cachedWarehouses: Warehouse[] | null = null;
 let activeWarehouseId: string | null = null;
 let activeFetchPromise: Promise<Product[]> | null = null;
+let activeFetchWarehouseId: string | null = null;
+let fetchSequence = 0;
 
 export const productService = {
   getCachedProducts(): Product[] | null {
@@ -86,6 +88,18 @@ export const productService = {
     cachedCategories = null;
     cachedSuppliers = null;
     cachedWarehouses = null;
+    activeFetchPromise = null;
+    activeFetchWarehouseId = null;
+    fetchSequence++;
+  },
+
+  async clearStoredWarehouse(): Promise<void> {
+    activeWarehouseId = null;
+    cachedProducts = null;
+    cachedProductsWarehouseId = null;
+    try {
+      await AsyncStorage.removeItem(WAREHOUSE_STORAGE_KEY);
+    } catch (e) {}
   },
 
   async getWarehouses(forceRefresh = false): Promise<Warehouse[]> {
@@ -94,6 +108,7 @@ export const productService = {
     }
     try {
       const userId = await getActiveUserId();
+      if (!userId) return [];
       const { data, error } = await supabase
         .from('warehouses')
         .select('*')
@@ -199,19 +214,21 @@ export const productService = {
   async getProducts(forceRefresh = false, targetWarehouseId?: string): Promise<Product[]> {
     const wId = targetWarehouseId || (await this.getActiveWarehouseId());
 
-    if (!forceRefresh && cachedProducts && cachedProductsWarehouseId === wId && cachedProducts.length > 0) {
+    if (!forceRefresh && cachedProducts !== null && cachedProductsWarehouseId === wId) {
       return cachedProducts;
     }
 
-    if (activeFetchPromise && cachedProductsWarehouseId === wId) {
+    if (!forceRefresh && activeFetchPromise && activeFetchWarehouseId === wId) {
       return activeFetchPromise;
     }
 
-    cachedProductsWarehouseId = wId;
+    const mySeq = ++fetchSequence;
+    activeFetchWarehouseId = wId;
 
-    activeFetchPromise = (async () => {
+    const currentFetch = (async () => {
       try {
         const userId = await getActiveUserId();
+        if (!userId) return [];
         const PAGE_SIZE = 1000;
         let allData: any[] = [];
         let from = 0;
@@ -223,7 +240,8 @@ export const productService = {
             .select('*, suppliers(name)')
             .eq('user_id', userId)
             .eq('is_deleted', false)
-            .order('name', { ascending: true });
+            .order('name', { ascending: true })
+            .order('id', { ascending: true });
 
           if (wId) {
             query = query.eq('warehouse_id', wId);
@@ -269,14 +287,21 @@ export const productService = {
           warehouse_name: p.warehouse_id ? warehouseMap.get(p.warehouse_id) : undefined,
         }));
 
-        cachedProducts = mapped;
+        if (mySeq === fetchSequence) {
+          cachedProducts = mapped;
+          cachedProductsWarehouseId = wId;
+        }
         return mapped;
       } finally {
-        activeFetchPromise = null;
+        if (mySeq === fetchSequence) {
+          activeFetchPromise = null;
+          activeFetchWarehouseId = null;
+        }
       }
     })();
 
-    return activeFetchPromise;
+    activeFetchPromise = currentFetch;
+    return currentFetch;
   },
 
   async lookupByBarcode(barcode: string, targetWarehouseId?: string): Promise<Product | null> {
@@ -397,31 +422,45 @@ export const productService = {
         String(product.factory_price)
       );
     }
+    const stripAttrBlock = (finalDesc || '')
+      .replace(/(?:xarakteristika(?:lar)?|xüsusiyyət(?:lər)?|характеристик[аи]|attributes?|specs?)\s*:[\s\S]*/gi, '')
+      .trim();
     if (cleanAttrs.length > 0) {
       const attrDesc = formatAttributesForDescription(cleanAttrs);
-      finalDesc = (finalDesc || '')
-        .replace(/(?:xarakteristika(?:lar)?|xüsusiyyət(?:lər)?|характеристик[аи]|attributes?|specs?)\s*:[\s\S]*/gi, '')
-        .trim();
-      finalDesc = (finalDesc ? finalDesc + '\n' : '') + attrDesc;
+      finalDesc = (stripAttrBlock ? stripAttrBlock + '\n' : '') + attrDesc;
+    } else if (product.attributes !== undefined) {
+      // Clear previous Xarakteristikalar section when user removes all attributes
+      finalDesc = stripAttrBlock;
     }
 
+    const isUpdate = Boolean(product.id);
     const payload: any = {
       name: product.name,
-      barcode: product.barcode || null,
       warehouse_id: currentWarehouseId,
       category_id: product.category_id || null,
       price: product.price ?? product.sale_price ?? 0,
       purchase_price: product.purchase_price ?? 0,
       stock_quantity: product.stock_quantity ?? 0,
-      critical_stock: product.critical_stock ?? 5,
-      unit: product.unit || 'pcs',
-      supplier_id: product.supplier_id || null,
       description: finalDesc.trim() || null,
       attributes: cleanAttrs,
       user_id: userId,
       is_deleted: false,
       updated_at: new Date().toISOString(),
     };
+
+    // Preserve barcode/supplier/critical_stock/unit unless explicitly provided on update; apply defaults on create
+    if (!isUpdate || product.barcode !== undefined) {
+      payload.barcode = product.barcode || null;
+    }
+    if (!isUpdate || product.critical_stock !== undefined) {
+      payload.critical_stock = product.critical_stock ?? 5;
+    }
+    if (!isUpdate || product.unit !== undefined) {
+      payload.unit = product.unit || 'pcs';
+    }
+    if (!isUpdate || product.supplier_id !== undefined) {
+      payload.supplier_id = product.supplier_id || null;
+    }
 
     if (product.image_url !== undefined) {
       payload.image_url = product.image_url;
@@ -430,16 +469,16 @@ export const productService = {
       payload.color = (product as any).color;
     }
 
-    const runWithSchemaCacheFallback = async (queryFn: () => PromiseLike<any>) => {
-      let res = await queryFn();
-      while (res.error && (res.error.message.includes('schema cache') || res.error.message.includes('column'))) {
+    const runWithSchemaCacheFallback = async (queryFn: (p: any) => PromiseLike<any>, targetObj: any = payload) => {
+      let res = await queryFn(targetObj);
+      while (res.error && (res.error.message?.includes('schema cache') || res.error.message?.includes('column'))) {
         const match = res.error.message.match(/Could not find the '([^']+)' column/i);
-        if (match && match[1] && payload[match[1]] !== undefined) {
-          delete payload[match[1]];
-          res = await queryFn();
-        } else if (payload.attributes !== undefined) {
-          delete payload.attributes;
-          res = await queryFn();
+        if (match && match[1] && targetObj[match[1]] !== undefined) {
+          delete targetObj[match[1]];
+          res = await queryFn(targetObj);
+        } else if (targetObj.attributes !== undefined) {
+          delete targetObj.attributes;
+          res = await queryFn(targetObj);
         } else {
           break;
         }
@@ -450,11 +489,11 @@ export const productService = {
     let savedProd: Product;
 
     if (product.id) {
-      const { data, error } = await runWithSchemaCacheFallback(() =>
+      const { data, error } = await runWithSchemaCacheFallback((p) =>
         Promise.resolve(
           supabase
             .from('products')
-            .update(payload)
+            .update(p)
             .eq('id', product.id)
             .eq('user_id', userId)
             .select()
@@ -492,13 +531,13 @@ export const productService = {
             name: payload.name,
             price: payload.price,
             purchase_price: payload.purchase_price,
-            barcode: payload.barcode || null,
             category_id: payload.category_id || null,
-            supplier_id: payload.supplier_id || null,
-            unit: payload.unit || 'pcs',
             description: payload.description || null,
             updated_at: new Date().toISOString(),
           };
+          if (payload.barcode !== undefined) syncPayload.barcode = payload.barcode || null;
+          if (payload.supplier_id !== undefined) syncPayload.supplier_id = payload.supplier_id || null;
+          if (payload.unit !== undefined) syncPayload.unit = payload.unit || 'pcs';
           if (payload.image_url !== undefined) syncPayload.image_url = payload.image_url;
           if (payload.color !== undefined) syncPayload.color = payload.color;
           if (cleanAttrs.length > 0) syncPayload.attributes = cleanAttrs;
@@ -542,28 +581,33 @@ export const productService = {
 
             if (matched && matched.length > 0) {
               for (const m of matched) {
-                await runWithSchemaCacheFallback(() =>
-                  Promise.resolve(
-                    supabase
-                      .from('products')
-                      .update(syncPayload)
-                      .eq('id', m.id)
-                  )
+                const clonedSync = { ...syncPayload };
+                await runWithSchemaCacheFallback(
+                  (p) =>
+                    Promise.resolve(
+                      supabase
+                        .from('products')
+                        .update(p)
+                        .eq('id', m.id)
+                    ),
+                  clonedSync
                 );
               }
             } else {
-              // Missing in this warehouse: insert with stock 10000
-              await supabase.from('products').insert([
-                {
-                  ...syncPayload,
-                  warehouse_id: ow.id,
-                  user_id: userId,
-                  stock_quantity: 10000,
-                  critical_stock: payload.critical_stock ?? 5,
-                  is_deleted: false,
-                  created_at: new Date().toISOString(),
-                },
-              ]);
+              // Auto-replicate into sibling warehouse with shared 10000 virtual pool (matching desktop AddProductModal)
+              const siblingInsert = {
+                ...syncPayload,
+                warehouse_id: ow.id,
+                user_id: userId,
+                stock_quantity: 10000,
+                critical_stock: payload.critical_stock ?? product.critical_stock ?? 5,
+                is_deleted: false,
+                created_at: new Date().toISOString(),
+              };
+              await runWithSchemaCacheFallback(
+                (p) => Promise.resolve(supabase.from('products').insert([p])),
+                siblingInsert
+              );
             }
           }
         }
@@ -572,11 +616,11 @@ export const productService = {
       }
     } else {
       payload.created_at = new Date().toISOString();
-      const { data, error } = await runWithSchemaCacheFallback(() =>
+      const { data, error } = await runWithSchemaCacheFallback((p) =>
         Promise.resolve(
           supabase
             .from('products')
-            .insert([payload])
+            .insert([p])
             .select()
             .single()
         )
@@ -593,7 +637,7 @@ export const productService = {
         attributes: data.attributes || cleanAttrs,
       };
 
-      // Auto-replicate new product across all other warehouses of the user with stock 0
+      // Auto-replicate new product across all other warehouses with 10000 virtual pool (matching desktop AddProductModal)
       try {
         const { data: allWhs } = await supabase
           .from('warehouses')
@@ -602,13 +646,18 @@ export const productService = {
 
         const otherWhs = (allWhs || []).filter(w => w.id !== currentWarehouseId);
         if (otherWhs.length > 0) {
-          const otherPayloads = otherWhs.map(ow => ({
-            ...payload,
-            warehouse_id: ow.id,
-            stock_quantity: 10000,
-            created_at: new Date().toISOString()
-          }));
-          await supabase.from('products').insert(otherPayloads);
+          for (const ow of otherWhs) {
+            const siblingPayload = {
+              ...payload,
+              warehouse_id: ow.id,
+              stock_quantity: 10000,
+              created_at: new Date().toISOString()
+            };
+            await runWithSchemaCacheFallback(
+              (p) => Promise.resolve(supabase.from('products').insert([p])),
+              siblingPayload
+            );
+          }
         }
       } catch (replicaErr) {
         console.warn('Could not auto-replicate product in mobile:', replicaErr);

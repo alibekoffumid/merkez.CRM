@@ -88,6 +88,15 @@ function utf8ToBase64(str: string): string {
   return uint8ToBase64(stringToAsciiBytes(output));
 }
 
+function escapeHtml(text: string): string {
+  return String(text || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export const labelPrintService = {
   /**
    * Generates TSPL2 byte array for Xprinter (XP-350B, XP-365B, XP-420B, etc.) and TSC label printers.
@@ -237,7 +246,7 @@ export const labelPrintService = {
 
     items.forEach((item) => {
       const qty = Math.max(1, item.printQty || 1);
-      const barcodeStr = (item.barcode || item.id.replace(/-/g, '').slice(0, 10)).trim();
+      const barcodeStr = (item.barcode || item.id?.replace(/-/g, '').slice(0, 10) || '0000000000').trim();
       const priceStr = `${Number(item.price || 0).toFixed(2)} AZN`;
       const nameStr = cleanAzeriText(item.name || 'Mehsul');
 
@@ -292,7 +301,7 @@ export const labelPrintService = {
 
     items.forEach((item) => {
       const qty = Math.max(1, item.printQty || 1);
-      const barcodeStr = (item.barcode || item.id.replace(/-/g, '').slice(0, 10)).trim();
+      const barcodeStr = (item.barcode || item.id?.replace(/-/g, '').slice(0, 10) || '0000000000').trim();
       const priceStr = `${Number(item.price || 0).toFixed(2)} ₼`;
       const svgBarcode = generateCode128Svg(barcodeStr, isCompact ? 32 : 46, isCompact ? 1.1 : 1.3);
 
@@ -300,10 +309,10 @@ export const labelPrintService = {
         stickerBlocks.push(`
           <div class="sticker-page">
             <div class="sticker-layout">
-              <div class="sticker-title">${item.name}</div>
+              <div class="sticker-title">${escapeHtml(item.name || 'Məhsul')}</div>
               <div class="sticker-barcode-wrapper">
                 ${svgBarcode}
-                <div class="sticker-barcode-text">${barcodeStr}</div>
+                <div class="sticker-barcode-text">${escapeHtml(barcodeStr)}</div>
               </div>
               <div class="sticker-price">${priceStr}</div>
             </div>
@@ -482,15 +491,19 @@ export const labelPrintService = {
     }
 
     if (config.connectionType !== 'rawbt' && DirectPrinter?.printRaw) {
-      const useTspl = config.labelProtocol !== 'escpos';
-      const bytes = useTspl
-        ? this.formatLabelsTspl(testItems, config)
-        : this.formatLabelsEscPos(testItems, config);
+      try {
+        const useTspl = config.labelProtocol !== 'escpos';
+        const bytes = useTspl
+          ? this.formatLabelsTspl(testItems, config)
+          : this.formatLabelsEscPos(testItems, config);
 
-      const b64 = uint8ToBase64(bytes);
-      const port = Number(config.port) || 9100;
-      await DirectPrinter.printRaw(config.ipAddress, port, b64, 5000);
-      return true;
+        const b64 = uint8ToBase64(bytes);
+        const port = Number(config.port) || 9100;
+        await DirectPrinter.printRaw(config.ipAddress, port, b64, 5000);
+        return true;
+      } catch (rawErr: any) {
+        throw new Error(rawErr?.message || 'Test etiketi çap edilə bilmədi');
+      }
     } else {
       return this.printViaRawbt(testItems, config);
     }
