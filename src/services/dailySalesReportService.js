@@ -95,11 +95,64 @@ export const formatTimeAz = (dateInput) => {
   return `${hours}:${minutes}`;
 };
 
+const normAz = (str = '') => String(str).replace(/İ/g, 'i').replace(/\u0307/g, '').toLowerCase().trim();
+
+/**
+ * Extract split payment buckets (Nağd, Kartdan karta, POS Terminal, Kredit) from a sale note.
+ */
+export const parseSplitBreakdown = (note = '') => {
+  const splitMatch = String(note || '').match(/\[Qarışıq:\s*([^\]]+)\]/i);
+  if (!splitMatch) {
+    return { hasSplit: false, cash: 0, cardTransfer: 0, terminal: 0, credit: 0, totalCard: 0 };
+  }
+  const inner = splitMatch[1];
+  const cashM = inner.match(/Nağd:\s*₼?([0-9.,]+)/i);
+  const cardM = inner.match(/(?:Kart(?:dan\s*[-–]?\s*karta)?|Card):\s*₼?([0-9.,]+)/i);
+  const termM = inner.match(/(?:POS\s*)?Terminal:\s*₼?([0-9.,]+)/i);
+  const credM = inner.match(/Kredit:\s*₼?([0-9.,]+)/i);
+
+  const cash = cashM ? (parseFloat(cashM[1].replace(',', '.')) || 0) : 0;
+  const cardTransfer = cardM ? (parseFloat(cardM[1].replace(',', '.')) || 0) : 0;
+  const terminal = termM ? (parseFloat(termM[1].replace(',', '.')) || 0) : 0;
+  const credit = credM ? (parseFloat(credM[1].replace(',', '.')) || 0) : 0;
+
+  return {
+    hasSplit: true,
+    cash,
+    cardTransfer,
+    terminal,
+    credit,
+    totalCard: Number((cardTransfer + terminal).toFixed(2))
+  };
+};
+
+/**
+ * Extract credit downpayment amount and target bucket ('cash' | 'terminal' | 'card') cleanly,
+ * normalizing Turkish/Azeri dotted uppercase İ so [İlkin ödəniş: ...] always matches.
+ */
+export const parseCreditDownpayment = (note = '') => {
+  const normalized = String(note || '').replace(/İ/g, 'I').replace(/\u0307/g, '');
+  const downMatch = normalized.match(/\[Ilkin\s+ödəniş:\s*₼?([0-9.,]+)\s*\(([^)]+)\)\]/i);
+  if (!downMatch) {
+    return { amount: 0, methodLabel: '', bucket: 'cash' };
+  }
+  const amount = parseFloat(downMatch[1].replace(',', '.')) || 0;
+  const methodLabel = downMatch[2].trim();
+  const m = normAz(methodLabel);
+  let bucket = 'cash';
+  if (m.includes('terminal') || m.includes('pos')) {
+    bucket = 'terminal';
+  } else if (m.includes('kart') || m.includes('card') || m.includes('köçür') || m.includes('kocur') || m.includes('transfer')) {
+    bucket = 'card';
+  }
+  return { amount, methodLabel, bucket };
+};
+
 /**
  * Translate payment method to Azerbaijani
  */
 export const translatePaymentMethodAz = (method) => {
-  const m = String(method || '').toLowerCase().trim();
+  const m = normAz(method);
   switch (m) {
     case 'cash':
     case 'nağd':
@@ -122,6 +175,12 @@ export const translatePaymentMethodAz = (method) => {
     case 'installment':
     case 'taksit':
     case 'birmarket':
+    case 'birkart':
+    case 'tamkart':
+    case 'birbank':
+    case 'ferrum':
+    case 'abb kredit':
+    case 'kapital kredit':
       return 'Kredit';
     case 'debt':
     case 'nisyə':
@@ -145,20 +204,17 @@ export const translatePaymentMethodAz = (method) => {
     case 'diger':
       return 'Digər xərclər';
     default:
+      if (m.includes('kredit') || m.includes('birmarket') || m.includes('birkart') || m.includes('tamkart') || m.includes('ferrum')) {
+        return 'Kredit';
+      }
       return method || 'Digər';
   }
 };
 
 /**
- * Helper to identify if a sale or item has been cancelled, deleted, refunded, or hidden
- */
-
-/**
  * Parse structured sale note to extract prices, discounts, channel, customer and payment method
  * Identical logic with WarehouseEfficiencyCharts and SaleDetailModal
  */
-const normAz = (str = '') => String(str).replace(/İ/g, 'i').replace(/\u0307/g, '').toLowerCase().trim();
-
 export const parseSaleNote = (note = '', product = null, quantity = 1, isAdmin = true) => {
   const qty = Math.abs(parseFloat(quantity) || 1);
   const prodPrice = product?.price ? Number(product.price) : 0;
@@ -255,19 +311,28 @@ export const parseSaleNote = (note = '', product = null, quantity = 1, isAdmin =
   const payMatch = (note || '').match(/\(Ödəniş:\s*([^)]+)\)/i);
   if (payMatch) {
     const raw = payMatch[1].trim();
-    const lower = raw.toLowerCase();
+    const lower = normAz(raw);
     if (lower === 'nəqd' || lower === 'nağd' || lower === 'cash' || lower === 'neqd' || lower === 'nagd') {
       paymentMethod = 'Nağd';
     } else if (lower.includes('terminal') || lower.includes('pos')) {
       paymentMethod = 'POS Terminal';
-    } else if (lower.includes('kart') || lower.includes('card')) {
-      paymentMethod = 'Kartdan karta';
     } else if (lower.includes('qarışıq') || lower.includes('bölünmüş') || lower.includes('split')) {
       paymentMethod = 'Qarışıq (Bölünmüş)';
+    } else if (
+      lower.includes('kredit') ||
+      lower.includes('birmarket') ||
+      lower.includes('birkart') ||
+      lower.includes('tamkart') ||
+      lower.includes('birbank') ||
+      lower.includes('ferrum') ||
+      lower.includes('abb kredit') ||
+      lower.includes('kapital kredit')
+    ) {
+      paymentMethod = 'Kredit';
+    } else if (lower.includes('kart') || lower.includes('card')) {
+      paymentMethod = 'Kartdan karta';
     } else if (lower.includes('köçürmə') || lower.includes('kocurme') || lower.includes('transfer')) {
       paymentMethod = 'Köçürmə';
-    } else if (lower.includes('kredit')) {
-      paymentMethod = 'Kredit';
     } else if (lower.includes('nisyə') || lower.includes('nisye') || lower.includes('borc')) {
       paymentMethod = 'Nisyə';
     } else if (lower.includes('beh') || lower.includes('avans')) {
@@ -275,16 +340,16 @@ export const parseSaleNote = (note = '', product = null, quantity = 1, isAdmin =
     } else {
       paymentMethod = raw;
     }
-  } else if (/qarışıq|bölünmüş|split/i.test(note)) {
+  } else if (/\[Qarışıq:|qarışıq|bölünmüş|split/i.test(note)) {
     paymentMethod = 'Qarışıq (Bölünmüş)';
+  } else if (/birmarket|\[Bank:\s*[^\]]+\]|Kredit\s+Satışı|kredit|ferrum/i.test(note)) {
+    paymentMethod = 'Kredit';
+  } else if (/\[Avans:/i.test(note)) {
+    paymentMethod = 'Beh';
   } else if (/xərc|расход|expense/i.test(note)) {
     paymentMethod = 'Digər xərclər';
   } else if (/beh|avans|deposit/i.test(note)) {
     paymentMethod = 'Beh';
-  } else if (/birmarket/i.test(note)) {
-    paymentMethod = 'Kredit';
-  } else if (/kredit/i.test(note)) {
-    paymentMethod = 'Kredit';
   } else if (/nisyə|borc/i.test(note)) {
     paymentMethod = 'Nisyə';
   } else if (/terminal|pos/i.test(note)) {
@@ -295,20 +360,12 @@ export const parseSaleNote = (note = '', product = null, quantity = 1, isAdmin =
     paymentMethod = 'Nağd';
   }
 
-  let splitCash = 0;
-  let splitCard = 0;
-  let splitCredit = 0;
-  const splitMatch = note.match(/\[Qarışıq:\s*([^\]]+)\]/i);
-  if (splitMatch) {
-    const cashM = splitMatch[1].match(/Nağd:\s*₼?([0-9.,]+)/i);
-    const cardM = splitMatch[1].match(/(?:Kart(?:dan\s*karta)?|Card):\s*₼?([0-9.,]+)/i);
-    const termM = splitMatch[1].match(/(?:POS\s*)?Terminal:\s*₼?([0-9.,]+)/i);
-    const credM = splitMatch[1].match(/Kredit:\s*₼?([0-9.,]+)/i);
-    if (cashM) splitCash = parseFloat(cashM[1].replace(',', '.'));
-    if (cardM) splitCard += parseFloat(cardM[1].replace(',', '.'));
-    if (termM) splitCard += parseFloat(termM[1].replace(',', '.'));
-    if (credM) splitCredit = parseFloat(credM[1].replace(',', '.'));
-  }
+  const parsedSplit = parseSplitBreakdown(note);
+  const splitCash = parsedSplit.cash;
+  const splitCardTransfer = parsedSplit.cardTransfer;
+  const splitTerminal = parsedSplit.terminal;
+  const splitCard = parsedSplit.totalCard;
+  const splitCredit = parsedSplit.credit;
 
   let customerName = null;
   let customerPhone = null;
@@ -342,6 +399,8 @@ export const parseSaleNote = (note = '', product = null, quantity = 1, isAdmin =
     customerPhone,
     sellerName: sellerMatch ? sellerMatch[1].trim() : null,
     splitCash,
+    splitCardTransfer,
+    splitTerminal,
     splitCard,
     splitCredit,
     advanceAmount: avansMatch ? parseFloat(avansMatch[1].replace(',', '.')) : null,
@@ -461,25 +520,18 @@ export const calculateCashInflowFromDispatches = (dispatches = []) => {
     }
 
     if (methodLower.includes('qarışıq') || methodLower.includes('bölünmüş') || methodLower.includes('split') || /\[qarışıq:/i.test(notesNorm)) {
-      const splitMatch = notes.match(/\[Qarışıq:\s*([^\]]+)\]/i);
-      if (splitMatch) {
-        const cashM = splitMatch[1].match(/Nağd:\s*₼?([0-9.,]+)/i);
-        if (cashM) {
-          cashTotal += parseFloat(cashM[1].replace(',', '.')) || 0;
-        }
+      const sp = parseSplitBreakdown(notes);
+      if (sp.hasSplit) {
+        cashTotal += sp.cash;
       } else {
         cashTotal += groupTotal;
       }
     } else if (methodLower === 'nağd' || methodLower === 'nəqd' || methodLower === 'cash') {
       cashTotal += groupTotal;
     } else if (methodLower.includes('kredit') || methodLower.includes('taksit') || methodLower.includes('birmarket')) {
-      const downMatch = notes.match(/\[İlkin ödəniş:\s*₼?([0-9.,]+)\s*\(([^)]+)\)\]/i);
-      if (downMatch) {
-        const dAmt = parseFloat(downMatch[1].replace(',', '.')) || 0;
-        const dMethod = normAz(downMatch[2]);
-        if (dAmt > 0 && !dMethod.includes('card') && !dMethod.includes('kart') && !dMethod.includes('terminal')) {
-          cashTotal += dAmt;
-        }
+      const dp = parseCreditDownpayment(notes);
+      if (dp.amount > 0 && dp.bucket === 'cash') {
+        cashTotal += dp.amount;
       }
     }
   });
@@ -950,6 +1002,8 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
       let groupDiscount = 0;
       let groupMethod = 'Nağd';
       let groupSplitCash = 0;
+      let groupSplitCardTransfer = 0;
+      let groupSplitTerminal = 0;
       let groupSplitCard = 0;
       let groupSplitCredit = 0;
       let groupCust = null;
@@ -971,6 +1025,8 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
         groupMethod = p.paymentMethod;
         if (p.channel) groupChannel = p.channel;
         if (p.splitCash) groupSplitCash = Math.max(groupSplitCash, p.splitCash);
+        if (p.splitCardTransfer) groupSplitCardTransfer = Math.max(groupSplitCardTransfer, p.splitCardTransfer);
+        if (p.splitTerminal) groupSplitTerminal = Math.max(groupSplitTerminal, p.splitTerminal);
         if (p.splitCard) groupSplitCard = Math.max(groupSplitCard, p.splitCard);
         if (p.splitCredit) groupSplitCredit = Math.max(groupSplitCredit, p.splitCredit);
         if (p.customerName) groupCust = p.customerName;
@@ -1046,6 +1102,8 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
         discount_amount: groupDiscount,
         payment_method: groupMethod,
         split_cash: groupSplitCash,
+        split_card_transfer: groupSplitCardTransfer,
+        split_terminal: groupSplitTerminal,
         split_card: groupSplitCard,
         split_credit: groupSplitCredit,
         customer_name: groupCust,
@@ -1177,8 +1235,9 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
   validSalesList.forEach((sale, index) => {
     const saleAmount = Number(sale.total_amount || 0);
     const saleDiscount = Number(sale.discount_amount || 0);
-    const paymentMethodRaw = String(sale.payment_method || 'cash').toLowerCase().trim();
-    const notesRaw = String(sale.notes || '').toLowerCase();
+    const paymentMethodRaw = normAz(sale.payment_method || 'cash');
+    const notesOrig = String(sale.notes || '');
+    const notesRaw = normAz(notesOrig);
     const saleDate = new Date(sale.created_at);
 
     totalRevenue += saleAmount;
@@ -1188,22 +1247,21 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
     if (paymentMethodRaw === 'split' || notesRaw.includes('[qarışıq:')) {
       totalSplit += saleAmount;
       let sCash = Number(sale.split_cash || 0);
+      let sCardTransfer = sale.split_card_transfer !== undefined ? Number(sale.split_card_transfer || 0) : null;
+      let sTerminal = sale.split_terminal !== undefined ? Number(sale.split_terminal || 0) : null;
       let sCard = Number(sale.split_card || 0);
       let sCredit = Number(sale.split_credit || 0);
-      let sDebt = Number(sale.split_debt || 0);
-      let sDeposit = Number(sale.split_deposit || sale.split_beh || 0);
+      const sDebt = Number(sale.split_debt || 0);
+      const sDeposit = Number(sale.split_deposit || sale.split_beh || 0);
 
       if (sCash === 0 && sCard === 0 && sCredit === 0) {
-        const splitMatch = notesRaw.match(/\[Qarışıq:\s*([^\]]+)\]/i);
-        if (splitMatch) {
-          const cashM = splitMatch[1].match(/Nağd:\s*₼?([0-9.,]+)/i);
-          const cardM = splitMatch[1].match(/(?:Kart(?:dan\s*karta)?|Card):\s*₼?([0-9.,]+)/i);
-          const termM = splitMatch[1].match(/(?:POS\s*)?Terminal:\s*₼?([0-9.,]+)/i);
-          const credM = splitMatch[1].match(/Kredit:\s*₼?([0-9.,]+)/i);
-          if (cashM) sCash = parseFloat(cashM[1].replace(',', '.'));
-          if (cardM) sCard += parseFloat(cardM[1].replace(',', '.'));
-          if (termM) sCard += parseFloat(termM[1].replace(',', '.'));
-          if (credM) sCredit = parseFloat(credM[1].replace(',', '.'));
+        const sp = parseSplitBreakdown(notesOrig);
+        if (sp.hasSplit) {
+          sCash = sp.cash;
+          sCardTransfer = sp.cardTransfer;
+          sTerminal = sp.terminal;
+          sCard = sp.totalCard;
+          sCredit = sp.credit;
         }
       }
 
@@ -1216,6 +1274,8 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
         const diff = saleAmount - splitSum;
         if (sCard > 0 && sCash === 0) {
           sCard += diff;
+          if (sTerminal !== null && sTerminal > 0) sTerminal += diff;
+          else if (sCardTransfer !== null) sCardTransfer += diff;
         } else {
           sCash += diff;
         }
@@ -1231,58 +1291,61 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
         totalDebt += sDebt;
         totalDeposit += sDeposit;
       }
+      sale._resolvedSplit = {
+        cash: Number(sCash.toFixed(2)),
+        cardTransfer: sCardTransfer !== null ? Number(sCardTransfer.toFixed(2)) : Number(sCard.toFixed(2)),
+        terminal: sTerminal !== null ? Number(sTerminal.toFixed(2)) : 0,
+        card: Number(sCard.toFixed(2)),
+        credit: Number(sCredit.toFixed(2))
+      };
     } else if (
-      paymentMethodRaw === 'deposit' || 
-      paymentMethodRaw === 'beh' || 
-      paymentMethodRaw === 'avans' || 
-      paymentMethodRaw === 'advance' || 
+      paymentMethodRaw === 'credit' ||
+      paymentMethodRaw === 'kredit' ||
+      paymentMethodRaw === 'installment' ||
+      paymentMethodRaw === 'taksit' ||
+      paymentMethodRaw === 'birmarket' ||
+      paymentMethodRaw === 'birkart' ||
+      paymentMethodRaw === 'tamkart' ||
+      paymentMethodRaw === 'ferrum' ||
+      notesRaw.includes('kredit') ||
+      notesRaw.includes('taksit') ||
+      notesRaw.includes('birmarket') ||
+      notesRaw.includes('[bank:')
+    ) {
+      const dp = parseCreditDownpayment(notesOrig);
+      if (dp.amount > 0) {
+        if (dp.bucket === 'terminal' || dp.bucket === 'card') {
+          totalCard += dp.amount;
+        } else {
+          totalCash += dp.amount;
+        }
+        totalCredit += Math.max(0, saleAmount - dp.amount);
+      } else {
+        totalCredit += saleAmount;
+      }
+    } else if (
+      paymentMethodRaw === 'deposit' ||
+      paymentMethodRaw === 'beh' ||
+      paymentMethodRaw === 'avans' ||
+      paymentMethodRaw === 'advance' ||
       paymentMethodRaw === 'zalog' ||
-      notesRaw.includes('beh') || 
+      notesRaw.includes('[avans:') ||
+      notesRaw.includes('beh') ||
       notesRaw.includes('avans') ||
       notesRaw.includes('zadatak')
     ) {
       totalDeposit += saleAmount;
     } else if (
-      paymentMethodRaw === 'debt' || 
-      paymentMethodRaw === 'nisyə' || 
-      paymentMethodRaw === 'nisye' || 
-      paymentMethodRaw === 'borc' || 
-      notesRaw.includes('nisyə') || 
-      notesRaw.includes('nisye') || 
+      paymentMethodRaw === 'debt' ||
+      paymentMethodRaw === 'nisyə' ||
+      paymentMethodRaw === 'nisye' ||
+      paymentMethodRaw === 'borc' ||
+      notesRaw.includes('nisyə') ||
+      notesRaw.includes('nisye') ||
       notesRaw.includes('borc') ||
       notesRaw.includes('realizasiya')
     ) {
       totalDebt += saleAmount;
-    } else if (
-      paymentMethodRaw === 'credit' || 
-      paymentMethodRaw === 'kredit' || 
-      paymentMethodRaw === 'installment' || 
-      paymentMethodRaw === 'taksit' || 
-      paymentMethodRaw === 'birmarket' || 
-      paymentMethodRaw === 'birkart' || 
-      paymentMethodRaw === 'tamkart' || 
-      paymentMethodRaw === 'ferrum' || 
-      notesRaw.includes('kredit') || 
-      notesRaw.includes('taksit') || 
-      notesRaw.includes('birmarket')
-    ) {
-      const downMatch = notesRaw.match(/\[İlkin ödəniş:\s*₼?([0-9.,]+)\s*\(([^)]+)\)\]/i);
-      if (downMatch) {
-        const dAmt = parseFloat(downMatch[1].replace(',', '.'));
-        const dMethod = downMatch[2].toLowerCase();
-        if (dAmt > 0) {
-          if (dMethod.includes('card') || dMethod.includes('kart') || dMethod.includes('terminal')) {
-            totalCard += dAmt;
-          } else {
-            totalCash += dAmt;
-          }
-          totalCredit += Math.max(0, saleAmount - dAmt);
-        } else {
-          totalCredit += saleAmount;
-        }
-      } else {
-        totalCredit += saleAmount;
-      }
     } else if (
       paymentMethodRaw === 'card' || 
       paymentMethodRaw === 'kart' || 
@@ -1462,8 +1525,12 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
       saleRef: (sale.notes || '').match(/#SALE-[0-9A-Za-z]+/)?.[0] || null,
       channel: cleanChannelStr,
       notes: sale.notes || '',
-      splitDetails: {
+      splitDetails: sale._resolvedSplit || {
         cash: Number(sale.split_cash || 0),
+        cardTransfer: sale.split_card_transfer !== undefined
+          ? Number(sale.split_card_transfer || 0)
+          : (sale.split_terminal !== undefined ? 0 : Number(sale.split_card || 0)),
+        terminal: Number(sale.split_terminal || 0),
         card: Number(sale.split_card || 0),
         credit: Number(sale.split_credit || 0)
       },
@@ -3374,17 +3441,46 @@ export const downloadDailySalesReportExcel = async (data, businessInfo = {}, opt
       }
 
       let nNagd = 0, nTerminal = 0, nKredit = 0, nKart = 0, nBorcUsta = 0;
-      const method = (t.paymentMethod || '').toLowerCase();
+      const method = normAz(t.paymentMethod || '');
+      const hasSplitAmounts = t.splitDetails && (
+        Number(t.splitDetails.cash || 0) > 0 ||
+        Number(t.splitDetails.cardTransfer || 0) > 0 ||
+        Number(t.splitDetails.terminal || 0) > 0 ||
+        Number(t.splitDetails.card || 0) > 0 ||
+        Number(t.splitDetails.credit || 0) > 0
+      );
 
       // Determine payment distribution
-      if (t.splitDetails && (t.splitDetails.cash > 0 || t.splitDetails.card > 0 || t.splitDetails.credit > 0)) {
+      if (hasSplitAmounts) {
         nNagd = Number(t.splitDetails.cash || 0);
-        nTerminal = Number(t.splitDetails.card || 0);
+        nKart = Number(t.splitDetails.cardTransfer || 0);
+        nTerminal = Number(t.splitDetails.terminal || 0);
+        // Legacy split records without explicit cardTransfer vs terminal split
+        if (nKart === 0 && nTerminal === 0 && Number(t.splitDetails.card || 0) > 0) {
+          nKart = Number(t.splitDetails.card || 0);
+        }
         nKredit = Number(t.splitDetails.credit || 0);
       } else if (method.includes('terminal') || method.includes('pos')) {
         nTerminal = Number(t.total || 0);
-      } else if (method.includes('kredit') || method.includes('birmarket') || method.includes('tamkart') || method.includes('birbank') || method.includes('birkart') || method.includes('abb') || method.includes('kapital')) {
-        nKredit = Number(t.total || 0);
+      } else if (
+        method.includes('kredit') ||
+        method.includes('birmarket') ||
+        method.includes('tamkart') ||
+        method.includes('birbank') ||
+        method.includes('birkart') ||
+        method.includes('abb') ||
+        method.includes('kapital') ||
+        method.includes('ferrum')
+      ) {
+        const dp = parseCreditDownpayment(t.notes || '');
+        if (dp.amount > 0) {
+          if (dp.bucket === 'terminal') nTerminal = dp.amount;
+          else if (dp.bucket === 'card') nKart = dp.amount;
+          else nNagd = dp.amount;
+          nKredit = Math.max(0, Number((Number(t.total || 0) - dp.amount).toFixed(2)));
+        } else {
+          nKredit = Number(t.total || 0);
+        }
       } else if (method.includes('kart') || method.includes('card') || method.includes('köçürmə') || method.includes('kocurme') || method.includes('transfer')) {
         nKart = Number(t.total || 0);
       } else if (method.includes('borc') || method.includes('nisyə') || method.includes('usta')) {

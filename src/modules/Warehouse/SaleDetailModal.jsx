@@ -370,19 +370,29 @@ export const parseSaleNote = (note = '', product = null, quantity = 1, isAdmin =
   const payMatch = note.match(/\(Ödəniş:\s*([^)]+)\)/i);
   if (payMatch) {
     const raw = payMatch[1].trim();
-    const lower = raw.toLowerCase();
+    const lower = raw.replace(/İ/g, 'i').replace(/\u0307/g, '').toLowerCase();
     if (lower === 'nəqd' || lower === 'nağd' || lower === 'cash' || lower === 'neqd' || lower === 'nagd') {
       info.paymentMethod = 'Nağd';
     } else if (lower.includes('terminal') || lower.includes('pos')) {
       info.paymentMethod = 'POS Terminal';
-    } else if (lower.includes('kart') || lower.includes('card')) {
-      info.paymentMethod = 'Kartdan karta';
     } else if (lower.includes('qarışıq') || lower.includes('bölünmüş') || lower.includes('split')) {
       info.paymentMethod = 'Qarışıq (Bölünmüş)';
+    } else if (lower.includes('birmarket')) {
+      info.paymentMethod = 'Birmarket';
+    } else if (
+      lower.includes('kredit') ||
+      lower.includes('birkart') ||
+      lower.includes('tamkart') ||
+      lower.includes('birbank') ||
+      lower.includes('ferrum') ||
+      lower.includes('abb kredit') ||
+      lower.includes('kapital kredit')
+    ) {
+      info.paymentMethod = 'Kredit';
+    } else if (lower.includes('kart') || lower.includes('card')) {
+      info.paymentMethod = 'Kartdan karta';
     } else if (lower.includes('köçürmə') || lower.includes('kocurme') || lower.includes('transfer')) {
       info.paymentMethod = 'Köçürmə';
-    } else if (lower.includes('kredit')) {
-      info.paymentMethod = 'Kredit';
     } else if (lower.includes('nisyə') || lower.includes('nisye') || lower.includes('borc')) {
       info.paymentMethod = 'Nisyə';
     } else if (lower.includes('beh') || lower.includes('avans')) {
@@ -390,16 +400,18 @@ export const parseSaleNote = (note = '', product = null, quantity = 1, isAdmin =
     } else {
       info.paymentMethod = raw;
     }
-  } else if (/qarışıq|bölünmüş|split/i.test(note)) {
+  } else if (/\[Qarışıq:|qarışıq|bölünmüş|split/i.test(note)) {
     info.paymentMethod = 'Qarışıq (Bölünmüş)';
+  } else if (/birmarket/i.test(note) || /birmarket/i.test(info.channel)) {
+    info.paymentMethod = 'Birmarket';
+  } else if (/\[Bank:\s*[^\]]+\]|Kredit\s+Satışı|kredit|ferrum/i.test(note) || /kredit/i.test(info.channel)) {
+    info.paymentMethod = 'Kredit';
+  } else if (/\[Avans:/i.test(note)) {
+    info.paymentMethod = 'Beh';
   } else if (/xərc|расход|expense/i.test(note)) {
     info.paymentMethod = 'Digər xərclər';
   } else if (/beh|avans|deposit/i.test(note)) {
     info.paymentMethod = 'Beh';
-  } else if (/birmarket/i.test(note) || /birmarket/i.test(info.channel)) {
-    info.paymentMethod = 'Birmarket';
-  } else if (/kredit/i.test(note) || /kredit/i.test(info.channel)) {
-    info.paymentMethod = 'Kredit';
   } else if (/nisyə|borc/i.test(note)) {
     info.paymentMethod = 'Nisyə';
   } else if (/terminal|pos/i.test(note)) {

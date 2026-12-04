@@ -1039,30 +1039,33 @@ const SellProductModal = ({
           paymentMethod === 'deposit' ? 'Beh' :
           paymentMethod === 'credit' ? 'Kredit' : paymentMethod;
 
-        let dispatchNote = notes;
-        if (!dispatchNote) {
-          if (paymentMethod === 'birmarket') {
-            const catLabel = birmarketCategory + (birmarketNoCommission ? ' - Komissiyasız' : '');
-            dispatchNote = `Satış (${catLabel}): Kassaya/Saytda: ₼${grossAmount.toFixed(2)}, Mənfəət: ₼${pureProfit.toFixed(2)}`;
-          } else if (paymentMethod === 'credit') {
-            let crNote = isFerrum 
-              ? `Kredit Satışı (${selectedBank} - ${installmentMonths} ay): Müqavilə: ₼${contractTotal.toFixed(2)}, Aylıq: ₼${monthlyPayment.toFixed(2)}, Kassaya: ₼${grossAmount.toFixed(2)}, Mənfəət: ₼${pureProfit.toFixed(2)}`
-              : `Kredit Satışı (${selectedBank} - ${installmentMonths} ay): Müqavilə: ₼${contractTotal.toFixed(2)}, Aylıq: ₼${monthlyPayment.toFixed(2)}, Mənfəət: ₼${pureProfit.toFixed(2)}`;
-            if (numDownpayment > 0) {
-              const downLabel = downpaymentMethod === 'card' ? 'Kartdan karta' : downpaymentMethod === 'terminal' ? 'POS Terminal' : 'Nağd';
-              crNote += ` [İlkin ödəniş: ₼${numDownpayment.toFixed(2)} (${downLabel})] [Kreditə qalan: ₼${netAmount.toFixed(2)}]`;
-            }
-            dispatchNote = crNote;
-          } else if (paymentMethod === 'split') {
-            let spText = `[Qarışıq: Nağd: ₼${numSplitCash.toFixed(2)}, Kartdan karta: ₼${numSplitCard.toFixed(2)}, POS Terminal: ₼${numSplitTerminal.toFixed(2)}`;
-            if (numSplitCredit > 0) {
-              spText += `, Kredit: ₼${numSplitCredit.toFixed(2)} (${splitCreditBank} - ${splitCreditMonths} ay, Müqavilə: ₼${splitCreditContract.toFixed(2)})`;
-            }
-            spText += ']';
-            dispatchNote = `Məhsul Satışı (Ödəniş: Qarışıq) ${spText}`;
-          } else {
-            dispatchNote = `Məhsul Satışı (Ödəniş: ${payName})`;
+        const userCustomNote = String(notes || '').trim();
+        let dispatchNote = '';
+        if (paymentMethod === 'birmarket') {
+          const catLabel = birmarketCategory + (birmarketNoCommission ? ' - Komissiyasız' : '');
+          dispatchNote = `Satış (${catLabel}): Kassaya/Saytda: ₼${grossAmount.toFixed(2)}, Mənfəət: ₼${pureProfit.toFixed(2)} (Ödəniş: Birmarket)`;
+        } else if (paymentMethod === 'credit') {
+          let crNote = isFerrum
+            ? `Kredit Satışı (${selectedBank} - ${installmentMonths} ay): Müqavilə: ₼${contractTotal.toFixed(2)}, Aylıq: ₼${monthlyPayment.toFixed(2)}, Kassaya: ₼${grossAmount.toFixed(2)}, Mənfəət: ₼${pureProfit.toFixed(2)} (Ödəniş: Kredit)`
+            : `Kredit Satışı (${selectedBank} - ${installmentMonths} ay): Müqavilə: ₼${contractTotal.toFixed(2)}, Aylıq: ₼${monthlyPayment.toFixed(2)}, Mənfəət: ₼${pureProfit.toFixed(2)} (Ödəniş: Kredit)`;
+          if (numDownpayment > 0) {
+            const downLabel = downpaymentMethod === 'card' ? 'Kartdan karta' : downpaymentMethod === 'terminal' ? 'POS Terminal' : 'Nağd';
+            crNote += ` [İlkin ödəniş: ₼${numDownpayment.toFixed(2)} (${downLabel})] [Kreditə qalan: ₼${netAmount.toFixed(2)}]`;
           }
+          dispatchNote = crNote;
+        } else if (paymentMethod === 'split') {
+          let spText = `[Qarışıq: Nağd: ₼${numSplitCash.toFixed(2)}, Kartdan karta: ₼${numSplitCard.toFixed(2)}, POS Terminal: ₼${numSplitTerminal.toFixed(2)}`;
+          if (numSplitCredit > 0) {
+            spText += `, Kredit: ₼${numSplitCredit.toFixed(2)} (${splitCreditBank} - ${splitCreditMonths} ay, Müqavilə: ₼${splitCreditContract.toFixed(2)})`;
+          }
+          spText += ']';
+          dispatchNote = `Məhsul Satışı (Ödəniş: Qarışıq) ${spText}`;
+        } else {
+          dispatchNote = `Məhsul Satışı (Ödəniş: ${payName})`;
+        }
+
+        if (userCustomNote) {
+          dispatchNote += ` [Qeyd: ${userCustomNote}]`;
         }
 
         // Append advance details if deposit
