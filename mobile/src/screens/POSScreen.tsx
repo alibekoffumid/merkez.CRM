@@ -175,6 +175,8 @@ export const POSScreen: React.FC<POSScreenProps> = ({
   // Item Price / Discount Editing Modal State
   const [editingItem, setEditingItem] = useState<POSCartItem | null>(null);
   const [itemCustomPriceInput, setItemCustomPriceInput] = useState('');
+  const [itemDiscountPercentInput, setItemDiscountPercentInput] = useState('');
+  const [itemDiscountMode, setItemDiscountMode] = useState<'percent' | 'fixed'>('percent');
 
   // Sales Channel State
   const [salesChannel, setSalesChannel] = useState('Mağaza');
@@ -258,7 +260,6 @@ export const POSScreen: React.FC<POSScreenProps> = ({
       hideSub.remove();
     };
   }, []);
-  const [itemDiscountPercentInput, setItemDiscountPercentInput] = useState('');
 
   // Swipeable Bottom Checkout Sheet State & Gesture (100% Native Driver, no mount/unmount jump)
   const [isSheetCollapsed, setIsSheetCollapsed] = useState(false);
@@ -638,15 +639,21 @@ export const POSScreen: React.FC<POSScreenProps> = ({
         receiptNumber: res.receiptNumber,
         transactionId: res.transactionId || res.saleId,
         date: new Date(),
-        items: cart.map((i) => ({
-          name: i.product.name,
-          quantity: i.quantity,
-          price: getItemEffectivePrice(i),
-          total: getItemEffectivePrice(i) * i.quantity,
-          unit: i.product.unit || 'əd.',
-          isGift: Boolean(i.isGift),
-          originalPrice: i.originalPrice ?? (i.product.sale_price ?? i.product.price ?? 0),
-        })),
+        items: cart.map((i) => {
+          const eff = getItemEffectivePrice(i);
+          const orig = i.originalPrice ?? (i.product.sale_price ?? i.product.price ?? 0);
+          const itemDisc = i.isGift ? 0 : Math.max(0, Number(((orig - eff) * i.quantity).toFixed(2)));
+          return {
+            name: i.product.name,
+            quantity: i.quantity,
+            price: eff,
+            total: eff * i.quantity,
+            unit: i.product.unit || 'əd.',
+            isGift: Boolean(i.isGift),
+            originalPrice: orig,
+            discount: itemDisc > 0 ? itemDisc : undefined,
+          };
+        }),
         subtotal,
         discountAmount,
         discountType,
@@ -724,27 +731,33 @@ export const POSScreen: React.FC<POSScreenProps> = ({
   // Item modal handlers
   const handleOpenItemModal = (item: POSCartItem) => {
     setEditingItem(item);
-    setItemCustomPriceInput(
-      item.customPrice !== undefined && item.customPrice !== null
-        ? String(item.customPrice)
-        : ''
-    );
-    setItemDiscountPercentInput(
-      item.discount && item.discountType === 'percent' ? String(item.discount) : ''
-    );
+    if (item.discount && item.discount > 0 && (item.customPrice === undefined || item.customPrice === null)) {
+      setItemCustomPriceInput('');
+      setItemDiscountMode(item.discountType === 'fixed' ? 'fixed' : 'percent');
+      setItemDiscountPercentInput(String(item.discount));
+    } else {
+      setItemCustomPriceInput(
+        item.customPrice !== undefined && item.customPrice !== null
+          ? String(item.customPrice)
+          : ''
+      );
+      setItemDiscountMode(item.discountType === 'fixed' ? 'fixed' : 'percent');
+      setItemDiscountPercentInput(
+        item.discount && item.discount > 0 ? String(item.discount) : ''
+      );
+    }
   };
 
   const handleApplyItemPrice = () => {
     if (!editingItem) return;
-    const customP = parseFloat(itemCustomPriceInput);
-    const discPct = parseFloat(itemDiscountPercentInput);
+    const customP = parseFloat(itemCustomPriceInput.replace(',', '.'));
+    const discVal = parseFloat(itemDiscountPercentInput.replace(',', '.'));
 
-    if (!isNaN(customP) && customP >= 0) {
+    if (!isNaN(customP) && customP >= 0 && itemCustomPriceInput.trim() !== '') {
       onUpdateItemPrice?.(editingItem.product.id, customP, undefined, undefined);
-    } else if (!isNaN(discPct) && discPct > 0) {
-      const base = editingItem.product.sale_price ?? editingItem.product.price ?? 0;
-      const discounted = Math.max(0, base * (1 - discPct / 100));
-      onUpdateItemPrice?.(editingItem.product.id, discounted, discPct, 'percent');
+    } else if (!isNaN(discVal) && discVal > 0) {
+      const clampedVal = itemDiscountMode === 'percent' ? Math.min(100, discVal) : discVal;
+      onUpdateItemPrice?.(editingItem.product.id, undefined, clampedVal, itemDiscountMode);
     } else {
       onUpdateItemPrice?.(editingItem.product.id, undefined, undefined, undefined);
     }
@@ -862,16 +875,17 @@ export const POSScreen: React.FC<POSScreenProps> = ({
                           <View style={styles.itemDiscountBadge}>
                             <Tag size={10} color="#059669" />
                             <Text style={styles.itemDiscountBadgeText}>
-                              {item.customPrice !== undefined
+                              {item.customPrice !== undefined && (!item.discount || item.discount <= 0)
                                 ? `${item.customPrice.toFixed(2)} ₼`
                                 : item.discount
-                                ? `-${item.discount}%`
+                                ? `-${item.discount}${item.discountType === 'fixed' ? ' ₼' : '%'}`
                                 : `-${item.product.discount_value}${item.product.discount_type === 'percent' ? '%' : '₼'}`}
                             </Text>
                           </View>
                         ) : (
-                          <View style={styles.itemPriceEditBtn}>
-                            <Edit2 size={11} color="#9CA3AF" />
+                          <View style={styles.itemDiscountTriggerBadge}>
+                            <Tag size={10} color="#6B7280" />
+                            <Text style={styles.itemDiscountTriggerText}>Endirim</Text>
                           </View>
                         )}
                       </View>
@@ -2013,13 +2027,53 @@ export const POSScreen: React.FC<POSScreenProps> = ({
                   </View>
                 </View>
 
-                {/* Option 2: Discount Percent */}
+                {/* Option 2: Per-item Discount (% or fixed ₼) */}
                 <View style={styles.modalInputGroup}>
-                  <Text style={styles.modalInputLabel}>Və ya məhsula faiz endirimi (%):</Text>
+                  <View style={styles.itemDiscHeaderRow}>
+                    <Text style={styles.modalInputLabel}>
+                      {itemDiscountMode === 'percent'
+                        ? 'Və ya məhsula faiz endirimi (%):'
+                        : 'Və ya məhsula məbləğ endirimi (₼ / ədəd):'}
+                    </Text>
+                    <View style={styles.itemDiscModeToggle}>
+                      <TouchableOpacity
+                        style={[
+                          styles.itemDiscModeBtn,
+                          itemDiscountMode === 'percent' && styles.itemDiscModeBtnActive,
+                        ]}
+                        onPress={() => setItemDiscountMode('percent')}
+                      >
+                        <Text
+                          style={[
+                            styles.itemDiscModeText,
+                            itemDiscountMode === 'percent' && styles.itemDiscModeTextActive,
+                          ]}
+                        >
+                          %
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[
+                          styles.itemDiscModeBtn,
+                          itemDiscountMode === 'fixed' && styles.itemDiscModeBtnActive,
+                        ]}
+                        onPress={() => setItemDiscountMode('fixed')}
+                      >
+                        <Text
+                          style={[
+                            styles.itemDiscModeText,
+                            itemDiscountMode === 'fixed' && styles.itemDiscModeTextActive,
+                          ]}
+                        >
+                          ₼
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
                   <View style={styles.modalInputWrapper}>
                     <TextInput
                       style={styles.modalTextInput}
-                      placeholder="Məs. 10"
+                      placeholder={itemDiscountMode === 'percent' ? 'Məs. 10' : 'Məs. 15'}
                       placeholderTextColor="#9CA3AF"
                       keyboardType="numeric"
                       value={itemDiscountPercentInput}
@@ -2028,33 +2082,37 @@ export const POSScreen: React.FC<POSScreenProps> = ({
                         if (val) setItemCustomPriceInput('');
                       }}
                     />
-                    <Text style={styles.modalInputSuffix}>%</Text>
+                    <Text style={styles.modalInputSuffix}>
+                      {itemDiscountMode === 'percent' ? '%' : '₼'}
+                    </Text>
                   </View>
-                  <View style={styles.quickPctRow}>
-                    {[5, 10, 15, 20, 30].map((p) => (
-                      <TouchableOpacity
-                        key={p}
-                        style={[
-                          styles.quickPctChip,
-                          itemDiscountPercentInput === String(p) && styles.quickPctChipActive,
-                        ]}
-                        onPress={() => {
-                          setItemDiscountPercentInput(String(p));
-                          setItemCustomPriceInput('');
-                        }}
-                      >
-                        <Text
+                  {itemDiscountMode === 'percent' && (
+                    <View style={styles.quickPctRow}>
+                      {[5, 10, 15, 20, 30].map((p) => (
+                        <TouchableOpacity
+                          key={p}
                           style={[
-                            styles.quickPctChipText,
-                            itemDiscountPercentInput === String(p) &&
-                              styles.quickPctChipTextActive,
+                            styles.quickPctChip,
+                            itemDiscountPercentInput === String(p) && styles.quickPctChipActive,
                           ]}
+                          onPress={() => {
+                            setItemDiscountPercentInput(String(p));
+                            setItemCustomPriceInput('');
+                          }}
                         >
-                          {p}%
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
+                          <Text
+                            style={[
+                              styles.quickPctChipText,
+                              itemDiscountPercentInput === String(p) &&
+                                styles.quickPctChipTextActive,
+                            ]}
+                          >
+                            {p}%
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  )}
                 </View>
 
                 {/* Option 3: Gift Toggle Button */}
@@ -2353,6 +2411,22 @@ const styles = StyleSheet.create({
   },
   itemPriceEditBtn: {
     padding: 2,
+  },
+  itemDiscountTriggerBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#F3F4F6',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 5,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+  },
+  itemDiscountTriggerText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#6B7280',
   },
   itemControlsRow: {
     flexDirection: 'row',
@@ -3413,6 +3487,34 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     color: '#4B5563',
+  },
+  itemDiscHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  itemDiscModeToggle: {
+    flexDirection: 'row',
+    backgroundColor: '#F3F4F6',
+    borderRadius: 8,
+    padding: 2,
+  },
+  itemDiscModeBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  itemDiscModeBtnActive: {
+    backgroundColor: '#10B981',
+  },
+  itemDiscModeText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#6B7280',
+  },
+  itemDiscModeTextActive: {
+    color: '#fff',
   },
   modalInputWrapper: {
     flexDirection: 'row',

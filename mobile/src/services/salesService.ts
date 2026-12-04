@@ -254,12 +254,19 @@ export const salesService = {
     const lastNonGiftIdx = nonGiftIndices.length > 0 ? nonGiftIndices[nonGiftIndices.length - 1] : -1;
 
     // Pre-allocate cart-level discount proportionally once across non-gift items
-    const perItemAlloc = items.map((it, idx) => {
+    const perItemAlloc = items.map((it) => {
       const q = Number(it?.quantity || 1);
       const itPrice = it?.isGift ? 0 : resolveCartItemPrice(it);
+      const unitOriginal = it?.isGift
+        ? 0
+        : Number(it.customPrice ?? it.originalPrice ?? it.product.sale_price ?? it.product.price ?? 0);
+      const itPerDisc = it?.isGift
+        ? 0
+        : Math.max(0, Number(((unitOriginal - itPrice) * q).toFixed(2)));
       const itGross = itPrice * q;
-      return { q, itPrice, itGross, itDiscount: 0, itNetTotal: itGross };
+      return { q, itPrice, unitOriginal, itPerDisc, itGross, itDiscount: 0, itNetTotal: itGross };
     });
+    const totalPerItemDiscounts = perItemAlloc.reduce((s, r) => s + r.itPerDisc, 0);
     let allocatedCartDiscount = 0;
     perItemAlloc.forEach((row, idx) => {
       const it = items[idx];
@@ -274,6 +281,8 @@ export const salesService = {
       }
     });
 
+    const combinedSaleDiscount = Number((totalPerItemDiscounts + discountAmount).toFixed(2));
+
     // Persist to retail_sales and retail_sale_items first so [SaleID: ...] links stock_dispatches
     try {
       if (userId) {
@@ -284,8 +293,8 @@ export const salesService = {
             total_amount: Number(netSaleBase.toFixed(2)),
             tax_amount: 0,
             payment_method: paymentMethod.toLowerCase(),
-            discount_amount: Number(discountAmount.toFixed(2)),
-            discount_type: discountType,
+            discount_amount: combinedSaleDiscount,
+            discount_type: totalPerItemDiscounts > 0 && discountAmount === 0 ? 'per_item' : discountType,
             is_hidden: false,
             created_at: new Date().toISOString(),
           }])
@@ -325,15 +334,21 @@ export const salesService = {
     const dispatchItemsWithNotes = dispatchItems.map((dItem, idx) => {
       const it = items[idx];
       const alloc = perItemAlloc[idx];
-      const itDiscountTag = alloc.itDiscount > 0 ? ` [Endirim: ₼${alloc.itDiscount.toFixed(2)}]` : '';
+      const combinedItemDisc = Number((alloc.itPerDisc + alloc.itDiscount).toFixed(2));
+      const itDiscountTag =
+        combinedItemDisc > 0
+          ? alloc.itPerDisc > 0 && alloc.itDiscount === 0 && it?.discountType === 'percent' && it?.discount
+            ? ` [Endirim: ${it.discount}% (-₼${combinedItemDisc.toFixed(2)})]`
+            : ` [Endirim: ₼${combinedItemDisc.toFixed(2)}]`
+          : '';
       const itNoteSuffix = it?.isGift
         ? ` [🎁 HƏDİYYƏ (Dəyəri: ₼${Number(it.originalPrice || it?.product?.price || 0).toFixed(2)})] [Qiymət: ₼0.00] [Məbləğ: ₼0.00]`
-        : ` [Qiymət: ₼${alloc.itPrice.toFixed(2)}]${itDiscountTag} [Məbləğ: ₼${alloc.itNetTotal.toFixed(2)}]`;
+        : ` [Qiymət: ₼${alloc.unitOriginal.toFixed(2)}]${itDiscountTag} [Məbləğ: ₼${alloc.itNetTotal.toFixed(2)}]`;
 
       return {
         ...dItem,
         note: `${fullNote}${itNoteSuffix}`,
-        discountAmount: it?.isGift ? 0 : alloc.itDiscount,
+        discountAmount: it?.isGift ? 0 : combinedItemDisc,
         totalAmount: it?.isGift ? 0 : alloc.itNetTotal,
       };
     });

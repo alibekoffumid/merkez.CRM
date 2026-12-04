@@ -280,6 +280,8 @@ const SellProductModal = ({
             productName: p.name,
             price: Number(p.price || p.sale_price || 0),
             originalPrice: Number(p.price || p.sale_price || 0),
+            discount: 0,
+            discountType: 'fixed',
             isGift: false,
             currentStock: p.stock_quantity
           }));
@@ -553,6 +555,8 @@ const SellProductModal = ({
             productName: product.name,
             price: Number(product.price || 0),
             originalPrice: Number(product.price || 0),
+            discount: 0,
+            discountType: 'fixed',
             isGift: false,
             currentStock: product.stock_quantity
           }];
@@ -597,6 +601,8 @@ const SellProductModal = ({
             productName: product.name,
             price: Number(product.price || 0),
             originalPrice: Number(product.price || 0),
+            discount: 0,
+            discountType: 'fixed',
             isGift: false,
             currentStock: product.stock_quantity
           }];
@@ -655,6 +661,8 @@ const SellProductModal = ({
         productName: product.name,
         price: Number(product.price || 0),
         originalPrice: Number(product.price || 0),
+        discount: 0,
+        discountType: 'fixed',
         isGift: false,
         currentStock: product.stock_quantity
       }]);
@@ -684,6 +692,7 @@ const SellProductModal = ({
           item.originalPrice = item.price > 0 ? item.price : (products.find(p => p.id === item.product_id)?.price || 0);
         }
         item.price = 0;
+        item.discount = 0;
         toast.success(i18n.language === 'az' ? `🎁 ${item.productName} hədiyyə olaraq qeyd edildi!` : `🎁 ${item.productName} оформлен как подарок!`);
       }
       newCart[index] = item;
@@ -694,20 +703,77 @@ const SellProductModal = ({
   const [discount, setDiscount] = useState('0');
   const [discountType, setDiscountType] = useState('fixed'); // 'fixed' | 'percent'
 
+  const getItemBaseGross = (item) => {
+    if (item?.isGift) return 0;
+    return Math.max(0, (parseFloat(item?.price) || 0) * (parseFloat(item?.quantity) || 0));
+  };
+
+  const getItemPerDiscount = (item) => {
+    if (item?.isGift) return 0;
+    const gross = getItemBaseGross(item);
+    const dVal = parseFloat(item?.discount) || 0;
+    if (dVal <= 0 || gross <= 0) return 0;
+    if (item?.discountType === 'percent') {
+      return (gross * Math.min(100, Math.max(0, dVal))) / 100;
+    }
+    return Math.min(gross, Math.max(0, dVal));
+  };
+
   const grossCartTotal = useMemo(() => {
-    return cart.reduce((acc, item) => acc + ((parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0)), 0);
+    return cart.reduce((acc, item) => acc + getItemBaseGross(item), 0);
   }, [cart]);
 
-  const discountVal = parseFloat(discount) || 0;
-  const discountAmount = useMemo(() => {
-    if (discountVal <= 0 || grossCartTotal <= 0) return 0;
-    if (discountType === 'percent') {
-      return (grossCartTotal * Math.min(100, Math.max(0, discountVal))) / 100;
-    }
-    return Math.min(grossCartTotal, Math.max(0, discountVal));
-  }, [grossCartTotal, discountVal, discountType]);
+  const itemDiscountsTotal = useMemo(() => {
+    return cart.reduce((acc, item) => acc + getItemPerDiscount(item), 0);
+  }, [cart]);
 
-  const finalTotal = Math.max(0, grossCartTotal - discountAmount);
+  const netAfterItemDiscounts = useMemo(() => {
+    return Math.max(0, grossCartTotal - itemDiscountsTotal);
+  }, [grossCartTotal, itemDiscountsTotal]);
+
+  const discountVal = parseFloat(discount) || 0;
+  const globalDiscountAmount = useMemo(() => {
+    if (discountVal <= 0 || netAfterItemDiscounts <= 0) return 0;
+    if (discountType === 'percent') {
+      return (netAfterItemDiscounts * Math.min(100, Math.max(0, discountVal))) / 100;
+    }
+    return Math.min(netAfterItemDiscounts, Math.max(0, discountVal));
+  }, [netAfterItemDiscounts, discountVal, discountType]);
+
+  const discountAmount = Number((itemDiscountsTotal + globalDiscountAmount).toFixed(2));
+  const finalTotal = Math.max(0, Number((netAfterItemDiscounts - globalDiscountAmount).toFixed(2)));
+
+  const cartItemCalculations = useMemo(() => {
+    const activeIndices = cart.reduce((acc, it, idx) => {
+      if (!it.isGift && Math.max(0, getItemBaseGross(it) - getItemPerDiscount(it)) > 0) {
+        acc.push(idx);
+      }
+      return acc;
+    }, []);
+    const lastActiveIdx = activeIndices.length > 0 ? activeIndices[activeIndices.length - 1] : -1;
+    let allocatedGlobal = 0;
+
+    return cart.map((item, idx) => {
+      const itGross = getItemBaseGross(item);
+      if (item.isGift) {
+        return { itGross: 0, itPerDisc: 0, itGlobalShare: 0, itTotalDisc: 0, itFinalTotal: 0 };
+      }
+      const itPerDisc = getItemPerDiscount(item);
+      const itNetAfterPer = Math.max(0, itGross - itPerDisc);
+      let itGlobalShare = 0;
+      if (globalDiscountAmount > 0 && netAfterItemDiscounts > 0 && itNetAfterPer > 0) {
+        if (idx === lastActiveIdx) {
+          itGlobalShare = Math.max(0, globalDiscountAmount - allocatedGlobal);
+        } else {
+          itGlobalShare = (itNetAfterPer / netAfterItemDiscounts) * globalDiscountAmount;
+          allocatedGlobal += itGlobalShare;
+        }
+      }
+      const itTotalDisc = Number((itPerDisc + itGlobalShare).toFixed(2));
+      const itFinalTotal = Math.max(0, Number((itGross - itTotalDisc).toFixed(2)));
+      return { itGross, itPerDisc, itGlobalShare, itTotalDisc, itFinalTotal };
+    });
+  }, [cart, globalDiscountAmount, netAfterItemDiscounts]);
 
   const calculateTotal = () => {
     return finalTotal;
@@ -986,7 +1052,7 @@ const SellProductModal = ({
               tax_amount: 0,
               payment_method: paymentMethod,
               discount_amount: discountAmount,
-              discount_type: discountType,
+              discount_type: itemDiscountsTotal > 0 && globalDiscountAmount === 0 ? 'per_item' : discountType,
               is_hidden: false,
               created_at: new Date().toISOString(),
             }])
@@ -995,20 +1061,20 @@ const SellProductModal = ({
 
           if (!saleErr && saleRec?.id) {
             createdSaleId = saleRec.id;
-            const saleItems = cart.map(it => {
+            const saleItems = cart.map((it, idx) => {
               const itPrice = Number(it.price) || 0;
-              const itGross = itPrice * Number(it.quantity || 1);
-              const itDisc = (discountAmount > 0 && grossCartTotal > 0) ? (itGross / grossCartTotal) * discountAmount : 0;
+              const calc = cartItemCalculations[idx] || { itGross: 0, itPerDisc: 0, itTotalDisc: 0, itFinalTotal: 0 };
+              const qtyNum = Number(it.quantity) || 1;
               return {
                 sale_id: saleRec.id,
                 product_id: it.product_id,
                 product_name: it.isGift ? `[🎁 Hədiyyə] ${it.productName}` : it.productName,
                 quantity: it.quantity,
-                price_at_sale: it.isGift ? 0 : Math.max(0, itPrice - (itDisc / (Number(it.quantity) || 1))),
+                price_at_sale: it.isGift ? 0 : Math.max(0, Number((calc.itFinalTotal / qtyNum).toFixed(2))),
                 base_price: it.isGift ? Number(it.originalPrice || 0) : itPrice,
-                discount_amount: it.isGift ? Number(it.originalPrice || 0) * Number(it.quantity || 1) : itDisc,
-                discount_type: it.isGift ? 'gift' : discountType,
-                total: it.isGift ? 0 : Math.max(0, itGross - itDisc),
+                discount_amount: it.isGift ? Number(it.originalPrice || 0) * qtyNum : calc.itTotalDisc,
+                discount_type: it.isGift ? 'gift' : (calc.itPerDisc > 0 ? (it.discountType || 'fixed') : discountType),
+                total: it.isGift ? 0 : calc.itFinalTotal,
                 created_at: new Date().toISOString(),
               };
             });
@@ -1020,7 +1086,8 @@ const SellProductModal = ({
       }
 
       // 2. Process each item in stock_dispatches and decrement stock
-      for (const item of cart) {
+      for (let itemIdx = 0; itemIdx < cart.length; itemIdx++) {
+        const item = cart[itemIdx];
         // Log dispatch transaction (with reason 'sale')
         let channelPrefix = '';
         if (paymentMethod === 'birmarket') {
@@ -1092,17 +1159,21 @@ const SellProductModal = ({
 
         // Append price and total info for full audit & history tracking
         const itemPrice = Number(item.price) || 0;
-        const itemGross = itemPrice * Number(item.quantity || 1);
-        const totalDiscount = discountAmount;
-        const itemDiscount = (totalDiscount > 0 && grossCartTotal > 0) ? (itemGross / grossCartTotal) * totalDiscount : 0;
-        const itemFinalTotal = Math.max(0, itemGross - itemDiscount);
+        const calc = cartItemCalculations[itemIdx] || { itGross: 0, itPerDisc: 0, itGlobalShare: 0, itTotalDisc: 0, itFinalTotal: 0 };
+        const itemGross = calc.itGross;
+        const itemDiscount = calc.itTotalDisc;
+        const itemFinalTotal = calc.itFinalTotal;
 
         if (item.isGift) {
           dispatchNote += ` [🎁 HƏDİYYƏ (Dəyəri: ₼${Number(item.originalPrice || 0).toFixed(2)})]`;
         }
         dispatchNote += ` [Qiymət: ₼${itemPrice.toFixed(2)}]`;
         if (itemDiscount > 0) {
-          dispatchNote += ` [Endirim: ₼${itemDiscount.toFixed(2)}] [Məbləğ: ₼${itemFinalTotal.toFixed(2)}]`;
+          if (calc.itPerDisc > 0 && calc.itGlobalShare === 0 && item.discountType === 'percent' && parseFloat(item.discount) > 0) {
+            dispatchNote += ` [Endirim: ${parseFloat(item.discount)}% (-₼${itemDiscount.toFixed(2)})] [Məbləğ: ₼${itemFinalTotal.toFixed(2)}]`;
+          } else {
+            dispatchNote += ` [Endirim: ₼${itemDiscount.toFixed(2)}] [Məbləğ: ₼${itemFinalTotal.toFixed(2)}]`;
+          }
         } else {
           dispatchNote += ` [Məbləğ: ₼${itemGross.toFixed(2)}]`;
         }
@@ -1246,10 +1317,9 @@ const SellProductModal = ({
         customerPhone: custObj?.phone || '',
         paymentMethod,
         channel: paymentMethod === 'credit' ? `${salesChannel || 'Mağaza'} (Kredit - ${selectedBank})` : paymentMethod === 'birmarket' ? 'Birmarket' : salesChannel,
-        items: cart.map(item => {
+        items: cart.map((item, idx) => {
           const itemPrice = Number(item.price) || 0;
-          const itemGross = itemPrice * Number(item.quantity || 1);
-          const itemDisc = (discountAmount > 0 && grossCartTotal > 0) ? (itemGross / grossCartTotal) * discountAmount : 0;
+          const calc = cartItemCalculations[idx] || { itTotalDisc: 0, itFinalTotal: 0 };
           return {
             name: item.name || item.productName || 'Məhsul',
             barcode: item.barcode || '',
@@ -1258,8 +1328,8 @@ const SellProductModal = ({
             price: itemPrice,
             originalPrice: item.originalPrice || itemPrice,
             isGift: Boolean(item.isGift),
-            total: item.isGift ? 0 : Math.max(0, itemGross - itemDisc),
-            discount: item.isGift ? (item.originalPrice || itemPrice) : itemDisc
+            total: item.isGift ? 0 : calc.itFinalTotal,
+            discount: item.isGift ? (item.originalPrice || itemPrice) : calc.itTotalDisc
           };
         }),
         subtotal: grossCartTotal,
@@ -1301,11 +1371,10 @@ const SellProductModal = ({
       // Auto send to warehouse order / assembly queue if enabled for this store branch (never for direct Anbar sales)
       if (warehouseAutoSend && !isCentralWarehouseName(currentWarehouseName)) {
         try {
-          const orderItems = cart.map((item) => {
+          const orderItems = cart.map((item, idx) => {
             const itemPrice = Number(item.price) || 0;
-            const itemGross = itemPrice * Number(item.quantity || 1);
-            const itemDisc = (discountAmount > 0 && grossCartTotal > 0) ? (itemGross / grossCartTotal) * discountAmount : 0;
-            const itemFinal = Math.max(0, itemGross - itemDisc);
+            const calc = cartItemCalculations[idx] || { itFinalTotal: 0 };
+            const itemFinal = calc.itFinalTotal;
             return {
               product_id: item.product_id,
               name: item.name || item.productName || 'Məhsul',
@@ -2288,14 +2357,15 @@ const SellProductModal = ({
                       <p className="text-sm font-medium">{i18n.language === 'az' ? 'Səbət boşdur' : i18n.language === 'ru' ? 'Корзина пуста' : 'Cart is empty'}</p>
                     </div>
                   ) : (
-                    <table className="w-full text-left border-collapse min-w-[500px]">
+                    <table className="w-full text-left border-collapse min-w-[600px]">
                       <thead>
                         <tr className="bg-gray-50 border-b border-gray-100">
-                          <th className="px-6 py-3 text-xs font-bold text-gray-500 uppercase tracking-wider">{t('warehouse.thName')}</th>
-                          <th className="px-6 py-3 text-xs font-bold text-gray-500 uppercase tracking-wider text-center">{t('warehouse.thPrice')}</th>
-                          <th className="px-6 py-3 text-xs font-bold text-gray-500 uppercase tracking-wider text-center">{t('warehouse.quantity')}</th>
-                          <th className="px-6 py-3 text-xs font-bold text-gray-500 uppercase tracking-wider text-right">{t('common.total') || 'Total'}</th>
-                          <th className="px-6 py-3 text-xs font-bold text-gray-500 uppercase tracking-wider text-right"></th>
+                          <th className="px-5 py-3 text-xs font-bold text-gray-500 uppercase tracking-wider">{t('warehouse.thName')}</th>
+                          <th className="px-4 py-3 text-xs font-bold text-gray-500 uppercase tracking-wider text-center">{t('warehouse.thPrice')}</th>
+                          <th className="px-4 py-3 text-xs font-bold text-gray-500 uppercase tracking-wider text-center">{t('warehouse.quantity')}</th>
+                          <th className="px-4 py-3 text-xs font-bold text-gray-500 uppercase tracking-wider text-center">{i18n.language === 'az' ? 'Endirim' : 'Скидка'}</th>
+                          <th className="px-5 py-3 text-xs font-bold text-gray-500 uppercase tracking-wider text-right">{t('common.total') || 'Total'}</th>
+                          <th className="px-4 py-3 text-xs font-bold text-gray-500 uppercase tracking-wider text-right"></th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-gray-50">
@@ -2348,7 +2418,7 @@ const SellProductModal = ({
                                 </div>
                               )}
                             </td>
-                            <td className="px-6 py-4 text-center">
+                            <td className="px-4 py-4 text-center">
                               <input 
                                 type="number"
                                 min="1"
@@ -2364,7 +2434,68 @@ const SellProductModal = ({
                                 className="w-16 bg-gray-50 border border-gray-200 rounded-lg px-2 py-1 text-xs font-bold text-center outline-none focus:border-merkez-blue focus:bg-white"
                               />
                             </td>
-                            <td className="px-6 py-4 text-right">
+                            <td className="px-4 py-4 text-center">
+                              {item.isGift ? (
+                                <span className="text-xs font-bold text-gray-300">—</span>
+                              ) : (
+                                <div className="inline-flex flex-col items-center gap-1">
+                                  <div className="inline-flex items-center bg-gray-50 border border-gray-200 rounded-lg p-0.5 focus-within:border-emerald-500 focus-within:bg-white">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setCart(prev => {
+                                          const newCart = [...prev];
+                                          newCart[idx] = { ...newCart[idx], discountType: 'fixed' };
+                                          return newCart;
+                                        });
+                                      }}
+                                      className={`px-1.5 py-0.5 text-[10px] font-black rounded transition-all ${(item.discountType || 'fixed') === 'fixed' ? 'bg-white text-emerald-700 shadow-2xs' : 'text-gray-400 hover:text-gray-600'}`}
+                                    >
+                                      ₼
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setCart(prev => {
+                                          const newCart = [...prev];
+                                          newCart[idx] = { ...newCart[idx], discountType: 'percent' };
+                                          return newCart;
+                                        });
+                                      }}
+                                      className={`px-1.5 py-0.5 text-[10px] font-black rounded transition-all ${item.discountType === 'percent' ? 'bg-white text-emerald-700 shadow-2xs' : 'text-gray-400 hover:text-gray-600'}`}
+                                    >
+                                      %
+                                    </button>
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      step="any"
+                                      value={item.discount ?? ''}
+                                      placeholder="0"
+                                      onChange={(e) => {
+                                        const raw = e.target.value;
+                                        setCart(prev => {
+                                          const newCart = [...prev];
+                                          newCart[idx] = {
+                                            ...newCart[idx],
+                                            discount: raw === '' ? '' : Math.max(0, parseFloat(raw) || 0),
+                                          };
+                                          return newCart;
+                                        });
+                                      }}
+                                      onFocus={(e) => e.target.select()}
+                                      className="w-12 bg-transparent text-xs font-bold text-right px-1.5 py-0.5 outline-none text-emerald-700"
+                                    />
+                                  </div>
+                                  {(cartItemCalculations[idx]?.itPerDisc || 0) > 0 && (
+                                    <span className="text-[10px] font-bold text-emerald-600">
+                                      -₼{cartItemCalculations[idx].itPerDisc.toFixed(2)}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                            </td>
+                            <td className="px-5 py-4 text-right">
                               {item.isGift ? (
                                 <div className="flex flex-col items-end">
                                   {Number(item.originalPrice || 0) > 0 && (
@@ -2376,16 +2507,13 @@ const SellProductModal = ({
                                     0.00 ₼ ({i18n.language === 'az' ? 'Hədiyyə' : 'Подарок'})
                                   </span>
                                 </div>
-                              ) : discountAmount > 0 && grossCartTotal > 0 ? (
+                              ) : (cartItemCalculations[idx]?.itTotalDisc || 0) > 0 ? (
                                 <div className="flex flex-col items-end">
                                   <span className="text-xs line-through text-gray-400 font-medium">
-                                    ₼{((parseFloat(item.price) || 0) * (parseFloat(item.quantity) || 0)).toFixed(2)}
+                                    ₼{cartItemCalculations[idx].itGross.toFixed(2)}
                                   </span>
                                   <span className="text-sm font-black text-emerald-600">
-                                    ₼{(
-                                      ((parseFloat(item.price) || 0) * (parseFloat(item.quantity) || 0)) -
-                                      ((((parseFloat(item.price) || 0) * (parseFloat(item.quantity) || 0)) / grossCartTotal) * discountAmount)
-                                    ).toFixed(2)}
+                                    ₼{cartItemCalculations[idx].itFinalTotal.toFixed(2)}
                                   </span>
                                 </div>
                               ) : (
@@ -2421,34 +2549,34 @@ const SellProductModal = ({
                       </tbody>
                       <tfoot>
                         <tr className="border-t-2 border-gray-100 bg-gray-50/50">
-                          <td colSpan={3} className="px-6 py-2.5 text-xs font-bold text-gray-500 uppercase tracking-wider text-right">
+                          <td colSpan={4} className="px-5 py-2.5 text-xs font-bold text-gray-500 uppercase tracking-wider text-right">
                             {i18n.language === 'az' ? 'Ara Cəm:' : i18n.language === 'ru' ? 'Сумма товаров:' : 'Subtotal:'}
                           </td>
-                          <td className="px-6 py-2.5 text-right">
+                          <td className="px-5 py-2.5 text-right">
                             <span className="text-sm font-bold text-gray-700">₼{grossCartTotal.toFixed(2)}</span>
                           </td>
                           <td></td>
                         </tr>
                         {discountAmount > 0 && (
                           <tr className="bg-emerald-50/50">
-                            <td colSpan={3} className="px-6 py-2 text-xs font-black text-emerald-600 uppercase tracking-wider text-right">
+                            <td colSpan={4} className="px-5 py-2 text-xs font-black text-emerald-600 uppercase tracking-wider text-right">
                               <span className="inline-flex items-center gap-1.5">
                                 <Tag className="w-3.5 h-3.5 text-emerald-600" />
                                 {i18n.language === 'az' ? 'Endirim' : i18n.language === 'ru' ? 'Скидка' : 'Discount'}
-                                {discountType === 'percent' ? ` (${discountVal}%)` : ''}:
+                                {globalDiscountAmount > 0 && discountType === 'percent' && itemDiscountsTotal === 0 ? ` (${discountVal}%)` : ''}:
                               </span>
                             </td>
-                            <td className="px-6 py-2 text-right">
+                            <td className="px-5 py-2 text-right">
                               <span className="text-sm font-black text-emerald-600">-₼{discountAmount.toFixed(2)}</span>
                             </td>
                             <td></td>
                           </tr>
                         )}
                         <tr className="border-t border-gray-200 bg-gray-100/60">
-                          <td colSpan={3} className="px-6 py-3 text-xs font-black text-gray-900 uppercase tracking-widest text-right">
+                          <td colSpan={4} className="px-5 py-3 text-xs font-black text-gray-900 uppercase tracking-widest text-right">
                             {i18n.language === 'az' ? 'Yekun Məbləğ:' : i18n.language === 'ru' ? 'Итого к оплате:' : 'Total To Pay:'}
                           </td>
-                          <td className="px-6 py-3 text-right">
+                          <td className="px-5 py-3 text-right">
                             <span className="text-base font-black text-gray-900">
                               ₼{finalTotal.toFixed(2)}
                             </span>
