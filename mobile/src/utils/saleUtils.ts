@@ -1,7 +1,7 @@
 import { Product } from '../types';
 
 export const STORE_EXPENSES_ENABLED = false;
-export const AUTO_CASH_DEDUCTION_CATEGORIES = ['Müştəri qaytarışı', 'İkinci əl alış'];
+export const AUTO_CASH_DEDUCTION_CATEGORIES = ['Müştəri qaytarışı'];
 
 export const normAz = (str = '') =>
   String(str).replace(/İ/g, 'i').replace(/\u0307/g, '').toLowerCase().trim();

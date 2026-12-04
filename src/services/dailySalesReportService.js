@@ -7,7 +7,7 @@ import { getOpeningCash, OPENING_CASH_FALLBACK_CATEGORY } from './openingCashSer
 
 // Feature toggle: manual cashbox/store expenses disabled without deleting code or DB records
 export const STORE_EXPENSES_ENABLED = false;
-export const AUTO_CASH_DEDUCTION_CATEGORIES = ['Müştəri qaytarışı', 'İkinci əl alış'];
+export const AUTO_CASH_DEDUCTION_CATEGORIES = ['Müştəri qaytarışı'];
 
 export const isAutoCashDeductionRecord = (exp = {}) =>
   AUTO_CASH_DEDUCTION_CATEGORIES.includes(String(exp?.category || '').trim());
@@ -1959,7 +1959,7 @@ export const generateDailySalesReportHTML = (data, businessInfo = {}, format = '
         </div>
         ` : ''}
         <div class="row">
-          <span>- Qaytarış / İkinci Əl (Nağd):</span>
+          <span>- Müştəri qaytarışı (Nağd):</span>
           <span>-${Number(data.cashDeductionsTotal ?? data.storeCashExpenses ?? 0).toFixed(2)} AZN</span>
         </div>
         <div class="row bold" style="font-size: 13px; margin-top: 2px;">
@@ -2569,7 +2569,7 @@ export const generateDailySalesReportHTML = (data, businessInfo = {}, format = '
             <div style="font-size: 14px; font-weight: 800; color: #047857; margin-top: 2px;">+${(Number(data.totalCash || 0) + Number(data.cashRentalFee || 0)).toFixed(2)} AZN</div>
           </div>
           <div>
-            <div style="font-size: 9px; font-weight: 700; text-transform: uppercase; color: #9f1239;">- Qaytarış / İkinci Əl (Nağd)</div>
+            <div style="font-size: 9px; font-weight: 700; text-transform: uppercase; color: #9f1239;">- Müştəri qaytarışı (Nağd)</div>
             <div style="font-size: 14px; font-weight: 800; color: #be123c; margin-top: 2px;">-${Number(data.cashDeductionsTotal ?? data.storeCashExpenses ?? 0).toFixed(2)} AZN</div>
           </div>
           <div style="border-left: 1.5px solid #6ee7b7; padding-left: 10px;">
@@ -3677,7 +3677,7 @@ export const downloadDailySalesReportExcel = async (data, businessInfo = {}, opt
       }
     });
 
-    // Summary Row 4: 4 NƏTİCƏ / NAĞD (Açılış + Nağd Satış + Nağd İcarə - Nağd Qaytarış/Alış)
+    // Summary Row 4: 4 NƏTİCƏ / NAĞD (Açılış + Nağd Satış + Nağd İcarə - Nağd Qaytarış)
     const sumRow3 = wsLedger.addRow([4, 'NƏTİCƏ / NAĞD (KASSADA)', '', '', '', '', '', netCash, '', '', '', '']);
     sumRow3.height = 24;
     sumRow3.eachCell({ includeEmpty: true }, (cell, colNum) => {

@@ -1440,7 +1440,7 @@ export const ReportsScreen: React.FC<{ isActive?: boolean }> = ({ isActive = tru
                   </View>
                 )}
                 <View style={styles.payRow}>
-                  <Text style={styles.payName}>− Qaytarış / İkinci Əl (Nağd):</Text>
+                  <Text style={styles.payName}>− Müştəri qaytarışı (Nağd):</Text>
                   <Text style={[styles.payVal, { color: '#DC2626' }]}>
                     −₼{todayCashExpenses.toFixed(2)}
                   </Text>

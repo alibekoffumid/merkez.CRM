@@ -12,9 +12,7 @@ import {
 } from 'react-native';
 import { X, Barcode, Sparkles, Check, Plus, RotateCcw, ChevronDown, Folder } from 'lucide-react-native';
 import { Product, Category, ProductAttribute } from '../types';
-import { productService, getActiveUserId } from '../services/productService';
-import { getLocalDateStr } from '../services/openingCashService';
-import { supabase } from '../config/supabase';
+import { productService } from '../services/productService';
 import { ProductCharacteristicsSection } from './ProductCharacteristicsSection';
 import { CategoryPickerModal } from './CategoryPickerModal';
 import { formatCategoriesHierarchically } from '../utils/categoryUtils';
@@ -135,31 +133,6 @@ export const NewProductModal: React.FC<NewProductModalProps> = ({
         description: extraDesc.trim() || undefined,
         attributes: cleanAttrs,
       });
-
-      // Record second-hand purchase expense in cashbox
-      if (isSecondHand) {
-        const expenseAmt = parseFloat(purchasePrice) || 0;
-        if (expenseAmt > 0) {
-          try {
-            const userId = await getActiveUserId();
-            const todayStr = getLocalDateStr();
-            let sellerInfo = '';
-            if (sellerName.trim()) sellerInfo += ` [Satan: ${sellerName.trim()}]`;
-            if (sellerPhone.trim()) sellerInfo += ` [Tel: ${sellerPhone.trim()}]`;
-            const fullDesc = `İkinci əl: ${name.trim()}${sellerInfo} [Xərcləyən: ${sellerName.trim() || 'Müştəri'}] [Mənbə: Kassa]`;
-
-            await supabase.from('business_expenses').insert([{
-              user_id: userId,
-              category: 'İkinci əl alış',
-              description: fullDesc,
-              amount: expenseAmt,
-              expense_date: todayStr
-            }]);
-          } catch (expErr) {
-            console.warn('Could not record mobile second hand expense:', expErr);
-          }
-        }
-      }
 
       Alert.alert('Uğur', 'Məhsul uğurla əlavə edildi!');
       onCreated(newProd);

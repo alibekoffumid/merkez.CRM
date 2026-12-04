@@ -646,7 +646,7 @@ const CashboxExpensesModal = ({ isOpen, onClose, warehouseId, warehouseName }) =
                 <span className="text-[10px] font-black uppercase tracking-wider text-gray-400 block mb-0.5">
                   {STORE_EXPENSES_ENABLED
                     ? (i18n.language === 'az' ? '2. Bugünkü Kassa Xərcləri' : '2. Расходы из кассы')
-                    : (i18n.language === 'az' ? '2. Qaytarış / İkinci Əl (Nağd)' : '2. Возвраты / Б/У выкуп')}
+                    : (i18n.language === 'az' ? '2. Müştəri Qaytarışı (Nağd)' : '2. Возвраты клиентам (Нал)')}
                 </span>
                 <div className="text-2xl font-black text-rose-600 tracking-tight">
                   -₼<AnimatedNumber value={todayCashExpensesTotal} />
@@ -1066,8 +1066,8 @@ const CashboxExpensesModal = ({ isOpen, onClose, warehouseId, warehouseName }) =
                   <RotateCcw className="w-4 h-4 text-rose-500" />
                   <h4 className="text-sm font-black text-gray-900">
                     {i18n.language === 'az'
-                      ? 'Bugünkü Nağd Kassa Çıxışları (Qaytarış və İkinci Əl Alış)'
-                      : 'Сегодняшние вычеты из наличной кассы (Возвраты и выкуп б/у)'}
+                      ? 'Bugünkü Nağd Kassa Çıxışları (Müştəri Qaytarışı)'
+                      : 'Сегодняшние вычеты из наличной кассы (Возвраты)'}
                   </h4>
                 </div>
                 <span className="text-xs font-black text-rose-600 bg-rose-50 border border-rose-100 px-2.5 py-1 rounded-xl">
@@ -1078,8 +1078,8 @@ const CashboxExpensesModal = ({ isOpen, onClose, warehouseId, warehouseName }) =
               {todayCashDeductions.length === 0 ? (
                 <div className="py-8 text-center text-xs text-gray-400 font-semibold">
                   {i18n.language === 'az'
-                    ? 'Bu gün kassadan nağd qaytarış və ya ikinci əl alış çıxışı qeydə alınmayıb.'
-                    : 'За сегодня наличных возвратов или выкупов б/у товара не зафиксировано.'}
+                    ? 'Bu gün kassadan nağd qaytarış çıxışı qeydə alınmayıb.'
+                    : 'За сегодня наличных возвратов не зафиксировано.'}
                 </div>
               ) : (
                 <div className="divide-y divide-gray-100 mt-2">

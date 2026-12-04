@@ -274,32 +274,6 @@ const AddProductModal = ({ isOpen, onClose, categories = [], suppliers = [], onP
         console.warn('Could not auto-replicate product to other warehouses:', replicaErr);
       }
 
-      // Record expense in cashbox / business_expenses if second-hand product was purchased
-      if (isSecondHand) {
-        const expenseAmount = parseFloat(formData.purchase_price || 0);
-        if (expenseAmount > 0) {
-          try {
-            const todayStr = new Date().toISOString().split('T')[0];
-            let sellerInfo = '';
-            if (trimmedSellerName) sellerInfo += ` [Satan: ${trimmedSellerName}]`;
-            if (trimmedSellerPhone) sellerInfo += ` [Tel: ${trimmedSellerPhone}]`;
-            if (trimmedSellerFin) sellerInfo += ` [FIN: ${trimmedSellerFin}]`;
-            const staffName = currentStaff?.name || profile?.full_name || 'Kassir';
-            const fullExpDesc = `İkinci əl: ${formData.name.trim()}${sellerInfo} [Xərcləyən: ${trimmedSellerName || staffName}] [Mənbə: Kassa]`;
-
-            await supabase.from('business_expenses').insert([{
-              user_id: profile?.id,
-              category: 'İkinci əl alış',
-              description: fullExpDesc,
-              amount: expenseAmount,
-              expense_date: todayStr
-            }]);
-          } catch (expErr) {
-            console.warn('Could not record second hand purchase expense:', expErr);
-          }
-        }
-      }
-
       onProductAdded(data[0]);
       onClose();
       setImageFile(null);

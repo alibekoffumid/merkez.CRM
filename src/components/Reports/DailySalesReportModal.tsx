@@ -1107,7 +1107,7 @@ const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
                               )}
                             </div>
                             <div className="text-[11px] text-emerald-700 font-medium">
-                              Səhər açılış qalığı + Nağd (Satış + İcarə) − Qaytarış / İkinci əl = Gün sonu nağd kassa
+                              Səhər açılış qalığı + Nağd (Satış + İcarə) − Müştəri qaytarışı = Gün sonu nağd kassa
                               {reportData.openingCashUpdatedBy ? ` • Qeyd edən: ${reportData.openingCashUpdatedBy}` : ''}
                             </div>
                           </div>
@@ -1174,7 +1174,7 @@ const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
                           )}
                         </div>
                         <div className="bg-white/90 rounded-2xl p-3.5 border border-rose-100">
-                          <div className="text-[10px] font-black uppercase tracking-wider text-rose-700">− Qaytarış / İkinci Əl (Nağd)</div>
+                          <div className="text-[10px] font-black uppercase tracking-wider text-rose-700">− Müştəri Qaytarışı (Nağd)</div>
                           <div className="text-lg font-black text-rose-600 mt-0.5">
                             −{Number(reportData.cashDeductionsTotal ?? reportData.storeCashExpenses ?? 0).toFixed(2)} ₼
                           </div>
