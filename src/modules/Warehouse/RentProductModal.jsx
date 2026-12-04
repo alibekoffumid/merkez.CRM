@@ -177,31 +177,6 @@ const RentProductModal = ({
       return;
     }
 
-    if (!clientName.trim()) {
-      toast.error(i18n.language === 'az' ? 'Müştərinin Ad və Soyadını qeyd edin!' : 'Укажите Имя и Фамилию клиента!');
-      return;
-    }
-
-    if (!clientPhone.trim()) {
-      toast.error(i18n.language === 'az' ? 'Müştərinin əlaqə nömrəsini qeyd edin!' : 'Укажите номер телефона клиента!');
-      return;
-    }
-
-    if (!clientIdSerial.trim() && !clientFin.trim()) {
-      toast.error(i18n.language === 'az' ? 'Şəxsiyyət vəsiqəsinin seriya nömrəsini və ya FİN kodunu qeyd edin!' : 'Укажите данные паспорта (серия или FIN)!');
-      return;
-    }
-
-    if (!idPhotoFront) {
-      toast.error(i18n.language === 'az' ? 'Şəxsiyyət vəsiqəsinin ön tərəfinin şəklini yükləyin (Məcburidir)!' : 'Загрузите фото паспорта (Обязательно)!');
-      return;
-    }
-
-    if (toolMediaList.length === 0) {
-      toast.error(i18n.language === 'az' ? 'Alətin fiziki vəziyyətini əks etdirən ən azı 1 foto və ya video yükləyin!' : 'Загрузите фото или видео состояния инструмента (Обязательно)!');
-      return;
-    }
-
     if (!dueDate) {
       toast.error(i18n.language === 'az' ? 'İcarənin bitmə tarixini seçin!' : 'Выберите срок окончания аренды!');
       return;
@@ -231,11 +206,11 @@ const RentProductModal = ({
           clientPhone: clientPhone.trim(),
           clientIdSerial: clientIdSerial.trim().toUpperCase(),
           clientFin: clientFin.trim().toUpperCase(),
-          clientIdPhotoFront: idPhotoFront,
+          clientIdPhotoFront: idPhotoFront || null,
           clientIdPhotoBack: idPhotoBack || null,
           instrumentPhotoBefore: toolMediaList[0] || null,
           instrumentConditionNotes: conditionNotes.trim() + (toolMediaList.length > 1 ? ` | Əlavə media: ${toolMediaList.length} fayl` : ''),
-          depositAmount: selectedProducts.length === 1 ? Number(depositAmount) : itemDeposit,
+          depositAmount: selectedProducts.length === 1 ? (Number(depositAmount) || 0) : itemDeposit,
           rentalFee: itemRentalFee,
           paymentMethod,
           startDate,
@@ -345,23 +320,22 @@ const RentProductModal = ({
               </div>
             </div>
 
-            {/* 2. Customer Information (Mandatory) */}
+            {/* 2. Customer Information (Optional) */}
             <div className="bg-gray-50/60 p-5 rounded-2xl border border-gray-100 space-y-4">
               <div className="flex items-center gap-2 border-b border-gray-200/60 pb-2.5">
                 <User className="w-4 h-4 text-indigo-600" />
                 <h4 className="text-[11px] font-black uppercase tracking-wider text-gray-600">
-                  {i18n.language === 'az' ? 'Müştəri Məlumatları (Məcburidir)' : 'Данные клиента (Обязательно)'}
+                  {i18n.language === 'az' ? 'Müştəri Məlumatları (İstəyə görə)' : 'Данные клиента (Необязательно)'}
                 </h4>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-[11px] font-black text-gray-500 uppercase tracking-wider mb-1.5 px-0.5">
-                    {i18n.language === 'az' ? 'Ad və Soyad' : 'Имя и Фамилия'} <span className="text-red-500">*</span>
+                    {i18n.language === 'az' ? 'Ad və Soyad' : 'Имя и Фамилия'}
                   </label>
                   <input
                     type="text"
-                    required
                     value={clientName}
                     onChange={(e) => setClientName(e.target.value)}
                     placeholder="Məs: Əli Məmmədov"
@@ -371,13 +345,12 @@ const RentProductModal = ({
 
                 <div>
                   <label className="block text-[11px] font-black text-gray-500 uppercase tracking-wider mb-1.5 px-0.5">
-                    {i18n.language === 'az' ? 'Əlaqə Nömrəsi' : 'Номер телефона'} <span className="text-red-500">*</span>
+                    {i18n.language === 'az' ? 'Əlaqə Nömrəsi' : 'Номер телефона'}
                   </label>
                   <div className="relative">
                     <Phone className="w-4 h-4 text-gray-400 absolute left-3.5 top-3" />
                     <input
                       type="tel"
-                      required
                       value={clientPhone}
                       onChange={(e) => setClientPhone(e.target.value)}
                       placeholder="+994 50 123 45 67"
@@ -388,13 +361,12 @@ const RentProductModal = ({
 
                 <div>
                   <label className="block text-[11px] font-black text-gray-500 uppercase tracking-wider mb-1.5 px-0.5">
-                    {i18n.language === 'az' ? 'Şəxsiyyət Vəsiqəsi Seriya və №' : 'Серия и номер паспорта'} <span className="text-red-500">*</span>
+                    {i18n.language === 'az' ? 'Şəxsiyyət Vəsiqəsi Seriya və №' : 'Серия и номер паспорта'}
                   </label>
                   <div className="relative">
                     <CreditCard className="w-4 h-4 text-gray-400 absolute left-3.5 top-3" />
                     <input
                       type="text"
-                      required
                       value={clientIdSerial}
                       onChange={(e) => setClientIdSerial(e.target.value.toUpperCase())}
                       placeholder="AZE 12345678 və ya AA"
@@ -405,11 +377,10 @@ const RentProductModal = ({
 
                 <div>
                   <label className="block text-[11px] font-black text-gray-500 uppercase tracking-wider mb-1.5 px-0.5">
-                    {i18n.language === 'az' ? 'FİN Kod (7 simvol)' : 'FIN-код (7 знаков)'} <span className="text-red-500">*</span>
+                    {i18n.language === 'az' ? 'FİN Kod (7 simvol)' : 'FIN-код (7 знаков)'}
                   </label>
                   <input
                     type="text"
-                    required
                     maxLength={7}
                     value={clientFin}
                     onChange={(e) => setClientFin(e.target.value.toUpperCase())}
@@ -420,12 +391,12 @@ const RentProductModal = ({
               </div>
             </div>
 
-            {/* 3. Media Upload Section (ID Photos & Tool Condition Photo/Video) */}
+            {/* 3. Media Upload Section (Optional ID Photos & Tool Condition Photo/Video) */}
             <div className="bg-gray-50/60 p-5 rounded-2xl border border-gray-100 space-y-4">
               <div className="flex items-center gap-2 border-b border-gray-200/60 pb-2.5">
                 <Camera className="w-4 h-4 text-indigo-600" />
                 <h4 className="text-[11px] font-black uppercase tracking-wider text-gray-600">
-                  {i18n.language === 'az' ? 'Foto & Video Təsdiqlər (Məcburidir)' : 'Фото и видео фиксация (Обязательно)'}
+                  {i18n.language === 'az' ? 'Foto & Video Təsdiqlər (İstəyə görə)' : 'Фото и видео фиксация (Необязательно)'}
                 </h4>
               </div>
 
@@ -434,7 +405,7 @@ const RentProductModal = ({
                 <div className="p-4 bg-white border border-gray-200 rounded-2xl shadow-2xs">
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-xs font-bold text-gray-700">
-                      {i18n.language === 'az' ? 'Şəxsiyyət Vəsiqəsi (Ön tərəfi)' : 'Паспорт (Лицевая сторона)'} <span className="text-red-500">*</span>
+                      {i18n.language === 'az' ? 'Şəxsiyyət Vəsiqəsi (Ön tərəfi)' : 'Паспорт (Лицевая сторона)'}
                     </span>
                     {idPhotoFront && <span className="text-[11px] font-bold text-emerald-600 flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5" /> Yükləndi</span>}
                   </div>
@@ -535,7 +506,7 @@ const RentProductModal = ({
                   <div>
                     <h5 className="text-xs font-black uppercase tracking-wider text-amber-900 flex items-center gap-1.5">
                       <Video className="w-4 h-4 text-amber-600" />
-                      {i18n.language === 'az' ? 'Alətin / Məhsulun Cari Vəziyyəti (Foto və ya Video)' : 'Текущее состояние инструмента (Фото или Видео)'} <span className="text-red-500">*</span>
+                      {i18n.language === 'az' ? 'Alətin / Məhsulun Cari Vəziyyəti (Foto və ya Video)' : 'Текущее состояние инструмента (Фото или Видео)'}
                     </h5>
                     <p className="text-[11px] text-amber-700 font-medium mt-0.5">
                       {i18n.language === 'az' ? 'Təhvil verilərkən alətin sazlığı və ya mövcud cızıqları çəkilib qeyd olunmalıdır.' : 'Зафиксируйте исправность или существующие дефекты инструмента.'}
@@ -701,7 +672,6 @@ const RentProductModal = ({
                     <input
                       type="number"
                       step="0.01"
-                      required
                       value={depositAmount}
                       onChange={(e) => setDepositAmount(e.target.value)}
                       className="w-full pl-9 pr-3.5 py-2.5 bg-white border border-emerald-300 rounded-xl text-lg font-black text-emerald-800 outline-none focus:ring-2 focus:ring-emerald-500/20"
