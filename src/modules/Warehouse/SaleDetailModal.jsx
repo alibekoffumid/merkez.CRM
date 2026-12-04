@@ -820,7 +820,7 @@ const SaleDetailModal = ({
     setTimeout(() => setCopiedField(null), 2000);
   };
 
-  const mergedChannelOptions = React.useMemo(() => {
+  const mergedChannelOptions = (() => {
     let savedCustom = [];
     try {
       const parsed = JSON.parse(localStorage.getItem('crm_custom_sales_channels') || '[]');
@@ -835,7 +835,7 @@ const SaleDetailModal = ({
       .map((c) => String(c || '').trim())
       .filter(Boolean);
     return Array.from(new Set(list));
-  }, [customChannels, saleInfo.channel]);
+  })();
 
   const handleStartEditMeta = async () => {
     if (!canEditSaleMeta) return;
