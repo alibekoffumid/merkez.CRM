@@ -2840,65 +2840,61 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                   >
                     <Menu className="w-4 h-4" />
                   </button>
-                  {(canManageProducts || canPerformMovements) && (
+                  {selectedItems.length > 0 && (
                     <>
-                      {selectedItems.length > 0 && (
+                      <button
+                        onClick={() => {
+                          const itemsToPrint = products.filter(p => selectedItems.includes(p.id));
+                          setPrintingItems(itemsToPrint);
+                        }}
+                        className="bg-gray-800 text-white px-3.5 py-2 rounded-lg text-xs font-bold hover:bg-gray-900 transition-colors flex items-center shadow-sm whitespace-nowrap shrink-0"
+                      >
+                        <Printer className="w-3.5 h-3.5 mr-1.5" /> Seçilənləri Çap Et ({selectedItems.length})
+                      </button>
+                      {canManageProducts && (
                         <>
                           <button
                             onClick={() => {
-                              const itemsToPrint = products.filter(p => selectedItems.includes(p.id));
-                              setPrintingItems(itemsToPrint);
+                              setBulkSelectedCategoryId('');
+                              setShowBulkCategoryModal(true);
                             }}
-                            className="bg-gray-800 text-white px-3.5 py-2 rounded-lg text-xs font-bold hover:bg-gray-900 transition-colors flex items-center shadow-sm"
+                            className="bg-merkez-blue text-white px-3.5 py-2 rounded-lg text-xs font-bold hover:bg-blue-600 transition-colors flex items-center shadow-sm"
                           >
-                            <Printer className="w-3.5 h-3.5 mr-1.5" /> Seçilənləri Çap Et ({selectedItems.length})
+                            <FolderTree className="w-3.5 h-3.5 mr-1.5" /> {i18n.language === 'az' ? 'Kateqoriya Təyin Et' : i18n.language === 'ru' ? 'Назначить категорию' : 'Assign Category'} ({selectedItems.length})
                           </button>
-                          {canManageProducts && (
-                            <>
-                              <button
-                                onClick={() => {
-                                  setBulkSelectedCategoryId('');
-                                  setShowBulkCategoryModal(true);
-                                }}
-                                className="bg-merkez-blue text-white px-3.5 py-2 rounded-lg text-xs font-bold hover:bg-blue-600 transition-colors flex items-center shadow-sm"
-                              >
-                                <FolderTree className="w-3.5 h-3.5 mr-1.5" /> {i18n.language === 'az' ? 'Kateqoriya Təyin Et' : i18n.language === 'ru' ? 'Назначить категорию' : 'Assign Category'} ({selectedItems.length})
-                              </button>
-                              <button
-                                onClick={() => {
-                                  setBulkSelectedSupplierId('');
-                                  setShowBulkSupplierModal(true);
-                                }}
-                                className="bg-purple-600 text-white px-3.5 py-2 rounded-lg text-xs font-bold hover:bg-purple-700 transition-colors flex items-center shadow-sm"
-                              >
-                                <Truck className="w-3.5 h-3.5 mr-1.5" /> {i18n.language === 'az' ? 'Tədarükçü Təyin Et' : i18n.language === 'ru' ? 'Назначить поставщика' : 'Assign Supplier'} ({selectedItems.length})
-                              </button>
-                              <button
-                                onClick={() => {
-                                  setBulkExactPrices({ price: '', purchase_price: '', factory_price: '', currency: '' });
-                                  setBulkRelativeConfig({ target: 'price', action: 'increase', type: 'percent', value: '' });
-                                  setBulkPriceTab('exact');
-                                  setShowBulkPriceModal(true);
-                                }}
-                                className="bg-emerald-600 text-white px-3.5 py-2 rounded-lg text-xs font-bold hover:bg-emerald-700 transition-colors flex items-center shadow-sm"
-                              >
-                                <DollarSign className="w-3.5 h-3.5 mr-1.5" /> {i18n.language === 'az' ? 'Qiymətləri Dəyiş' : i18n.language === 'ru' ? 'Изменить цены' : 'Change Prices'} ({selectedItems.length})
-                              </button>
-                              <button
-                                onClick={() => setShowBulkRenameModal(true)}
-                                className="bg-indigo-600 text-white px-3.5 py-2 rounded-lg text-xs font-bold hover:bg-indigo-700 transition-colors flex items-center shadow-sm"
-                              >
-                                <Type className="w-3.5 h-3.5 mr-1.5" /> {i18n.language === 'az' ? 'Adları Dəyiş' : i18n.language === 'ru' ? 'Изменить названия' : 'Change Names'} ({selectedItems.length})
-                              </button>
-                              <button
-                                id="tour-bulk-delete"
-                                onClick={() => setConfirmDelete({ type: 'bulk' })}
-                                className="bg-red-50 text-red-600 px-3.5 py-2 rounded-lg text-xs font-bold hover:bg-red-100 transition-colors flex items-center border border-red-100"
-                              >
-                                <Trash2 className="w-3.5 h-3.5 mr-1.5" /> {t('common.deleteSelected') || 'Sil (Seçilənlər)'} ({selectedItems.length})
-                              </button>
-                            </>
-                          )}
+                          <button
+                            onClick={() => {
+                              setBulkSelectedSupplierId('');
+                              setShowBulkSupplierModal(true);
+                            }}
+                            className="bg-purple-600 text-white px-3.5 py-2 rounded-lg text-xs font-bold hover:bg-purple-700 transition-colors flex items-center shadow-sm"
+                          >
+                            <Truck className="w-3.5 h-3.5 mr-1.5" /> {i18n.language === 'az' ? 'Tədarükçü Təyin Et' : i18n.language === 'ru' ? 'Назначить поставщика' : 'Assign Supplier'} ({selectedItems.length})
+                          </button>
+                          <button
+                            onClick={() => {
+                              setBulkExactPrices({ price: '', purchase_price: '', factory_price: '', currency: '' });
+                              setBulkRelativeConfig({ target: 'price', action: 'increase', type: 'percent', value: '' });
+                              setBulkPriceTab('exact');
+                              setShowBulkPriceModal(true);
+                            }}
+                            className="bg-emerald-600 text-white px-3.5 py-2 rounded-lg text-xs font-bold hover:bg-emerald-700 transition-colors flex items-center shadow-sm"
+                          >
+                            <DollarSign className="w-3.5 h-3.5 mr-1.5" /> {i18n.language === 'az' ? 'Qiymətləri Dəyiş' : i18n.language === 'ru' ? 'Изменить цены' : 'Change Prices'} ({selectedItems.length})
+                          </button>
+                          <button
+                            onClick={() => setShowBulkRenameModal(true)}
+                            className="bg-indigo-600 text-white px-3.5 py-2 rounded-lg text-xs font-bold hover:bg-indigo-700 transition-colors flex items-center shadow-sm"
+                          >
+                            <Type className="w-3.5 h-3.5 mr-1.5" /> {i18n.language === 'az' ? 'Adları Dəyiş' : i18n.language === 'ru' ? 'Изменить названия' : 'Change Names'} ({selectedItems.length})
+                          </button>
+                          <button
+                            id="tour-bulk-delete"
+                            onClick={() => setConfirmDelete({ type: 'bulk' })}
+                            className="bg-red-50 text-red-600 px-3.5 py-2 rounded-lg text-xs font-bold hover:bg-red-100 transition-colors flex items-center border border-red-100"
+                          >
+                            <Trash2 className="w-3.5 h-3.5 mr-1.5" /> {t('common.deleteSelected') || 'Sil (Seçilənlər)'} ({selectedItems.length})
+                          </button>
                         </>
                       )}
                     </>
