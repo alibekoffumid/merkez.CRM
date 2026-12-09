@@ -220,6 +220,15 @@ const rewriteSaleNotePaymentAndChannel = (rawNote = '', opts = {}) => {
 
   let note = String(rawNote || '');
 
+  // Preserve bank from existing tags / legacy "[Kanal: Kredit - Bank]" before stripping "[Kanal: ...]"
+  const origExplicitBank = note.match(/\[Bank:\s*([^\]]+)\]/i)?.[1]?.trim() || '';
+  const origLegacyChanBank = note.match(/\[Kanal:\s*Kredit\s*-\s*([^\]]+)\]/i)?.[1]?.trim() || '';
+  const origParensBankMatch = note.match(/(?:Kredit Satışı|Kredit)\s*\(\s*([^-\)]+?)\s*-\s*\d{1,2}\s*ay\b/i);
+  const origParensBank = (origParensBankMatch && !/^\d+\s*ay/i.test(origParensBankMatch[1].trim()))
+    ? origParensBankMatch[1].trim()
+    : '';
+  const preservedBank = origExplicitBank || origLegacyChanBank || origParensBank;
+
   // Always preserve bracketed tail tags ([Satıcı], [Müştəri], [Qiymət], [Endirim], [Məbləğ], [SaleID], [STATUS], etc.)
   note = note.replace(/\[Kanal:[^\]]+\]/gi, '');
 
@@ -278,7 +287,11 @@ const rewriteSaleNotePaymentAndChannel = (rawNote = '', opts = {}) => {
   }
 
   note = note.replace(/\s{2,}/g, ' ').trim();
-  const bankPrefix = paymentKey === 'credit' && cleanBank ? `[Bank: ${cleanBank}] ` : '';
+  const hasBankTagAlready = /\[Bank:\s*[^\]]+\]/i.test(note);
+  const effectiveBankToKeep = paymentKey === 'credit'
+    ? cleanBank
+    : (paymentKey === '__keep__' && !hasBankTagAlready && preservedBank ? preservedBank : '');
+  const bankPrefix = effectiveBankToKeep ? `[Bank: ${effectiveBankToKeep}] ` : '';
   return `[Kanal: ${cleanChannel}] ${bankPrefix}${note}`.trim();
 };
 

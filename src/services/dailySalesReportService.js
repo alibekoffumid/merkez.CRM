@@ -1507,6 +1507,7 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
       receiptNumber: `№${String(index + 1).padStart(4, '0')}`,
       id: sale.id,
       shortId: sale.id ? sale.id.substring(0, 8).toUpperCase() : `REC-${index + 1}`,
+      createdAt: sale.created_at,
       time: formatTimeAz(sale.created_at),
       dateTime: formatDateTimeAz(sale.created_at),
       itemsCount: saleItemsQuantity,
@@ -1547,6 +1548,111 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
       }))
     });
   });
+
+  // Fallback recovery: if any credit sale lost its [Bank: ...] tag (e.g., legacy APK format + channel edit),
+  // recover bank name from customer_debts / customer_credits logged at sale creation.
+  const creditTxsMissingBank = transactionsList.filter((t) => {
+    const isCreditTx = /kredit/i.test(t.paymentMethod || '') || Number(t.splitDetails?.credit || 0) > 0 || Boolean(t.creditMonths);
+    return isCreditTx && !t.creditBank;
+  });
+  if (creditTxsMissingBank.length > 0) {
+    try {
+      const winStart = new Date(startOfDay.getTime() - 2 * 60 * 60 * 1000).toISOString();
+      const winEnd = new Date(endOfDay.getTime() + 2 * 60 * 60 * 1000).toISOString();
+      const [debtsRes, creditsRes] = await Promise.all([
+        supabase
+          .from('customer_debts')
+          .select('amount, description, created_at, customer_id, customers(name)')
+          .eq('user_id', userId)
+          .eq('type', 'debt')
+          .gte('created_at', winStart)
+          .lte('created_at', winEnd),
+        supabase
+          .from('customer_credits')
+          .select('total_amount, months, notes, created_at, customer_id, customers(name)')
+          .eq('user_id', userId)
+          .gte('created_at', winStart)
+          .lte('created_at', winEnd)
+      ]);
+
+      const normCust = (str) => String(str || '').replace(/\([^)]*\)/g, '').trim().toLowerCase().replace(/\s+/g, ' ');
+      const candidates = [];
+
+      (debtsRes.data || []).forEach((d) => {
+        const desc = String(d.description || '');
+        const m = desc.match(/(?:Kredit(?:\s+Payı)?)\s*\(\s*([^-\)]+?)\s*-\s*(\d{1,2})\s*ay\b/i);
+        if (!m) return;
+        const bank = m[1].trim();
+        if (!bank || /^kredit$/i.test(bank)) return;
+        const months = parseInt(m[2], 10) || null;
+        const prodMatch = desc.match(/\[([^\]]+)\]:/);
+        candidates.push({
+          source: 'debt',
+          bank,
+          months,
+          customerName: normCust(d.customers?.name),
+          productText: String(prodMatch?.[1] || '').toLowerCase(),
+          createdAtMs: d.created_at ? new Date(d.created_at).getTime() : 0
+        });
+      });
+
+      (creditsRes.data || []).forEach((c) => {
+        const n = String(c.notes || '');
+        const bm = n.match(/\bBank:\s*([^,|]+)/i);
+        const bank = bm ? bm[1].trim() : '';
+        if (!bank || /^kredit$/i.test(bank)) return;
+        const pm = n.match(/Məhsul\(lar\):\s*([^|]+)/i);
+        candidates.push({
+          source: 'credit',
+          bank,
+          months: c.months ? Number(c.months) : null,
+          customerName: normCust(c.customers?.name),
+          productText: String(pm?.[1] || '').toLowerCase(),
+          createdAtMs: c.created_at ? new Date(c.created_at).getTime() : 0
+        });
+      });
+
+      if (candidates.length > 0) {
+        creditTxsMissingBank.forEach((tx) => {
+          const txCust = normCust(tx.customerName);
+          const txMs = tx.createdAt ? new Date(tx.createdAt).getTime() : 0;
+          const txItemNames = (tx.items || []).map((it) => String(it.name || '').replace(/\[[^\]]+\]\s*/g, '').trim().toLowerCase()).filter(Boolean);
+
+          let best = null;
+          let bestScore = -1;
+          candidates.forEach((cand) => {
+            if (txCust && cand.customerName && txCust !== cand.customerName) return;
+            if (!txCust && !txItemNames.some((n) => n.length >= 4 && cand.productText.includes(n.slice(0, 12)))) return;
+
+            let score = 0;
+            if (txCust && cand.customerName === txCust) score += 100;
+            if (tx.creditMonths && cand.months && Number(tx.creditMonths) === Number(cand.months)) score += 30;
+            if (txItemNames.some((n) => n.length >= 4 && cand.productText.includes(n.slice(0, 12)))) score += 40;
+            if (txMs > 0 && cand.createdAtMs > 0) {
+              const diffMin = Math.abs(txMs - cand.createdAtMs) / 60000;
+              if (diffMin <= 5) score += 25;
+              else if (diffMin <= 30) score += 10;
+            }
+            if (cand.source === 'debt') score += 5;
+
+            if (score > bestScore) {
+              bestScore = score;
+              best = cand;
+            }
+          });
+
+          if (best && bestScore >= 40) {
+            tx.creditBank = best.bank;
+            if (!tx.creditMonths && best.months) {
+              tx.creditMonths = best.months;
+            }
+          }
+        });
+      }
+    } catch (bankRecErr) {
+      console.warn('Credit bank fallback recovery skipped:', bankRecErr);
+    }
+  }
 
   // Strict Mathematical Check: Total Revenue === Cash + Card + Credit + Debt + Deposit + Expense
   const computedSum = totalCash + totalCard + totalCredit + totalDebt + totalDeposit + totalExpense;
@@ -3665,11 +3771,12 @@ export const downloadDailySalesReportExcel = async (data, businessInfo = {}, opt
 
     // Summary Row 3: SƏHƏR AÇILIŞ QALIĞI (NAĞD)
     const sumRowOpen = wsLedger.addRow([3, 'AÇILIŞ QALIĞI (SƏHƏR NAĞD)', '', '', '', '', '', openingCashVal, data.openingCashUpdatedBy || '', '', '', '']);
-    sumRowOpen.height = 22;
+    sumRowOpen.height = data.openingCashUpdatedBy && String(data.openingCashUpdatedBy).length > 22 ? 28 : 22;
     sumRowOpen.eachCell({ includeEmpty: true }, (cell, colNum) => {
       cell.font = { name: 'Arial', size: 10, bold: true };
       cell.border = borderThin;
-      if (colNum === 1 || colNum === 9) cell.alignment = { horizontal: 'center', vertical: 'middle' };
+      if (colNum === 1) cell.alignment = { horizontal: 'center', vertical: 'middle' };
+      if (colNum === 9) cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
       if (colNum === 8) {
         cell.alignment = { horizontal: 'right', vertical: 'middle' };
         cell.numFmt = '#,##0.00 "₼"';
