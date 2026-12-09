@@ -2894,9 +2894,9 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                           <button
                             id="tour-bulk-delete"
                             onClick={() => setConfirmDelete({ type: 'bulk' })}
-                            className="bg-red-50 text-red-600 px-3.5 py-2 rounded-lg text-xs font-bold hover:bg-red-100 transition-colors flex items-center border border-red-100"
+                            className="bg-red-50 text-red-600 px-3.5 py-2 rounded-lg text-xs font-bold hover:bg-red-100 transition-colors flex items-center border border-red-100 whitespace-nowrap shrink-0"
                           >
-                            <Trash2 className="w-3.5 h-3.5 mr-1.5" /> {t('common.deleteSelected') || 'Sil (Seçilənlər)'} ({selectedItems.length})
+                            <Trash2 className="w-3.5 h-3.5 mr-1.5" /> Sil ({selectedItems.length})
                           </button>
                         </>
                       )}
