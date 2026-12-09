@@ -4369,7 +4369,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
 
                 {activeTab === 'finished' && (
                   <div className="flex flex-col sm:flex-row gap-2 w-full xl:w-auto xl:ml-auto items-stretch sm:items-center">
-                    <div className="w-full sm:w-64 shrink-0">
+                    <div className="w-full sm:w-48 shrink-0">
                       <Dropdown
                         multiple
                         value={selectedCategory || []}
@@ -4385,7 +4385,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                           { value: 'all', label: t('warehouse.allCategories') || 'Bütün kateqoriyalar' },
                           ...hierarchicalCategoryOptions
                         ]}
-                        buttonClassName="rounded-lg px-4 py-2 text-sm w-full"
+                        buttonClassName="rounded-lg px-3 py-2 text-sm w-full"
                       />
                     </div>
 
