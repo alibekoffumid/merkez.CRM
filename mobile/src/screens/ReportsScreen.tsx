@@ -502,6 +502,8 @@ export const ReportsScreen: React.FC<{ isActive?: boolean }> = ({ isActive = tru
 
     const payMap = new Map<string, number>();
     const chanMap = new Map<string, number>();
+    const chanClientsMap = new Map<string, Set<string>>();
+    const allChannelClientsSet = new Set<string>();
 
     const normalizePayment = (val: string) => {
       if (!val) return 'Nağd';
@@ -585,6 +587,17 @@ export const ReportsScreen: React.FC<{ isActive?: boolean }> = ({ isActive = tru
 
       const chan = s.channel || 'Mağaza';
       chanMap.set(chan, (chanMap.get(chan) || 0) + s.totalAmount);
+
+      const saleIdM2 = (s.notes || '').match(/\[SaleID:\s*([^\]]+)\]/i);
+      const refM2 = (s.notes || '').match(/#SALE-[0-9A-Za-z]+/i);
+      const cKey = saleIdM2
+        ? `id:${saleIdM2[1].trim()}`
+        : refM2
+        ? `ref:${refM2[0].toUpperCase()}`
+        : `ts:${Math.floor((s.timestamp || 0) / 1000)}:${chan}`;
+      if (!chanClientsMap.has(chan)) chanClientsMap.set(chan, new Set());
+      chanClientsMap.get(chan)!.add(cKey);
+      allChannelClientsSet.add(`${chan}::${cKey}`);
     });
 
     // Strict today cashbox inflow (sales + cash credit downpayments + cash rental_fee), independent of selected chart period
@@ -624,9 +637,11 @@ export const ReportsScreen: React.FC<{ isActive?: boolean }> = ({ isActive = tru
       .map(([name, amount]) => ({
         name,
         amount,
+        clientsCount: chanClientsMap.get(name)?.size || 0,
         percent: periodRevenue > 0 ? (amount / periodRevenue) * 100 : 0,
       }))
       .sort((a, b) => b.amount - a.amount);
+    const totalChannelClients = allChannelClientsSet.size;
 
     const lowStockProducts = lowStockList
       .sort((a, b) => Number(a.stock_quantity || 0) - Number(b.stock_quantity || 0))
@@ -729,6 +744,7 @@ export const ReportsScreen: React.FC<{ isActive?: boolean }> = ({ isActive = tru
       todayCashRentalInflow,
       paymentBreakdown,
       channelsBreakdown,
+      totalChannelClients,
       topSellingProducts,
       allAggregatedProducts,
       timelineData,
@@ -1516,14 +1532,14 @@ export const ReportsScreen: React.FC<{ isActive?: boolean }> = ({ isActive = tru
                   <Text style={styles.cardHeaderTitle}>Satış Kanalları üzrə Bölgü</Text>
                 </View>
                 <Text style={styles.cardHeaderBadge}>
-                  {stats.channelsBreakdown.length} kanal
+                  {stats.channelsBreakdown.length} kanal • {stats.totalChannelClients} müştəri
                 </Text>
               </View>
 
               <View style={styles.payMethodsList}>
                 {stats.channelsBreakdown.map((ch, idx) => (
                   <View key={idx} style={styles.payRow}>
-                    <View style={styles.payLeft}>
+                    <View style={[styles.payLeft, { flex: 1, marginRight: 8 }]}>
                       <View
                         style={[
                           styles.payDot,
@@ -1539,7 +1555,10 @@ export const ReportsScreen: React.FC<{ isActive?: boolean }> = ({ isActive = tru
                           },
                         ]}
                       />
-                      <Text style={styles.payName}>{ch.name}</Text>
+                      <Text style={styles.payName} numberOfLines={1}>{ch.name}</Text>
+                      <View style={styles.channelClientBadge}>
+                        <Text style={styles.channelClientBadgeText}>{ch.clientsCount} müştəri</Text>
+                      </View>
                     </View>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                       <Text style={{ fontSize: 11, fontWeight: '700', color: '#6B7280' }}>
@@ -1782,6 +1801,19 @@ const styles = StyleSheet.create({
   periodTextActive: {
     color: '#fff',
     fontWeight: '800',
+  },
+  channelClientBadge: {
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    borderRadius: 999,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  channelClientBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#1D4ED8',
   },
   loadingBox: {
     paddingVertical: 50,

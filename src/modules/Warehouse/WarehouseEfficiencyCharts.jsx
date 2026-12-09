@@ -220,7 +220,7 @@ const SvgDonutChart = ({ data = [], totalLabel = 'Cəmi', totalValue = '0', size
 };
 
 // Helper: Interactive Vertical Column Bar Chart for Payment & Channels
-const ColumnsBarWidget = ({ data = [], totalLabel = 'Cəmi', totalValue = '0', valueColorClass = 'text-emerald-600' }) => {
+const ColumnsBarWidget = ({ data = [], totalLabel = 'Cəmi', totalValue = '0', subTotalText = '', valueColorClass = 'text-emerald-600' }) => {
   const [hoveredIdx, setHoveredIdx] = useState(null);
   const maxVal = useMemo(() => Math.max(...data.map(d => d.value || 0), 1), [data]);
 
@@ -235,11 +235,18 @@ const ColumnsBarWidget = ({ data = [], totalLabel = 'Cəmi', totalValue = '0', v
   return (
     <div className="w-full flex flex-col">
       {/* Top Header Badge */}
-      <div className="flex items-center justify-between mb-4 pb-2 border-b border-gray-100">
+      <div className="flex items-center justify-between mb-4 pb-2 border-b border-gray-100 gap-2">
         <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">{totalLabel}</span>
-        <span className="text-sm font-black text-gray-900 bg-gray-100/90 px-3 py-1 rounded-xl shadow-xs">
-          {totalValue}
-        </span>
+        <div className="flex items-center gap-2">
+          {subTotalText && (
+            <span className="text-xs font-black text-blue-700 bg-blue-50 border border-blue-100 px-2.5 py-1 rounded-xl">
+              {subTotalText}
+            </span>
+          )}
+          <span className="text-sm font-black text-gray-900 bg-gray-100/90 px-3 py-1 rounded-xl shadow-xs">
+            {totalValue}
+          </span>
+        </div>
       </div>
 
       {/* Vertical Columns Area */}
@@ -264,10 +271,12 @@ const ColumnsBarWidget = ({ data = [], totalLabel = 'Cəmi', totalValue = '0', v
             >
               {/* Tooltip on hover */}
               {isHovered && (
-                <div className="absolute -top-12 left-1/2 -translate-x-1/2 z-30 bg-gray-900/95 backdrop-blur-md text-white text-[11px] py-1.5 px-2.5 rounded-xl whitespace-nowrap shadow-xl pointer-events-none border border-gray-700 animate-in fade-in zoom-in-95 duration-100">
+                <div className="absolute -top-14 left-1/2 -translate-x-1/2 z-30 bg-gray-900/95 backdrop-blur-md text-white text-[11px] py-1.5 px-2.5 rounded-xl whitespace-nowrap shadow-xl pointer-events-none border border-gray-700 animate-in fade-in zoom-in-95 duration-100">
                   <p className="font-bold text-gray-300 text-[10px]">{item.label}</p>
                   <p className="font-black text-emerald-400">{item.displayValue}</p>
-                  <p className="text-[10px] text-gray-400 font-bold">{item.percent.toFixed(1)}%</p>
+                  <p className="text-[10px] text-gray-400 font-bold">
+                    {item.percent.toFixed(1)}%{item.countText ? ` • ${item.countText}` : ''}
+                  </p>
                 </div>
               )}
 
@@ -315,10 +324,15 @@ const ColumnsBarWidget = ({ data = [], totalLabel = 'Cəmi', totalValue = '0', v
               hoveredIdx === idx ? 'bg-gray-100/90 shadow-xs' : 'hover:bg-gray-50'
             }`}
           >
-            <div className="flex items-center justify-between text-xs font-bold mb-1.5">
+            <div className="flex items-center justify-between text-xs font-bold mb-1.5 gap-2">
               <div className="flex items-center gap-2 min-w-0 pr-2">
                 <span className="w-3 h-3 rounded-full shrink-0 shadow-xs" style={{ backgroundColor: item.color }} />
                 <span className="text-gray-900 truncate" title={item.label}>{item.label}</span>
+                {item.countText && (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-100 shrink-0 whitespace-nowrap">
+                    {item.countText}
+                  </span>
+                )}
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <span className={`font-black ${valueColorClass}`}>{item.displayValue}</span>
@@ -558,8 +572,19 @@ const WarehouseEfficiencyCharts = ({
         }
         if (!dateObj) dateObj = new Date();
 
+        const noteStr = String(d.notes || '');
+        const saleIdM = noteStr.match(/\[SaleID:\s*([^\]]+)\]/i);
+        const refM = noteStr.match(/#SALE-[0-9A-Za-z]+/i);
+        const chan = parsed.channel || 'Mağaza';
+        const saleKey = saleIdM
+          ? `id:${saleIdM[1].trim()}`
+          : refM
+          ? `ref:${refM[0].toUpperCase()}`
+          : `ts:${Math.floor(dateObj.getTime() / 1000)}:${chan}`;
+
         return {
           id: d.id,
+          saleKey,
           date: dateObj,
           timestamp: dateObj.getTime(),
           productId: d.product_id,
@@ -577,7 +602,7 @@ const WarehouseEfficiencyCharts = ({
           netProfit,
           profitMargin,
           paymentMethod: parsed.paymentMethod || 'Nağd',
-          channel: parsed.channel || 'Mağaza'
+          channel: chan
         };
       });
   }, [dispatches, products, categories, canSeeCostAndProfit]);
@@ -840,6 +865,8 @@ const WarehouseEfficiencyCharts = ({
   const paymentAndChannels = useMemo(() => {
     const payMap = new Map();
     const chanMap = new Map();
+    const chanClientsMap = new Map();
+    const allChannelClientsSet = new Set();
 
     const normalizePayment = (val) => {
       if (!val) return 'Nağd';
@@ -862,6 +889,11 @@ const WarehouseEfficiencyCharts = ({
 
       const chan = s.channel || 'Mağaza';
       chanMap.set(chan, (chanMap.get(chan) || 0) + s.totalAmount);
+
+      const cKey = s.saleKey || s.id;
+      if (!chanClientsMap.has(chan)) chanClientsMap.set(chan, new Set());
+      chanClientsMap.get(chan).add(cKey);
+      allChannelClientsSet.add(`${chan}::${cKey}`);
     });
 
     const getPaymentColor = (name, idx) => {
@@ -899,18 +931,29 @@ const WarehouseEfficiencyCharts = ({
       return CHART_COLORS[(idx + 4) % CHART_COLORS.length];
     };
 
+    const clientWord = i18n.language === 'ru' ? 'клиент.' : i18n.language === 'en' ? 'clients' : 'müştəri';
     const channels = Array.from(chanMap.entries())
-      .map(([name, amount], idx) => ({
-        label: name,
-        value: amount,
-        displayValue: `₼${amount.toFixed(2)}`,
-        percent: summary.totalRevenue > 0 ? (amount / summary.totalRevenue) * 100 : 0,
-        color: getChannelColor(name, idx)
-      }))
+      .map(([name, amount], idx) => {
+        const clientsCount = chanClientsMap.get(name)?.size || 0;
+        return {
+          label: name,
+          value: amount,
+          clientsCount,
+          countText: `${clientsCount} ${clientWord}`,
+          displayValue: `₼${amount.toFixed(2)}`,
+          percent: summary.totalRevenue > 0 ? (amount / summary.totalRevenue) * 100 : 0,
+          color: getChannelColor(name, idx)
+        };
+      })
       .sort((a, b) => b.value - a.value);
 
-    return { payments, channels };
-  }, [filteredSales, summary]);
+    return {
+      payments,
+      channels,
+      totalChannelClients: allChannelClientsSet.size,
+      totalChannelClientsText: `${allChannelClientsSet.size} ${clientWord}`
+    };
+  }, [filteredSales, summary, i18n.language]);
 
   // Search filtered products for the table
   const searchFilteredProducts = useMemo(() => {
@@ -1787,6 +1830,7 @@ const WarehouseEfficiencyCharts = ({
                     <ColumnsBarWidget 
                       data={paymentAndChannels.channels}
                       totalLabel={i18n.language === 'az' ? 'Cəmi Satış' : 'Всего'}
+                      subTotalText={paymentAndChannels.totalChannelClientsText}
                       totalValue={`₼${summary.totalRevenue.toFixed(2)}`}
                       valueColorClass="text-blue-600"
                     />
