@@ -2852,7 +2852,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                         }}
                         className="bg-gray-800 text-white px-3.5 py-2 rounded-lg text-xs font-bold hover:bg-gray-900 transition-colors flex items-center shadow-sm whitespace-nowrap shrink-0"
                       >
-                        <Printer className="w-3.5 h-3.5 mr-1.5" /> Seçilənləri Çap Et ({selectedItems.length})
+                        <Printer className="w-3.5 h-3.5 mr-1.5" /> Çap ({selectedItems.length})
                       </button>
                       {canManageProducts && (
                         <>
