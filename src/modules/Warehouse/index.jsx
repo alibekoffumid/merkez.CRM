@@ -28,6 +28,7 @@ import TransferStockModal from './TransferStockModal';
 import WarehouseTour from './WarehouseTour';
 import WarehouseStocktake from './WarehouseStocktake';
 import WarehouseReports from './WarehouseReports';
+import { ReportPeriodSelector } from './WarehouseEfficiencyCharts';
 import WarehouseSkeleton from './WarehouseSkeleton';
 import WarehouseFiles from './WarehouseFiles';
 import DailySalesReportModal from '../../components/Reports/DailySalesReportModal';
@@ -403,6 +404,8 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
   const [selectedSaleDetail, setSelectedSaleDetail] = useState(null);
   const [saleToReturn, setSaleToReturn] = useState(null);
   const [reportsRefreshTrigger, setReportsRefreshTrigger] = useState(0);
+  const [reportsPeriod, setReportsPeriod] = useState('30days');
+  const [reportsCustomDateRange, setReportsCustomDateRange] = useState({ start: '', end: '' });
   const [mainBarcodeMode, setMainBarcodeMode] = useState(() => {
     try {
       return localStorage.getItem('crm_scanner_mode') !== 'false';
@@ -2916,6 +2919,12 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
 
             {activeTab === 'reports' && (
               <div className="relative w-full lg:flex-1 flex items-center justify-end gap-2.5 shrink-0 flex-wrap">
+                <ReportPeriodSelector
+                  selectedPeriod={reportsPeriod}
+                  onSelectPeriod={setReportsPeriod}
+                  customDateRange={reportsCustomDateRange}
+                  onChangeCustomDateRange={setReportsCustomDateRange}
+                />
                 <button
                   type="button"
                   onClick={() => setShowDailySalesReportModal(true)}
@@ -3944,6 +3953,10 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
             warehouseAddress={warehouses.find(w => w.id === currentWarehouseId)?.address}
             isRestaurantActive={isRestaurantActive}
             refreshTrigger={reportsRefreshTrigger}
+            selectedPeriod={reportsPeriod}
+            onSelectPeriod={setReportsPeriod}
+            customDateRange={reportsCustomDateRange}
+            onChangeCustomDateRange={setReportsCustomDateRange}
             products={products}
             categories={categories}
             suppliers={suppliers}

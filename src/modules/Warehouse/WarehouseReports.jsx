@@ -30,7 +30,11 @@ const WarehouseReports = ({
   categories: propCategories = [],
   suppliers: propSuppliers = [],
   ingredients: propIngredients = [],
-  dispatches: propDispatches = null
+  dispatches: propDispatches = null,
+  selectedPeriod,
+  onSelectPeriod,
+  customDateRange,
+  onChangeCustomDateRange
 }) => {
   const { t, i18n } = useTranslation();
   const { profile, currentStaff } = useUser();
@@ -321,6 +325,11 @@ const WarehouseReports = ({
           products={products}
           categories={categories}
           canSeeCostAndProfitProp={canSeeCostAndFactoryPrices}
+          selectedPeriod={selectedPeriod}
+          onSelectPeriod={onSelectPeriod}
+          customDateRange={customDateRange}
+          onChangeCustomDateRange={onChangeCustomDateRange}
+          showPeriodSelector={onSelectPeriod === undefined}
         />
       )}
 

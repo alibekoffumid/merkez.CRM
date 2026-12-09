@@ -75,6 +75,57 @@ const PERIODS = [
   { id: 'thisMonth', labelAz: 'Bu ay', labelRu: 'Этот месяц', labelEn: 'This month' }
 ];
 
+export const ReportPeriodSelector = ({
+  selectedPeriod,
+  onSelectPeriod,
+  customDateRange = { start: '', end: '' },
+  onChangeCustomDateRange
+}) => {
+  const { i18n } = useTranslation();
+
+  return (
+    <div className="flex items-center gap-1.5 p-1 bg-gray-100/80 rounded-xl overflow-x-auto max-w-full">
+      {PERIODS.map(p => {
+        const isSelected = selectedPeriod === p.id;
+        const label = i18n.language === 'az' ? p.labelAz : i18n.language === 'ru' ? p.labelRu : p.labelEn;
+        return (
+          <button
+            key={p.id}
+            type="button"
+            onClick={() => onSelectPeriod(p.id)}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
+              isSelected
+                ? 'bg-white text-gray-900 shadow-sm font-black'
+                : 'text-gray-500 hover:text-gray-900 hover:bg-white/50'
+            }`}
+          >
+            {label}
+          </button>
+        );
+      })}
+
+      <DateRangePicker
+        variant="pill"
+        active={selectedPeriod === 'custom'}
+        startDate={customDateRange.start}
+        endDate={customDateRange.end}
+        placeholder={i18n.language === 'az' ? 'Tarix seç' : i18n.language === 'ru' ? 'Календарь' : 'Calendar'}
+        allTimeLabel={i18n.language === 'az' ? 'Bütün dövr' : i18n.language === 'ru' ? 'Все время' : 'All time'}
+        onSelectAllTime={() => onSelectPeriod('all')}
+        onChange={(start, end) => {
+          if (!start) {
+            onChangeCustomDateRange?.({ start: '', end: '' });
+            onSelectPeriod('30days');
+          } else {
+            onChangeCustomDateRange?.({ start, end: end || start });
+            onSelectPeriod('custom');
+          }
+        }}
+      />
+    </div>
+  );
+};
+
 const TABS = [
   { id: 'top_products', icon: Award, labelAz: 'Ən Çox Satılanlar', labelRu: 'Топ продаж', labelEn: 'Top Products' },
   { id: 'timeline', icon: BarChart3, labelAz: 'Satış Dinamikası', labelRu: 'Динамика продаж', labelEn: 'Timeline' },
@@ -399,7 +450,12 @@ const WarehouseEfficiencyCharts = ({
   dispatches = [], 
   products = [], 
   categories = [],
-  canSeeCostAndProfitProp
+  canSeeCostAndProfitProp,
+  selectedPeriod: propSelectedPeriod,
+  onSelectPeriod,
+  customDateRange: propCustomDateRange,
+  onChangeCustomDateRange,
+  showPeriodSelector = false
 }) => {
   const { i18n } = useTranslation();
   const { currentStaff } = useUser();
@@ -411,8 +467,12 @@ const WarehouseEfficiencyCharts = ({
     return TABS.filter(tab => canSeeCostAndProfit || tab.id !== 'margins');
   }, [canSeeCostAndProfit]);
 
-  const [selectedPeriod, setSelectedPeriod] = useState('30days');
-  const [customDateRange, setCustomDateRange] = useState({ start: '', end: '' });
+  const [internalSelectedPeriod, setInternalSelectedPeriod] = useState('30days');
+  const [internalCustomDateRange, setInternalCustomDateRange] = useState({ start: '', end: '' });
+  const selectedPeriod = propSelectedPeriod !== undefined ? propSelectedPeriod : internalSelectedPeriod;
+  const setSelectedPeriod = onSelectPeriod || setInternalSelectedPeriod;
+  const customDateRange = propCustomDateRange !== undefined ? propCustomDateRange : internalCustomDateRange;
+  const setCustomDateRange = onChangeCustomDateRange || setInternalCustomDateRange;
   const [activeTab, setActiveTab] = useState('top_products');
   const [timelineMetric, setTimelineMetric] = useState('revenue'); // 'revenue' | 'orders'
   const [topSortBy, setTopSortBy] = useState('quantity'); // 'quantity' | 'revenue' | 'profit'
@@ -890,45 +950,14 @@ const WarehouseEfficiencyCharts = ({
           </div>
         </div>
 
-        {/* Period Selector Pills + Calendar Picker */}
-        <div className="flex items-center gap-1.5 p-1 bg-gray-100/80 rounded-xl self-start md:self-auto overflow-x-auto max-w-full">
-          {PERIODS.map(p => {
-            const isSelected = selectedPeriod === p.id;
-            const label = i18n.language === 'az' ? p.labelAz : i18n.language === 'ru' ? p.labelRu : p.labelEn;
-            return (
-              <button
-                key={p.id}
-                onClick={() => setSelectedPeriod(p.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
-                  isSelected
-                    ? 'bg-white text-gray-900 shadow-sm font-black'
-                    : 'text-gray-500 hover:text-gray-900 hover:bg-white/50'
-                }`}
-              >
-                {label}
-              </button>
-            );
-          })}
-
-          <DateRangePicker
-            variant="pill"
-            active={selectedPeriod === 'custom'}
-            startDate={customDateRange.start}
-            endDate={customDateRange.end}
-            placeholder={i18n.language === 'az' ? 'Tarix seç' : i18n.language === 'ru' ? 'Календарь' : 'Calendar'}
-            allTimeLabel={i18n.language === 'az' ? 'Bütün dövr' : i18n.language === 'ru' ? 'Все время' : 'All time'}
-            onSelectAllTime={() => setSelectedPeriod('all')}
-            onChange={(start, end) => {
-              if (!start) {
-                setCustomDateRange({ start: '', end: '' });
-                setSelectedPeriod('30days');
-              } else {
-                setCustomDateRange({ start, end: end || start });
-                setSelectedPeriod('custom');
-              }
-            }}
+        {showPeriodSelector && (
+          <ReportPeriodSelector
+            selectedPeriod={selectedPeriod}
+            onSelectPeriod={setSelectedPeriod}
+            customDateRange={customDateRange}
+            onChangeCustomDateRange={setCustomDateRange}
           />
-        </div>
+        )}
       </div>
 
       {/* 2. Key Sales Metrics Row */}
