@@ -34,6 +34,7 @@ import { productService, getActiveUserId } from '../services/productService';
 import { useAuth } from '../context/AuthContext';
 import { Warehouse, Product } from '../types';
 import { WarehousePickerModal } from '../components/WarehousePickerModal';
+import { DateRangePickerModal, formatAzDateRangeLabel } from '../components/DateRangePickerModal';
 import {
   openingCashService,
   getLocalDateStr,
@@ -49,7 +50,7 @@ import {
   normAz,
 } from '../utils/saleUtils';
 
-type PeriodType = 'today' | '7days' | '30days' | 'thisMonth' | 'all';
+type PeriodType = 'today' | '7days' | '30days' | 'thisMonth' | 'custom' | 'all';
 
 interface DispatchItem {
   id: string;
@@ -98,6 +99,9 @@ export const ReportsScreen: React.FC<{ isActive?: boolean }> = ({ isActive = tru
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [period, setPeriod] = useState<PeriodType>('7days');
+  const [customStartDate, setCustomStartDate] = useState<string>('');
+  const [customEndDate, setCustomEndDate] = useState<string>('');
+  const [calendarVisible, setCalendarVisible] = useState<boolean>(false);
   const [timelineMetric, setTimelineMetric] = useState<'quantity' | 'orders' | 'revenue'>('quantity');
   const [topChartSortBy, setTopChartSortBy] = useState<'quantity' | 'revenue' | 'profit'>('quantity');
 
@@ -405,9 +409,18 @@ export const ReportsScreen: React.FC<{ isActive?: boolean }> = ({ isActive = tru
         };
       });
 
-    // 3. Filter sales by selected time period (exact match with WarehouseEfficiencyCharts.jsx lines 380-398)
+    // 3. Filter sales by selected time period (exact match with WarehouseEfficiencyCharts.jsx)
     const filteredSales = (() => {
       if (period === 'all') return parsedSales;
+
+      if (period === 'custom' && customStartDate) {
+        const [sy, sm, sd] = customStartDate.split('-').map(Number);
+        const rangeStartMs = new Date(sy, sm - 1, sd, 0, 0, 0, 0).getTime();
+        const endStr = customEndDate || customStartDate;
+        const [ey, em, ed] = endStr.split('-').map(Number);
+        const rangeEndMs = new Date(ey, em - 1, ed, 23, 59, 59, 999).getTime();
+        return parsedSales.filter((s) => s.timestamp >= rangeStartMs && s.timestamp <= rangeEndMs);
+      }
 
       const now = new Date();
       const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
@@ -633,7 +646,7 @@ export const ReportsScreen: React.FC<{ isActive?: boolean }> = ({ isActive = tru
       }
     >();
 
-    // Pre-seed days for 7days so every day of the period is visible on the chart
+    // Pre-seed days for 7days or custom range (<= 45 days) so every day of the period is visible on the chart
     if (period === '7days') {
       const now = new Date();
       for (let i = 6; i >= 0; i--) {
@@ -648,6 +661,28 @@ export const ReportsScreen: React.FC<{ isActive?: boolean }> = ({ isActive = tru
           profit: 0,
           ordersCount: 0,
         });
+      }
+    } else if (period === 'custom' && customStartDate) {
+      const [sy, sm, sd] = customStartDate.split('-').map(Number);
+      const endStr = customEndDate || customStartDate;
+      const [ey, em, ed] = endStr.split('-').map(Number);
+      const cur = new Date(sy, sm - 1, sd);
+      const last = new Date(ey, em - 1, ed);
+      const diffDays = Math.round((last.getTime() - cur.getTime()) / (24 * 60 * 60 * 1000));
+      if (diffDays >= 0 && diffDays <= 45) {
+        while (cur <= last) {
+          const key = `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, '0')}-${String(cur.getDate()).padStart(2, '0')}`;
+          const label = `${String(cur.getDate()).padStart(2, '0')} ${azMonths[cur.getMonth()]}`;
+          dateMap.set(key, {
+            dateKey: key,
+            label,
+            revenue: 0,
+            quantity: 0,
+            profit: 0,
+            ordersCount: 0,
+          });
+          cur.setDate(cur.getDate() + 1);
+        }
       }
     }
 
@@ -699,7 +734,7 @@ export const ReportsScreen: React.FC<{ isActive?: boolean }> = ({ isActive = tru
       timelineData,
       lowStockProducts,
     };
-  }, [products, dispatches, period, canSeeCostPrices]);
+  }, [products, dispatches, period, customStartDate, customEndDate, canSeeCostPrices]);
 
   // Sorted top columns for the Web-style Vertical Column Chart
   const topColumnsData = useMemo(() => {
@@ -824,14 +859,29 @@ export const ReportsScreen: React.FC<{ isActive?: boolean }> = ({ isActive = tru
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.periodPill, period === 'all' && styles.periodPillActive]}
-            onPress={() => setPeriod('all')}
+            style={[
+              styles.periodPill,
+              styles.calendarPeriodPill,
+              (period === 'custom' || period === 'all') && styles.periodPillActive,
+            ]}
+            onPress={() => setCalendarVisible(true)}
           >
+            <Calendar
+              size={13}
+              color={period === 'custom' || period === 'all' ? '#fff' : '#374151'}
+            />
             <Text
               numberOfLines={1}
-              style={[styles.periodText, period === 'all' && styles.periodTextActive]}
+              style={[
+                styles.periodText,
+                (period === 'custom' || period === 'all') && styles.periodTextActive,
+              ]}
             >
-              Bütün dövr
+              {period === 'custom' && customStartDate
+                ? formatAzDateRangeLabel(customStartDate, customEndDate)
+                : period === 'all'
+                ? 'Bütün dövr'
+                : 'Tarix'}
             </Text>
           </TouchableOpacity>
         </ScrollView>
@@ -855,6 +905,8 @@ export const ReportsScreen: React.FC<{ isActive?: boolean }> = ({ isActive = tru
               ? '30 gün'
               : period === 'thisMonth'
               ? 'Bu ay'
+              : period === 'custom' && customStartDate
+              ? formatAzDateRangeLabel(customStartDate, customEndDate)
               : 'Cəmi'}
             )
           </Text>
@@ -1589,6 +1641,19 @@ export const ReportsScreen: React.FC<{ isActive?: boolean }> = ({ isActive = tru
         onClose={() => setWarehousePickerVisible(false)}
       />
 
+      <DateRangePickerModal
+        visible={calendarVisible}
+        startDate={customStartDate}
+        endDate={customEndDate}
+        onClose={() => setCalendarVisible(false)}
+        onApply={(start, end) => {
+          setCustomStartDate(start);
+          setCustomEndDate(end || start);
+          setPeriod('custom');
+        }}
+        onSelectAllTime={() => setPeriod('all')}
+      />
+
       <OpeningCashModal
         visible={openingCashModalVisible}
         onClose={() => setOpeningCashModalVisible(false)}
@@ -1696,10 +1761,14 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     flexShrink: 0,
     paddingVertical: 7,
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 10,
+  },
+  calendarPeriodPill: {
+    flexDirection: 'row',
+    gap: 5,
   },
   periodPillActive: {
     backgroundColor: '#111827',

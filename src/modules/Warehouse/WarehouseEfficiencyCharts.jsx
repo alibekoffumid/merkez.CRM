@@ -27,6 +27,7 @@ import {
   BarChart2
 } from 'lucide-react';
 import { formatUnitName, parseSaleNote } from './SaleDetailModal';
+import DateRangePicker from '../../components/Common/DateRangePicker';
 
 const MONTH_NAMES_SHORT = {
   az: ['Yan', 'Fev', 'Mar', 'Apr', 'May', 'İyn', 'İyl', 'Avq', 'Sen', 'Okt', 'Noy', 'Dek'],
@@ -71,8 +72,7 @@ const PERIODS = [
   { id: 'today', labelAz: 'Bugün', labelRu: 'Сегодня', labelEn: 'Today' },
   { id: '7days', labelAz: 'Son 7 gün', labelRu: '7 дней', labelEn: '7 days' },
   { id: '30days', labelAz: 'Son 30 gün', labelRu: '30 дней', labelEn: '30 days' },
-  { id: 'thisMonth', labelAz: 'Bu ay', labelRu: 'Этот месяц', labelEn: 'This month' },
-  { id: 'all', labelAz: 'Bütün dövr', labelRu: 'Все время', labelEn: 'All time' }
+  { id: 'thisMonth', labelAz: 'Bu ay', labelRu: 'Этот месяц', labelEn: 'This month' }
 ];
 
 const TABS = [
@@ -412,6 +412,7 @@ const WarehouseEfficiencyCharts = ({
   }, [canSeeCostAndProfit]);
 
   const [selectedPeriod, setSelectedPeriod] = useState('30days');
+  const [customDateRange, setCustomDateRange] = useState({ start: '', end: '' });
   const [activeTab, setActiveTab] = useState('top_products');
   const [timelineMetric, setTimelineMetric] = useState('revenue'); // 'revenue' | 'orders'
   const [topSortBy, setTopSortBy] = useState('quantity'); // 'quantity' | 'revenue' | 'profit'
@@ -525,6 +526,15 @@ const WarehouseEfficiencyCharts = ({
   const filteredSales = useMemo(() => {
     if (selectedPeriod === 'all') return parsedSales;
 
+    if (selectedPeriod === 'custom' && customDateRange.start) {
+      const [sy, sm, sd] = customDateRange.start.split('-').map(Number);
+      const startTs = new Date(sy, sm - 1, sd, 0, 0, 0, 0).getTime();
+      const endStr = customDateRange.end || customDateRange.start;
+      const [ey, em, ed] = endStr.split('-').map(Number);
+      const endTs = new Date(ey, em - 1, ed, 23, 59, 59, 999).getTime();
+      return parsedSales.filter(s => s.timestamp >= startTs && s.timestamp <= endTs);
+    }
+
     const now = new Date();
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
 
@@ -540,7 +550,7 @@ const WarehouseEfficiencyCharts = ({
     }
 
     return parsedSales.filter(s => s.timestamp >= cutoff);
-  }, [parsedSales, selectedPeriod]);
+  }, [parsedSales, selectedPeriod, customDateRange]);
 
   // 3. Overall KPI Metrics for selected period
   const summary = useMemo(() => {
@@ -657,9 +667,34 @@ const WarehouseEfficiencyCharts = ({
 
   // 5. Aggregate by Date for Timeline Chart
   const timelineData = useMemo(() => {
-    if (filteredSales.length === 0) return [];
-
     const dateMap = new Map();
+
+    if (selectedPeriod === 'custom' && customDateRange.start) {
+      const [sy, sm, sd] = customDateRange.start.split('-').map(Number);
+      const endStr = customDateRange.end || customDateRange.start;
+      const [ey, em, ed] = endStr.split('-').map(Number);
+      const cur = new Date(sy, sm - 1, sd);
+      const last = new Date(ey, em - 1, ed);
+      const diffDays = Math.round((last.getTime() - cur.getTime()) / (24 * 60 * 60 * 1000));
+      if (diffDays >= 0 && diffDays <= 45) {
+        while (cur <= last) {
+          const key = `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, '0')}-${String(cur.getDate()).padStart(2, '0')}`;
+          const { label, fullLabel } = formatChartDate(cur, i18n.language);
+          dateMap.set(key, {
+            dateKey: key,
+            label,
+            fullDateLabel: fullLabel,
+            revenue: 0,
+            quantity: 0,
+            profit: 0,
+            ordersCount: 0
+          });
+          cur.setDate(cur.getDate() + 1);
+        }
+      }
+    }
+
+    if (filteredSales.length === 0 && dateMap.size === 0) return [];
 
     filteredSales.forEach(s => {
       const d = s.date;
@@ -696,7 +731,7 @@ const WarehouseEfficiencyCharts = ({
         ? (d.ordersCount / maxDayOrders) * 100 
         : (d.revenue / maxDayRev) * 100
     }));
-  }, [filteredSales, i18n.language, timelineMetric]);
+  }, [filteredSales, i18n.language, timelineMetric, selectedPeriod, customDateRange]);
 
   // 6. Aggregate by Category for Donut & Breakdown
   const categoryData = useMemo(() => {
@@ -855,7 +890,7 @@ const WarehouseEfficiencyCharts = ({
           </div>
         </div>
 
-        {/* Period Selector Pills */}
+        {/* Period Selector Pills + Calendar Picker */}
         <div className="flex items-center gap-1.5 p-1 bg-gray-100/80 rounded-xl self-start md:self-auto overflow-x-auto max-w-full">
           {PERIODS.map(p => {
             const isSelected = selectedPeriod === p.id;
@@ -874,6 +909,25 @@ const WarehouseEfficiencyCharts = ({
               </button>
             );
           })}
+
+          <DateRangePicker
+            variant="pill"
+            active={selectedPeriod === 'custom'}
+            startDate={customDateRange.start}
+            endDate={customDateRange.end}
+            placeholder={i18n.language === 'az' ? 'Tarix seç' : i18n.language === 'ru' ? 'Календарь' : 'Calendar'}
+            allTimeLabel={i18n.language === 'az' ? 'Bütün dövr' : i18n.language === 'ru' ? 'Все время' : 'All time'}
+            onSelectAllTime={() => setSelectedPeriod('all')}
+            onChange={(start, end) => {
+              if (!start) {
+                setCustomDateRange({ start: '', end: '' });
+                setSelectedPeriod('30days');
+              } else {
+                setCustomDateRange({ start, end: end || start });
+                setSelectedPeriod('custom');
+              }
+            }}
+          />
         </div>
       </div>
 

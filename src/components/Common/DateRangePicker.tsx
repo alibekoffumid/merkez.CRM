@@ -11,7 +11,18 @@ interface DateRangePickerProps {
   placeholder?: string;
   position?: 'top' | 'bottom' | 'auto';
   className?: string;
+  variant?: 'default' | 'pill';
+  active?: boolean;
+  onSelectAllTime?: () => void;
+  allTimeLabel?: string;
 }
+
+const parseLocalDateStr = (dateStr: string): Date | null => {
+  if (!dateStr) return null;
+  const parts = dateStr.split('-').map(Number);
+  if (parts.length !== 3 || parts.some(isNaN)) return null;
+  return new Date(parts[0], parts[1] - 1, parts[2], 0, 0, 0, 0);
+};
 
 const DateRangePicker: React.FC<DateRangePickerProps> = ({ 
   startDate, 
@@ -20,7 +31,11 @@ const DateRangePicker: React.FC<DateRangePickerProps> = ({
   label, 
   placeholder = 'Select date range',
   position = 'auto',
-  className
+  className,
+  variant = 'default',
+  active = false,
+  onSelectAllTime,
+  allTimeLabel
 }) => {
   const { t, i18n } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
@@ -36,6 +51,11 @@ const DateRangePicker: React.FC<DateRangePickerProps> = ({
   useEffect(() => {
     setTempStart(startDate);
     setTempEnd(endDate);
+    const parsed = parseLocalDateStr(startDate);
+    if (parsed) {
+      setMonthIndex(parsed.getMonth());
+      setYear(parsed.getFullYear());
+    }
   }, [startDate, endDate]);
 
   const [coords, setCoords] = useState({ top: 0, left: 0, isTop: false });
@@ -120,9 +140,8 @@ const DateRangePicker: React.FC<DateRangePickerProps> = ({
       setTempStart(dateStr);
       setTempEnd('');
     } else {
-      const start = new Date(tempStart);
-      start.setHours(0, 0, 0, 0);
-      if (clickedDate < start) {
+      const start = parseLocalDateStr(tempStart);
+      if (start && clickedDate < start) {
         setTempStart(dateStr);
         setTempEnd('');
       } else {
@@ -132,52 +151,72 @@ const DateRangePicker: React.FC<DateRangePickerProps> = ({
   };
 
   const formatDateDisplay = (dateStr: string) => {
-    if (!dateStr) return '';
-    const date = new Date(dateStr);
+    const date = parseLocalDateStr(dateStr);
+    if (!date) return '';
     const monthKey = monthsList[date.getMonth()];
     const monthName = t(`common.months.${monthKey}`).slice(0, 3);
     const day = date.getDate();
-    return `${monthName} ${day}`;
+    return `${day} ${monthName}`;
   };
 
   const daysInCurrentMonth = getDaysInMonth(monthIndex, year);
   const firstDayOfMonth = (new Date(year, monthIndex, 1).getDay() + 6) % 7;
 
-  const refStart = tempStart ? new Date(tempStart).getTime() : null;
-  const refEnd = tempEnd ? new Date(tempEnd).getTime() : null;
-
   return (
-    <div className="relative w-full" ref={containerRef}>
-      {label && (
+    <div className={variant === 'pill' ? 'relative inline-block' : 'relative w-full'} ref={containerRef}>
+      {label && variant !== 'pill' && (
         <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-2 mb-2 block">
           {label}
         </label>
       )}
       <div className="relative group">
-        <button
-          type="button"
-          onClick={() => setIsOpen(!isOpen)}
-          className={`w-full px-4 pl-12 bg-gray-50 border border-gray-100 rounded-lg hover:border-merkez-blue hover:bg-white focus:border-merkez-blue focus:ring-4 focus:ring-merkez-blue/10 outline-none transition-all font-bold text-gray-900 text-left flex items-center justify-between shadow-sm group ${className || 'py-2.5 text-sm'}`}
-        >
-          <CalendarIcon className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 group-hover:text-merkez-blue transition-colors" />
-          <span className={startDate ? 'text-gray-900' : 'text-gray-400 font-medium'}>
-            {startDate ? (
-              endDate ? (startDate === endDate ? formatDateDisplay(startDate) : `${formatDateDisplay(startDate)} - ${formatDateDisplay(endDate)}`) : `${formatDateDisplay(startDate)}...`
-            ) : placeholder}
-          </span>
-        </button>
-        {(startDate || endDate) && (
-          <button 
-            onClick={(e) => {
-              e.stopPropagation();
-              onChange('', '');
-              setTempStart('');
-              setTempEnd('');
-            }}
-            className="absolute right-4 top-1/2 -translate-y-1/2 p-1 hover:bg-gray-100 rounded-full text-gray-400 hover:text-red-500 transition-colors"
+        {variant === 'pill' ? (
+          <button
+            type="button"
+            onClick={() => setIsOpen(!isOpen)}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap flex items-center gap-1.5 ${
+              active
+                ? 'bg-white text-gray-900 shadow-sm font-black'
+                : 'text-gray-500 hover:text-gray-900 hover:bg-white/50'
+            } ${className || ''}`}
           >
-            <X className="w-4 h-4" />
+            <CalendarIcon className={`w-3.5 h-3.5 ${active ? 'text-blue-600' : 'text-gray-400'}`} />
+            <span>
+              {active && startDate
+                ? (endDate && endDate !== startDate
+                    ? `${formatDateDisplay(startDate)} - ${formatDateDisplay(endDate)}`
+                    : formatDateDisplay(startDate))
+                : placeholder}
+            </span>
           </button>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => setIsOpen(!isOpen)}
+              className={`w-full px-4 pl-12 bg-gray-50 border border-gray-100 rounded-lg hover:border-merkez-blue hover:bg-white focus:border-merkez-blue focus:ring-4 focus:ring-merkez-blue/10 outline-none transition-all font-bold text-gray-900 text-left flex items-center justify-between shadow-sm group ${className || 'py-2.5 text-sm'}`}
+            >
+              <CalendarIcon className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 group-hover:text-merkez-blue transition-colors" />
+              <span className={startDate ? 'text-gray-900' : 'text-gray-400 font-medium'}>
+                {startDate ? (
+                  endDate ? (startDate === endDate ? formatDateDisplay(startDate) : `${formatDateDisplay(startDate)} - ${formatDateDisplay(endDate)}`) : `${formatDateDisplay(startDate)}...`
+                ) : placeholder}
+              </span>
+            </button>
+            {(startDate || endDate) && (
+              <button 
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onChange('', '');
+                  setTempStart('');
+                  setTempEnd('');
+                }}
+                className="absolute right-4 top-1/2 -translate-y-1/2 p-1 hover:bg-gray-100 rounded-full text-gray-400 hover:text-red-500 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </>
         )}
         {isOpen && createPortal(
           <div 
@@ -218,10 +257,8 @@ const DateRangePicker: React.FC<DateRangePickerProps> = ({
                 cellDate.setHours(0, 0, 0, 0);
                 const cellTime = cellDate.getTime();
                 
-                const startD = tempStart ? new Date(tempStart) : null;
-                if (startD) startD.setHours(0, 0, 0, 0);
-                const endD = tempEnd ? new Date(tempEnd) : null;
-                if (endD) endD.setHours(0, 0, 0, 0);
+                const startD = parseLocalDateStr(tempStart);
+                const endD = parseLocalDateStr(tempEnd);
 
                 const isStart = startD && startD.getTime() === cellTime;
                 const isEnd = endD && endD.getTime() === cellTime;
@@ -248,24 +285,42 @@ const DateRangePicker: React.FC<DateRangePickerProps> = ({
               })}
             </div>
 
-            <div className="mt-3.5 pt-2.5 border-t border-gray-100 flex items-center justify-between">
+            <div className="mt-3.5 pt-2.5 border-t border-gray-100 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <button 
+                  type="button"
+                  onClick={() => {
+                    setTempStart('');
+                    setTempEnd('');
+                  }}
+                  className="text-xs font-bold text-gray-400 hover:text-red-500 transition-colors"
+                >
+                  {t('restaurant.clear') || 'Təmizlə'}
+                </button>
+                {onSelectAllTime && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSelectAllTime();
+                      setIsOpen(false);
+                    }}
+                    className="text-[11px] font-bold px-2 py-1 rounded-lg bg-gray-100 text-gray-600 hover:bg-gray-200 transition-colors"
+                  >
+                    {allTimeLabel || 'Bütün dövr'}
+                  </button>
+                )}
+              </div>
               <button 
+                type="button"
+                disabled={variant === 'pill' && !tempStart}
                 onClick={() => {
-                  setTempStart('');
-                  setTempEnd('');
-                }}
-                className="text-xs font-bold text-gray-400 hover:text-red-500 transition-colors"
-              >
-                {t('restaurant.clear') || 'Clear'}
-              </button>
-              <button 
-                onClick={() => {
-                  onChange(tempStart, tempEnd);
+                  const finalEnd = variant === 'pill' ? (tempEnd || tempStart) : tempEnd;
+                  onChange(tempStart, finalEnd);
                   setIsOpen(false);
                 }}
-                className="bg-merkez-blue text-white px-4 py-2 rounded-xl text-xs font-bold shadow-lg shadow-merkez-blue/20 hover:bg-blue-600 transition-all active:scale-95"
+                className="bg-merkez-blue text-white px-4 py-2 rounded-xl text-xs font-bold shadow-lg shadow-merkez-blue/20 hover:bg-blue-600 transition-all active:scale-95 disabled:opacity-40"
               >
-                {t('restaurant.applyRange') || 'Apply'}
+                {t('restaurant.applyRange') || 'Tətbiq et'}
               </button>
             </div>
           </div>,
