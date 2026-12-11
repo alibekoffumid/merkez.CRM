@@ -154,7 +154,7 @@ export const labelPrintService = {
         } else {
           useFont = '1';
           fontCharWidth = 8;
-          titleLines = wrapText(cleanTitle, 19);
+          titleLines = wrapText(cleanTitle, 32);
         }
 
         let barcodeY = 24;
@@ -165,7 +165,7 @@ export const labelPrintService = {
           const x = Math.max(8, Math.floor((widthDots - textWidth) / 2));
           const y = useFont === '2' ? 4 : 5;
           commands.push(`TEXT ${x},${y},"${useFont}",0,1,1,"${line}"`);
-          barcodeY = useFont === '2' ? 28 : 22;
+          barcodeY = useFont === '2' ? 26 : 20;
         } else {
           const line1 = titleLines[0];
           const line2 = titleLines[1];
@@ -182,7 +182,7 @@ export const labelPrintService = {
         const wide = 1;
         const estimatedBarcodeWidth = (barcodeStr.length + 2) * 11 * narrow;
         const barcodeX = Math.max(8, Math.floor((widthDots - estimatedBarcodeWidth) / 2));
-        const barcodeHeight = 44; // bars height
+        const barcodeHeight = titleLines.length > 1 ? 32 : 36; // bars height
 
         // human_readable = 2 places numbers centered under the bars
         commands.push(`BARCODE ${barcodeX},${barcodeY},"128",${barcodeHeight},2,0,${narrow},${wide},"${barcodeStr}"`);
@@ -191,7 +191,7 @@ export const labelPrintService = {
         // Font "3" (16x24 dots bold) matches web 11.5px bold font
         const priceTextWidth = priceStr.length * 16;
         const priceX = Math.max(8, Math.floor((widthDots - priceTextWidth) / 2));
-        const priceY = barcodeY + barcodeHeight + 20; // around y = 88-94
+        const priceY = Math.min(heightDots - 48, barcodeY + barcodeHeight + 18);
         commands.push(`TEXT ${priceX},${priceY},"3",0,1,1,"${priceStr}"`);
 
       } else {
@@ -303,7 +303,7 @@ export const labelPrintService = {
       const qty = Math.max(1, item.printQty || 1);
       const barcodeStr = (item.barcode || item.id?.replace(/-/g, '').slice(0, 10) || '0000000000').trim();
       const priceStr = `${Number(item.price || 0).toFixed(2)} ₼`;
-      const svgBarcode = generateCode128Svg(barcodeStr, isCompact ? 32 : 46, isCompact ? 1.1 : 1.3);
+      const svgBarcode = generateCode128Svg(barcodeStr, isCompact ? 22 : 44, isCompact ? 1.05 : 1.3);
 
       for (let q = 0; q < qty; q++) {
         stickerBlocks.push(`
@@ -337,7 +337,8 @@ export const labelPrintService = {
           .sticker-page {
             width: ${widthMm}mm;
             height: ${heightMm}mm;
-            padding: ${isCompact ? '1mm 1.5mm' : '2mm 2.5mm'};
+            padding: ${isCompact ? '0.6mm 1.5mm 1.2mm 1.5mm' : '1.5mm 2.5mm'};
+            overflow: hidden;
             page-break-after: always;
             display: flex;
             align-items: center;
@@ -353,10 +354,10 @@ export const labelPrintService = {
             text-align: center;
           }
           .sticker-title {
-            font-size: ${isCompact ? '8px' : '11px'};
+            font-size: ${isCompact ? '7.5px' : '11px'};
             font-weight: 800;
-            line-height: 1.1;
-            max-height: ${isCompact ? '18px' : '36px'};
+            line-height: 1.08;
+            max-height: ${isCompact ? '17px' : '34px'};
             overflow: hidden;
             text-overflow: ellipsis;
             display: -webkit-box;
@@ -371,14 +372,15 @@ export const labelPrintService = {
           }
           .sticker-barcode-text {
             font-family: monospace;
-            font-size: ${isCompact ? '8px' : '10px'};
+            font-size: ${isCompact ? '7.5px' : '10px'};
             font-weight: 700;
-            letter-spacing: 1px;
+            letter-spacing: 0.8px;
             margin-top: 1px;
           }
           .sticker-price {
-            font-size: ${isCompact ? '11px' : '15px'};
+            font-size: ${isCompact ? '10.5px' : '15px'};
             font-weight: 900;
+            line-height: 1;
           }
           @media print {
             @page {

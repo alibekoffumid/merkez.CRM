@@ -44,6 +44,7 @@ import { movementService } from '../services/movementService';
 import { useAuth } from '../context/AuthContext';
 import { DeleteHistoryModal, HistoryItemToDelete } from '../components/DeleteHistoryModal';
 import { SaleDetailModal } from '../components/SaleDetailModal';
+import { parseSaleNote } from '../utils/saleUtils';
 import {
   DateFilterModal,
   DateFilterRange,
@@ -436,9 +437,11 @@ export const OperationsScreen: React.FC = () => {
   );
 
   const renderSaleItem = ({ item }: { item: StockSaleItem }) => {
-    // Parse sales channel if present in notes, e.g. [kanal: ...]
-    const channelMatch = item.notes?.match(/\[kanal:\s*([^\]]+)\]/i);
-    const channel = channelMatch ? channelMatch[1].toUpperCase() : 'MAĞAZA';
+    const cachedProducts = productService.getCachedProducts() || [];
+    const prod = item.product || cachedProducts.find((p) => p.id === item.product_id);
+    const saleQty = Math.abs(Number(item.quantity) || 1);
+    const saleInfo = parseSaleNote(item.notes, prod, saleQty);
+    const channel = (saleInfo.channel || 'MAĞAZA').toUpperCase();
 
     // Parse discount if present in notes, e.g. [endirim: ...]
     const discountMatch = item.notes?.match(/\[endirim:\s*([^\]]+)\]/i);
@@ -447,6 +450,7 @@ export const OperationsScreen: React.FC = () => {
       : (item.discount_amount && item.discount_amount > 0
           ? `${item.discount_amount.toFixed(2)} ₼`
           : null);
+    const displayPrice = saleInfo.isGift ? 'Hədiyyə' : `${saleInfo.totalAmount.toFixed(2)} ₼`;
 
     return (
       <TouchableOpacity
@@ -484,13 +488,18 @@ export const OperationsScreen: React.FC = () => {
           </View>
 
           <View style={styles.cardRight}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <View style={[styles.qtyBadge, { backgroundColor: '#FEF2F2' }]}>
-                <Text style={[styles.qtyText, { color: '#DC2626' }]}>
-                  -{item.quantity}
-                </Text>
+            <View style={{ alignItems: 'flex-end', gap: 3 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <View style={[styles.qtyBadge, { backgroundColor: '#FEF2F2' }]}>
+                  <Text style={[styles.qtyText, { color: '#DC2626' }]}>
+                    -{item.quantity}
+                  </Text>
+                </View>
+                <ChevronRight size={16} color="#9CA3AF" />
               </View>
-              <ChevronRight size={16} color="#9CA3AF" />
+              <Text style={saleInfo.isGift ? styles.saleGiftPriceText : styles.salePriceText}>
+                {displayPrice}
+              </Text>
             </View>
 
             {canDeleteHistory && (
@@ -1361,6 +1370,16 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: '#6B7280',
     fontWeight: '600',
+  },
+  salePriceText: {
+    fontSize: 13,
+    color: '#059669',
+    fontWeight: '800',
+  },
+  saleGiftPriceText: {
+    fontSize: 11,
+    color: '#7C3AED',
+    fontWeight: '800',
   },
   cardFooter: {
     flexDirection: 'row',

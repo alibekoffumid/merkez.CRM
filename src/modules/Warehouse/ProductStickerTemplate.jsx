@@ -39,13 +39,13 @@ export function getStickerScale(widthMm, heightMm) {
     widthMm: w,
     heightMm: h,
     barcodeWidth: Math.max(0.75, Math.min(0.85 * wRatio, 1.4)),
-    barcodeHeight: Math.max(12, Math.min(15 * hRatio, 56)),
+    barcodeHeight: Math.max(12, Math.min(13 * hRatio, 54)),
     barcodeFontSize: Math.max(6.5, Math.min(7.5 * Math.min(wRatio, hRatio), 11)),
-    titleFontSize: Math.max(7, Math.min(8 * Math.min(wRatio, hRatio), 13)),
-    titleMaxHeight: Math.max(16, Math.min(18 * hRatio, 46)),
-    priceFontSize: Math.max(9.5, Math.min(11.5 * Math.min(wRatio, hRatio), 18)),
+    titleFontSize: Math.max(7, Math.min(7.8 * Math.min(wRatio, hRatio), 13)),
+    titleMaxHeight: Math.max(15, Math.min(17 * hRatio, 46)),
+    priceFontSize: Math.max(9.5, Math.min(11 * Math.min(wRatio, hRatio), 18)),
     storeFontSize: Math.max(6, Math.min(7 * Math.min(wRatio, hRatio), 11)),
-    padding: `${Math.max(0.8, 1 * hRatio).toFixed(1)}mm ${Math.max(1, 1.5 * wRatio).toFixed(1)}mm`,
+    padding: `${Math.max(0.6, 0.8 * hRatio).toFixed(1)}mm ${Math.max(1, 1.5 * wRatio).toFixed(1)}mm ${Math.max(0.9, 1.2 * hRatio).toFixed(1)}mm ${Math.max(1, 1.5 * wRatio).toFixed(1)}mm`,
   };
 }
 
