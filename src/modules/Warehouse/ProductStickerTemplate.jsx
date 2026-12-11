@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Barcode from 'react-barcode';
 import { 
   Printer, 
@@ -38,14 +38,14 @@ export function getStickerScale(widthMm, heightMm) {
   return {
     widthMm: w,
     heightMm: h,
-    barcodeWidth: Math.max(0.75, Math.min(0.85 * wRatio, 1.4)),
-    barcodeHeight: Math.max(12, Math.min(13 * hRatio, 54)),
-    barcodeFontSize: Math.max(6.5, Math.min(7.5 * Math.min(wRatio, hRatio), 11)),
-    titleFontSize: Math.max(7, Math.min(7.8 * Math.min(wRatio, hRatio), 13)),
-    titleMaxHeight: Math.max(15, Math.min(17 * hRatio, 46)),
-    priceFontSize: Math.max(9.5, Math.min(11 * Math.min(wRatio, hRatio), 18)),
-    storeFontSize: Math.max(6, Math.min(7 * Math.min(wRatio, hRatio), 11)),
-    padding: `${Math.max(0.6, 0.8 * hRatio).toFixed(1)}mm ${Math.max(1, 1.5 * wRatio).toFixed(1)}mm ${Math.max(0.9, 1.2 * hRatio).toFixed(1)}mm ${Math.max(1, 1.5 * wRatio).toFixed(1)}mm`,
+    barcodeWidth: Math.max(0.72, Math.min(0.8 * wRatio, 1.4)),
+    barcodeHeight: Math.max(14, Math.min(16 * hRatio, 54)),
+    barcodeFontSize: Math.max(7.5, Math.min(8.2 * Math.min(wRatio, hRatio), 11)),
+    titleFontSize: Math.max(8, Math.min(8.5 * Math.min(wRatio, hRatio), 13)),
+    titleMaxHeight: Math.max(17, Math.min(19 * hRatio, 46)),
+    priceFontSize: Math.max(10.5, Math.min(12 * Math.min(wRatio, hRatio), 18)),
+    storeFontSize: Math.max(6.5, Math.min(7.5 * Math.min(wRatio, hRatio), 11)),
+    padding: `${Math.max(0.6, 0.7 * hRatio).toFixed(1)}mm ${Math.max(1, 1.5 * wRatio).toFixed(1)}mm ${Math.max(0.7, 0.9 * hRatio).toFixed(1)}mm ${Math.max(1, 1.5 * wRatio).toFixed(1)}mm`,
   };
 }
 
@@ -81,6 +81,7 @@ const ProductStickerTemplate = ({ items, onPrintComplete, defaultStoreName = 'MÆ
 
   const [previewIndex, setPreviewIndex] = useState(0);
   const [isPrinting, setIsPrinting] = useState(false);
+  const printContainerRef = useRef(null);
 
   // Active Dimensions
   const activeDimensions = useMemo(() => {
@@ -135,13 +136,200 @@ const ProductStickerTemplate = ({ items, onPrintComplete, defaultStoreName = 'MÆ
     }
   };
 
-  // Trigger Print
+  // Trigger isolated iframe print so Chrome honors exact @page { size: Wmm Hmm; margin: 0; } without shrinking
   const handlePrint = () => {
     handleSavePreferences();
     setIsPrinting(true);
 
-    // Give react time to render .print-only-container with exact dynamic SVG barcodes
     setTimeout(() => {
+      const containerHtml = printContainerRef.current?.innerHTML || '';
+      if (!containerHtml) {
+        setIsPrinting(false);
+        return;
+      }
+
+      const wMm = activeDimensions.width;
+      const hMm = activeDimensions.height;
+      const printHtml = `
+        <!DOCTYPE html>
+        <html lang="az">
+        <head>
+          <meta charset="utf-8">
+          <title>Etiket Ã‡apÄ± (${wMm}x${hMm}mm)</title>
+          <style>
+            @page {
+              size: ${wMm}mm ${hMm}mm;
+              margin: 0;
+            }
+            * {
+              box-sizing: border-box;
+              margin: 0;
+              padding: 0;
+            }
+            html, body {
+              width: ${wMm}mm;
+              margin: 0;
+              padding: 0;
+              background: #fff;
+              color: #000;
+              font-family: "Segoe UI", Arial, Roboto, sans-serif;
+              -webkit-print-color-adjust: exact;
+              print-color-adjust: exact;
+            }
+            .sticker-page {
+              width: ${wMm}mm;
+              height: ${hMm}mm;
+              max-height: ${hMm}mm;
+              padding: ${scale.padding};
+              overflow: hidden;
+              page-break-after: always;
+              break-after: page;
+              page-break-inside: avoid;
+              break-inside: avoid;
+              background: #fff;
+            }
+            .sticker-page:last-child {
+              page-break-after: auto;
+              break-after: auto;
+            }
+            .sticker-layout {
+              width: 100%;
+              height: 100%;
+              display: flex;
+              flex-direction: column;
+              justify-content: space-between;
+              align-items: center;
+              text-align: center;
+            }
+            .sticker-store-name {
+              font-size: ${scale.storeFontSize}px;
+              font-weight: 700;
+              text-transform: uppercase;
+              letter-spacing: 0.4px;
+              line-height: 1;
+              max-width: 100%;
+              overflow: hidden;
+              white-space: nowrap;
+              text-overflow: ellipsis;
+            }
+            .sticker-title {
+              font-size: ${scale.titleFontSize}px;
+              font-weight: 800;
+              line-height: 1.08;
+              max-height: ${scale.titleMaxHeight}px;
+              width: 100%;
+              overflow: hidden;
+              word-break: break-word;
+              display: -webkit-box;
+              -webkit-line-clamp: 2;
+              -webkit-box-orient: vertical;
+            }
+            .sticker-barcode-wrapper {
+              width: 100%;
+              display: flex;
+              justify-content: center;
+              align-items: center;
+              overflow: hidden;
+              margin: auto 0;
+            }
+            .sticker-barcode-wrapper svg {
+              max-width: 100%;
+              height: auto;
+              display: block;
+              shape-rendering: crispEdges;
+            }
+            .sticker-price {
+              width: 100%;
+              text-align: center;
+              line-height: 1;
+              display: flex;
+              justify-content: center;
+              align-items: baseline;
+            }
+            .sticker-price-value {
+              font-size: ${scale.priceFontSize}px;
+              font-weight: 900;
+              letter-spacing: -0.2px;
+            }
+          </style>
+        </head>
+        <body>
+          ${containerHtml}
+        </body>
+        </html>
+      `;
+
+      const isMobileBrowser = typeof navigator !== 'undefined' && /android|iphone|ipad|ipod/i.test(navigator.userAgent || '');
+      if (isMobileBrowser) {
+        const printWin = window.open('', '_blank');
+        if (printWin) {
+          printWin.document.open();
+          printWin.document.write(printHtml);
+          printWin.document.close();
+          setTimeout(() => {
+            try {
+              printWin.focus();
+              printWin.print();
+            } catch (e) {
+              console.warn('Mobile popup print error:', e);
+            }
+            setIsPrinting(false);
+            if (onPrintComplete) onPrintComplete();
+          }, 250);
+          return;
+        }
+      }
+
+      try {
+        let iframe = document.getElementById('product-sticker-print-iframe');
+        if (!iframe) {
+          iframe = document.createElement('iframe');
+          iframe.id = 'product-sticker-print-iframe';
+          iframe.style.position = 'fixed';
+          iframe.style.top = '-9999px';
+          iframe.style.left = '-9999px';
+          iframe.style.width = '200px';
+          iframe.style.height = '200px';
+          iframe.style.border = 'none';
+          iframe.style.opacity = '0';
+          document.body.appendChild(iframe);
+        }
+
+        const doc = iframe.contentDocument || iframe.contentWindow?.document;
+        if (doc && iframe.contentWindow) {
+          doc.open();
+          doc.write(printHtml);
+          doc.close();
+
+          let completed = false;
+          const finishPrint = () => {
+            if (completed) return;
+            completed = true;
+            setIsPrinting(false);
+            if (onPrintComplete) onPrintComplete();
+          };
+
+          iframe.contentWindow.addEventListener('afterprint', finishPrint, { once: true });
+
+          setTimeout(() => {
+            try {
+              iframe.contentWindow.focus();
+              iframe.contentWindow.print();
+            } catch (printErr) {
+              console.warn('Sticker iframe print error:', printErr);
+            } finally {
+              // Fallback reset in case afterprint does not fire in a browser environment
+              setTimeout(() => {
+                if (!completed) setIsPrinting(false);
+              }, 1200);
+            }
+          }, 250);
+          return;
+        }
+      } catch (err) {
+        console.warn('Sticker iframe setup failed, falling back to window.print:', err);
+      }
+
       const handleAfterPrint = () => {
         window.removeEventListener('afterprint', handleAfterPrint);
         setIsPrinting(false);
@@ -149,7 +337,7 @@ const ProductStickerTemplate = ({ items, onPrintComplete, defaultStoreName = 'MÆ
       };
       window.addEventListener('afterprint', handleAfterPrint);
       window.print();
-    }, 350);
+    }, 200);
   };
 
   if (!items || items.length === 0) return null;
@@ -167,11 +355,11 @@ const ProductStickerTemplate = ({ items, onPrintComplete, defaultStoreName = 'MÆ
       {/* Dynamic Print Style Tag injecting exact @page dimensions */}
       <style>
         {`
+          @page {
+            size: ${activeDimensions.width}mm ${activeDimensions.height}mm;
+            margin: 0;
+          }
           @media print {
-            @page {
-              size: ${activeDimensions.width}mm ${activeDimensions.height}mm !important;
-              margin: 0mm !important;
-            }
             :root, html, body {
               --sticker-width: ${activeDimensions.width}mm;
               --sticker-height: ${activeDimensions.height}mm;
@@ -595,8 +783,8 @@ const ProductStickerTemplate = ({ items, onPrintComplete, defaultStoreName = 'MÆ
         </div>
       </div>
 
-      {/* 2. Print-Only Container (Rendered to Paper) */}
-      <div className="print-only-container">
+      {/* 2. Print-Only Container (Rendered to Paper / Copied into isolated print iframe) */}
+      <div ref={printContainerRef} className="print-only-container">
         {printList.map((item, index) => {
           const barcodeValue = item.barcode || item.id?.replace(/-/g, '').substring(0, 10) || '00000000';
           const itemPrice = item.sale_price ?? item.price ?? item.sell_price ?? 0;
