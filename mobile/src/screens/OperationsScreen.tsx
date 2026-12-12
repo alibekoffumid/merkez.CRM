@@ -377,11 +377,7 @@ export const OperationsScreen: React.FC = () => {
         const noteStr = String(sale.notes || '');
         const rawDiscTag = (noteStr.match(/\[(?:Endirim|Скидка|Discount):[^\]]+\]/i)?.[0] || '').trim().toLowerCase();
         const hasTotalTag = /\[(?:Məbləğ|Cəmi):[^\]]+\]/i.test(noteStr);
-        const isGift = Boolean(
-          saleInfo.isGift ||
-          /\[🎁\s*HƏDİYYƏ/i.test(noteStr) ||
-          String(sale.product_name || '').toLowerCase().includes('hədiyyə')
-        );
+        const isGift = Boolean(saleInfo.isGift);
         const gross = isGift ? 0 : saleInfo.unitPrice * qty;
         const isGrossNotNet = !isGift && saleInfo.discount > 0 && saleInfo.unitPrice > 0 && Math.abs(saleInfo.totalAmount - gross) < 0.02;
         return { sale, qty, saleInfo: { ...saleInfo }, isGift, rawDiscTag, hasTotalTag, gross, isGrossNotNet };

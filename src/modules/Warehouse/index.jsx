@@ -2635,13 +2635,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
         const noteStr = String(dispatch.notes || '');
         const rawDiscTag = (noteStr.match(/\[(?:Endirim|Скидка|Discount):[^\]]+\]/i)?.[0] || '').trim().toLowerCase();
         const hasTotalTag = /\[(?:Məbləğ|Cəmi):[^\]]+\]/i.test(noteStr);
-        const prodNameNorm = String(prodObj?.name || '').toLowerCase();
-        const isGift = Boolean(
-          parsed.isGift ||
-          /\[🎁\s*HƏDİYYƏ/i.test(noteStr) ||
-          prodNameNorm.includes('hədiyyə') ||
-          (parsed.totalAmount === 0 && parsed.unitPrice === 0 && /HƏDİYYƏ/i.test(noteStr))
-        );
+        const isGift = Boolean(parsed.isGift);
         const gross = isGift ? 0 : (parsed.unitPrice * qty);
         const isGrossNotNet = !isGift && parsed.discount > 0 && parsed.unitPrice > 0 && Math.abs(parsed.totalAmount - gross) < 0.02;
         return { dispatch, prodObj, qty, parsed: { ...parsed }, rawDiscTag, hasTotalTag, gross, isGrossNotNet, isGift };
@@ -3738,7 +3732,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                         const isSelected = selectedCount === group.allIds.length;
                         const isIndeterminate = selectedCount > 0 && selectedCount < group.allIds.length;
                         const cleanGroupNote = (parsed.cleanNote || '')
-                          .replace(/\[🎁\s*HƏDİYYƏ:[^\]]+\]/gi, '')
+                          .replace(/\[(?:🎁\s*)?HƏDİYYƏ[^\]]*\]/gi, '')
                           .replace(/\s+/g, ' ')
                           .trim();
 
