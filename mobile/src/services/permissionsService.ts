@@ -14,6 +14,7 @@ export type PermissionKey =
   | 'canViewHistory'
   | 'canDeleteHistory'
   | 'canViewReports'
+  | 'canViewDailyZReport'
   | 'canViewCostPrices'
   | 'canManageClientsAndDebts'
   | 'canManageSettingsAndStaff'
@@ -30,6 +31,7 @@ export const PERMISSION_KEYS: PermissionKey[] = [
   'canViewHistory',
   'canDeleteHistory',
   'canViewReports',
+  'canViewDailyZReport',
   'canViewCostPrices',
   'canManageClientsAndDebts',
   'canManageSettingsAndStaff',
@@ -49,6 +51,7 @@ const ALL_TRUE: Record<PermissionKey, boolean> = {
   canViewHistory: true,
   canDeleteHistory: true,
   canViewReports: true,
+  canViewDailyZReport: true,
   canViewCostPrices: true,
   canManageClientsAndDebts: true,
   canManageSettingsAndStaff: true,
@@ -66,6 +69,7 @@ const ALL_FALSE: Record<PermissionKey, boolean> = {
   canViewHistory: false,
   canDeleteHistory: false,
   canViewReports: false,
+  canViewDailyZReport: false,
   canViewCostPrices: false,
   canManageClientsAndDebts: false,
   canManageSettingsAndStaff: false,
@@ -94,6 +98,7 @@ export function getDefaultRolePermissions(role?: string): Record<PermissionKey, 
       canAccessCashbox: true,
       canViewHistory: true,
       canViewReports: true,
+      canViewDailyZReport: true,
       canViewRepairsAndRentals: true,
       canManageClientsAndDebts: true,
     };

@@ -27,6 +27,7 @@ import {
   CheckCircle2,
   Calendar,
   Sparkles,
+  FileText,
 } from 'lucide-react-native';
 
 import { supabase } from '../config/supabase';
@@ -41,6 +42,7 @@ import {
   OPENING_CASH_FALLBACK_CATEGORY,
 } from '../services/openingCashService';
 import { OpeningCashModal } from '../components/OpeningCashModal';
+import { DailySalesReportModal } from '../components/DailySalesReportModal';
 import {
   parseSaleNote as parseUnifiedSaleNote,
   STORE_EXPENSES_ENABLED,
@@ -118,6 +120,7 @@ export const ReportsScreen: React.FC<{ isActive?: boolean }> = ({ isActive = tru
   const [openingCashUpdatedBy, setOpeningCashUpdatedBy] = useState<string | null>(null);
   const [todayCashExpenses, setTodayCashExpenses] = useState<number>(0);
   const [openingCashModalVisible, setOpeningCashModalVisible] = useState<boolean>(false);
+  const [zReportModalVisible, setZReportModalVisible] = useState<boolean>(false);
   const hasMountedRef = React.useRef(false);
 
   useEffect(() => {
@@ -817,6 +820,17 @@ export const ReportsScreen: React.FC<{ isActive?: boolean }> = ({ isActive = tru
           </View>
           <ChevronDown size={18} color="#9CA3AF" />
         </TouchableOpacity>
+
+        {permissions?.canViewDailyZReport && (
+          <TouchableOpacity
+            style={styles.zReportHeaderBtn}
+            onPress={() => setZReportModalVisible(true)}
+            activeOpacity={0.85}
+          >
+            <FileText size={15} color="#FFFFFF" />
+            <Text style={styles.zReportHeaderBtnText}>Gün Sonu Z-Hesabat / PDF · Excel</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       {/* 2. Period Filter Pills */}
@@ -1691,6 +1705,15 @@ export const ReportsScreen: React.FC<{ isActive?: boolean }> = ({ isActive = tru
           setOpeningCashUpdatedBy(saved.updated_by);
         }}
       />
+
+      {permissions?.canViewDailyZReport && (
+        <DailySalesReportModal
+          visible={zReportModalVisible}
+          onClose={() => setZReportModalVisible(false)}
+          warehouseId={selectedWarehouseId !== 'ALL' ? selectedWarehouseId : null}
+          warehouseName={currentWarehouseName}
+        />
+      )}
     </ScrollView>
   );
 };
@@ -1709,11 +1732,27 @@ const styles = StyleSheet.create({
     backgroundColor: '#111827',
     borderRadius: 18,
     padding: 10,
+    gap: 8,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.15,
     shadowRadius: 10,
     elevation: 4,
+  },
+  zReportHeaderBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#2563EB',
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+  },
+  zReportHeaderBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontWeight: '800',
   },
   headerTopRow: {
     flexDirection: 'row',

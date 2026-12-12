@@ -139,6 +139,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
   const canViewSuppliers = permissions.canViewSuppliers;
   const canViewHistory = permissions.canViewHistory;
   const canViewReports = permissions.canViewReports;
+  const canViewDailyZReport = permissions.canViewDailyZReport;
   const canManageStocktake = permissions.canManageStocktake;
   const canViewRepairsAndRentals = permissions.canViewRepairsAndRentals;
   const canManageSettingsAndStaff = permissions.canManageSettingsAndStaff;
@@ -2925,15 +2926,17 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                   customDateRange={reportsCustomDateRange}
                   onChangeCustomDateRange={setReportsCustomDateRange}
                 />
-                <button
-                  type="button"
-                  onClick={() => setShowDailySalesReportModal(true)}
-                  className="flex items-center gap-1.5 px-3.5 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-lg text-xs font-bold transition-all shadow-sm active:scale-95"
-                  title={i18n.language === 'az' ? 'Gün Sonu Satış Hesabatı (Z-Hesabat)' : 'Z-Отчет за смену'}
-                >
-                  <FileText className="w-3.5 h-3.5" />
-                  <span>{i18n.language === 'az' ? 'Hesabatı Çıxar / PDF Çap' : i18n.language === 'ru' ? 'Выгрузить отчет / PDF' : 'Export Report / PDF'}</span>
-                </button>
+                {canViewDailyZReport && (
+                  <button
+                    type="button"
+                    onClick={() => setShowDailySalesReportModal(true)}
+                    className="flex items-center gap-1.5 px-3.5 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-lg text-xs font-bold transition-all shadow-sm active:scale-95"
+                    title={i18n.language === 'az' ? 'Gün Sonu Satış Hesabatı (Z-Hesabat)' : 'Z-Отчет за смену'}
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>{i18n.language === 'az' ? 'Hesabatı Çıxar / PDF Çap' : i18n.language === 'ru' ? 'Выгрузить отчет / PDF' : 'Export Report / PDF'}</span>
+                  </button>
+                )}
                 <button
                   onClick={() => setReportsRefreshTrigger(prev => prev + 1)}
                   className="flex items-center gap-1.5 px-3.5 py-2 bg-blue-50 border border-blue-100 rounded-lg text-xs font-bold text-merkez-blue hover:bg-blue-100 hover:border-blue-200 transition-all shadow-sm group"
@@ -3054,7 +3057,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                     <span className="hidden xl:inline">{t('common.clearFilters') || 'Təmizlə'}</span>
                   </button>
                 )}
-                {historyTab === 'sales' && (
+                {historyTab === 'sales' && canViewDailyZReport && (
                   <button
                     type="button"
                     onClick={() => setShowDailySalesReportModal(true)}
@@ -5535,7 +5538,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
         }}
       />
 
-      {showDailySalesReportModal && (
+      {showDailySalesReportModal && canViewDailyZReport && (
         <DailySalesReportModal
           isOpen={showDailySalesReportModal}
           onClose={() => setShowDailySalesReportModal(false)}

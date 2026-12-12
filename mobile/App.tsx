@@ -20,6 +20,7 @@ import {
   Wrench,
   Settings,
   TrendingUp,
+  FileText,
 } from 'lucide-react-native';
 
 import { AuthProvider, useAuth } from './src/context/AuthContext';
@@ -33,6 +34,7 @@ import { SettingsScreen } from './src/screens/SettingsScreen';
 import { ReportsScreen } from './src/screens/ReportsScreen';
 import { ScannerModal, ScannerMode } from './src/components/ScannerModal';
 import { StaffPinGuardModal } from './src/components/StaffPinGuardModal';
+import { DailySalesReportModal } from './src/components/DailySalesReportModal';
 import { Product, POSCartItem } from './src/types';
 import { productService } from './src/services/productService';
 import { scannerSyncService } from './src/services/scannerSyncService';
@@ -49,6 +51,8 @@ function MainApp() {
   const [scannerVisible, setScannerVisible] = useState(false);
   const [scannerMode, setScannerMode] = useState<ScannerMode>('terminal');
   const [isKeyboardVisible, setKeyboardVisible] = useState(false);
+  const [standaloneZReportVisible, setStandaloneZReportVisible] = useState(false);
+  const [standaloneWhId, setStandaloneWhId] = useState<string | null>(null);
 
   React.useEffect(() => {
     const showSub = Keyboard.addListener(
@@ -79,7 +83,7 @@ function MainApp() {
   React.useEffect(() => {
     if (permissions.isMaster) {
       handleTabPress('repairs');
-    } else if (!permissions.canViewHistory && (currentTab === 'operations' || currentTab === 'reports')) {
+    } else if (!permissions.canViewHistory && currentTab === 'operations') {
       handleTabPress('pos');
     } else if (currentStaff !== 'owner' && !permissions.canViewReports && currentTab === 'reports') {
       handleTabPress('warehouse');
@@ -382,6 +386,21 @@ function MainApp() {
           </TouchableOpacity>
         )}
 
+        {/* Standalone Z-Hesabat Tab ONLY when user lacks both Reports & History yet has canViewDailyZReport */}
+        {!permissions.canViewReports && !permissions.canViewHistory && permissions.canViewDailyZReport && (
+          <TouchableOpacity
+            style={styles.navItem}
+            onPress={async () => {
+              const whId = await productService.getActiveWarehouseId();
+              setStandaloneWhId(whId);
+              setStandaloneZReportVisible(true);
+            }}
+          >
+            <FileText size={21} color="#2563EB" />
+            <Text style={[styles.navLabel, { color: '#2563EB' }]}>Z-Hesabat</Text>
+          </TouchableOpacity>
+        )}
+
         {/* Tab 4: Repairs */}
         {permissions.canViewRepairsAndRentals && (
           <TouchableOpacity
@@ -440,6 +459,13 @@ function MainApp() {
           handleTabPress('settings');
         }}
       />
+      {permissions.canViewDailyZReport && standaloneZReportVisible && (
+        <DailySalesReportModal
+          visible={standaloneZReportVisible}
+          onClose={() => setStandaloneZReportVisible(false)}
+          warehouseId={standaloneWhId}
+        />
+      )}
     </SafeAreaView>
   );
 }

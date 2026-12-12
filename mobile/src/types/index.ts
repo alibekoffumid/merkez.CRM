@@ -225,6 +225,7 @@ export interface StaffPermissions {
   canViewSuppliers: boolean;
   canViewStockStats: boolean;
   canViewReports: boolean;
+  canViewDailyZReport: boolean;
   canManageStocktake: boolean;
   canViewRepairsAndRentals: boolean;
   canManageClientsAndDebts: boolean;

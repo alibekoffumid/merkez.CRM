@@ -44,6 +44,7 @@ import { movementService } from '../services/movementService';
 import { useAuth } from '../context/AuthContext';
 import { DeleteHistoryModal, HistoryItemToDelete } from '../components/DeleteHistoryModal';
 import { SaleDetailModal } from '../components/SaleDetailModal';
+import { DailySalesReportModal } from '../components/DailySalesReportModal';
 import { parseSaleNote } from '../utils/saleUtils';
 import {
   DateFilterModal,
@@ -114,6 +115,7 @@ export const OperationsScreen: React.FC = () => {
     preset: 'all',
   });
   const [dateModalVisible, setDateModalVisible] = useState(false);
+  const [zReportModalVisible, setZReportModalVisible] = useState(false);
 
   const isDateFiltered = dateRange.preset !== 'all' || !!dateRange.startDate || !!dateRange.endDate;
 
@@ -727,9 +729,21 @@ export const OperationsScreen: React.FC = () => {
               <ChevronDown size={14} color="#2563EB" />
             </TouchableOpacity>
 
-            <View style={styles.historyBadge}>
-              <Clock size={12} color="#059669" />
-              <Text style={styles.historyBadgeText}>Tarixçə</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              {permissions?.canViewDailyZReport && (
+                <TouchableOpacity
+                  style={styles.zReportHeaderPill}
+                  onPress={() => setZReportModalVisible(true)}
+                  activeOpacity={0.85}
+                >
+                  <FileText size={12} color="#FFFFFF" />
+                  <Text style={styles.zReportHeaderPillText}>Z-Hesabat</Text>
+                </TouchableOpacity>
+              )}
+              <View style={styles.historyBadge}>
+                <Clock size={12} color="#059669" />
+                <Text style={styles.historyBadgeText}>Tarixçə</Text>
+              </View>
             </View>
           </View>
           <Text style={styles.sub}>
@@ -1001,6 +1015,16 @@ export const OperationsScreen: React.FC = () => {
             setDateModalVisible(false);
           }}
         />
+
+        {permissions?.canViewDailyZReport && (
+          <DailySalesReportModal
+            visible={zReportModalVisible}
+            onClose={() => setZReportModalVisible(false)}
+            warehouseId={activeWarehouseId}
+            warehouseName={warehouses.find((w) => w.id === activeWarehouseId)?.name}
+            warehouseAddress={warehouses.find((w) => w.id === activeWarehouseId)?.address}
+          />
+        )}
       </View>
     </View>
   );
@@ -1035,8 +1059,22 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     paddingHorizontal: 10,
     paddingVertical: 6,
-    maxWidth: '75%',
+    maxWidth: '56%',
     gap: 8,
+  },
+  zReportHeaderPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#2563EB',
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
+  zReportHeaderPillText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#FFFFFF',
   },
   warehouseDropdownLeft: {
     flexDirection: 'row',

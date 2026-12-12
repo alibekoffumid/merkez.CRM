@@ -82,9 +82,16 @@ export const PERMISSION_DEFINITIONS = [
   {
     key: 'canViewReports',
     group: 'finance',
-    az: 'Hesabatlar və Gün Sonu Z-Hesabat',
-    ru: 'Отчёты и Z-отчёт за день',
-    en: 'View reports & daily Z-report'
+    az: 'Hesabatlar qrafikləri (Ümumi analitika)',
+    ru: 'Отчёты и графики (Общая аналитика)',
+    en: 'Analytics reports & charts'
+  },
+  {
+    key: 'canViewDailyZReport',
+    group: 'finance',
+    az: 'Gün Sonu Satış Hesabatı (Z-Hesabat)',
+    ru: 'Z-отчёт за день (Gün Sonu Satış Hesabatı)',
+    en: 'Daily Sales Report (Z-Report)'
   },
   {
     key: 'canViewCostPrices',
@@ -162,6 +169,7 @@ export function getDefaultRolePermissions(role) {
       canAccessCashbox: true,
       canViewHistory: true,
       canViewReports: true,
+      canViewDailyZReport: true,
       canViewRepairsAndRentals: true,
       canManageClientsAndDebts: true
     };

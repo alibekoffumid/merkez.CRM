@@ -147,8 +147,10 @@ const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
   warehouseName,
   warehouseAddress
 }) => {
-  const { profile, currentStaff } = useUser() as any;
-  const isAdmin = !currentStaff || currentStaff?.role === 'Admin' || currentStaff?.role?.toLowerCase() === 'admin' || currentStaff?.role?.toLowerCase() === 'owner';
+  const { profile, currentStaff, permissions } = useUser() as any;
+  const isAdmin = (!currentStaff || currentStaff?.role === 'Admin' || currentStaff?.role?.toLowerCase() === 'admin' || currentStaff?.role?.toLowerCase() === 'owner')
+    || (permissions?.canViewCostPrices !== false && Boolean(permissions?.isOwnerOrAdmin));
+  const canViewCost = permissions?.canViewCostPrices !== false && isAdmin;
   
   // Format today as YYYY-MM-DD
   const getTodayStr = () => {
@@ -192,7 +194,7 @@ const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
     showFinancialSummary: true,
     showPaymentBreakdown: true,
     showReceipts: true,
-    showProfit: isAdmin,
+    showProfit: canViewCost,
     showBarcodes: true,
     showCategories: true,
     showSignatures: true,
@@ -224,7 +226,7 @@ const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
         showFinancialSummary: true,
         showPaymentBreakdown: true,
         showReceipts: true,
-        showProfit: true,
+        showProfit: canViewCost,
         showBarcodes: true,
         showCategories: true,
         showSignatures: true,
@@ -816,7 +818,7 @@ const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
                     <span className={customSections.showReceipts ? 'font-bold text-white' : ''}>Çeklərin Reyestri</span>
                   </label>
 
-                  {isAdmin && (
+                  {canViewCost && (
                     <label className="flex items-center gap-2 cursor-pointer select-none text-slate-300 hover:text-white">
                       <input
                         type="checkbox"
@@ -1187,7 +1189,7 @@ const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
                     </div>
 
                     {/* Cost & Profit Section (Only for Admin / Owner) */}
-                    {isAdmin && customSections.showProfit && reportData.totalCostPrice > 0 && (
+                    {canViewCost && customSections.showProfit && reportData.totalCostPrice > 0 && (
                       <div className="bg-emerald-50/70 border border-emerald-100 rounded-3xl p-5">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                           <div>
