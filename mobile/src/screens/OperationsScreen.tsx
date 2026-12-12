@@ -24,6 +24,7 @@ import {
   Tag,
   FileText,
   ChevronRight,
+  ChevronUp,
   Calendar as CalendarIcon,
   RotateCcw,
   X,
@@ -116,6 +117,7 @@ export const OperationsScreen: React.FC = () => {
   });
   const [dateModalVisible, setDateModalVisible] = useState(false);
   const [zReportModalVisible, setZReportModalVisible] = useState(false);
+  const [expandedSaleGroups, setExpandedSaleGroups] = useState<Record<string, boolean>>({});
 
   const isDateFiltered = dateRange.preset !== 'all' || !!dateRange.startDate || !!dateRange.endDate;
 
@@ -321,6 +323,121 @@ export const OperationsScreen: React.FC = () => {
     return result;
   }, [sales, searchTerm, dateRange]);
 
+  const groupedSales = useMemo(() => {
+    if (filteredSales.length === 0) return [];
+    const cachedProducts = productService.getCachedProducts() || [];
+    const groupsMap = new Map<string, StockSaleItem[]>();
+
+    filteredSales.forEach((s) => {
+      const notes = String(s.notes || '');
+      const saleIdMatch = notes.match(/\[SaleID:\s*([^\]]+)\]/i);
+      const saleRefMatch = notes.match(/#SALE-([0-9A-Za-z]+)/i);
+      const custMatch = notes.match(/\[Müştəri:\s*([^\]]+)\]/i);
+      const chanMatch = notes.match(/\[Kanal:\s*([^\]]+)\]/i);
+      const rawDate = s.issued_at || s.created_at || '';
+      const dayKey = rawDate ? String(rawDate).slice(0, 10) : '0000-00-00';
+
+      let gKey = '';
+      if (saleIdMatch) {
+        gKey = 'ID:' + saleIdMatch[1].trim();
+      } else if (saleRefMatch) {
+        gKey = 'REF:' + saleRefMatch[0].toUpperCase();
+      } else if (custMatch) {
+        gKey = `CUST:${dayKey}_${chanMatch ? chanMatch[1] : ''}_${custMatch[1].trim()}`;
+      } else {
+        const minute = s.created_at ? new Date(s.created_at).toISOString().substring(0, 16) : '0000';
+        gKey = `NOTE:${minute}_${notes.substring(0, 40)}`;
+      }
+
+      if (!groupsMap.has(gKey)) groupsMap.set(gKey, []);
+      groupsMap.get(gKey)!.push(s);
+    });
+
+    const result: Array<{
+      groupKey: string;
+      receiptRef: string;
+      items: Array<{
+        sale: StockSaleItem;
+        qty: number;
+        saleInfo: ReturnType<typeof parseSaleNote>;
+        isGift: boolean;
+      }>;
+      primarySale: StockSaleItem;
+      primaryInfo: ReturnType<typeof parseSaleNote>;
+      totalQty: number;
+      totalDiscount: number;
+      totalAmount: number;
+    }> = [];
+
+    groupsMap.forEach((saleRows, groupKey) => {
+      const parsedItems = saleRows.map((sale) => {
+        const prod = sale.product || cachedProducts.find((p) => p.id === sale.product_id);
+        const qty = Math.abs(Number(sale.quantity) || 1);
+        const saleInfo = parseSaleNote(sale.notes, prod, qty);
+        const noteStr = String(sale.notes || '');
+        const rawDiscTag = (noteStr.match(/\[(?:Endirim|Скидка|Discount):[^\]]+\]/i)?.[0] || '').trim().toLowerCase();
+        const hasTotalTag = /\[(?:Məbləğ|Cəmi):[^\]]+\]/i.test(noteStr);
+        const isGift = Boolean(
+          saleInfo.isGift ||
+          /\[🎁\s*HƏDİYYƏ/i.test(noteStr) ||
+          String(sale.product_name || '').toLowerCase().includes('hədiyyə')
+        );
+        const gross = isGift ? 0 : saleInfo.unitPrice * qty;
+        const isGrossNotNet = !isGift && saleInfo.discount > 0 && saleInfo.unitPrice > 0 && Math.abs(saleInfo.totalAmount - gross) < 0.02;
+        return { sale, qty, saleInfo: { ...saleInfo }, isGift, rawDiscTag, hasTotalTag, gross, isGrossNotNet };
+      });
+
+      const discRows = parsedItems.filter((r) => !r.isGift && r.saleInfo.discount > 0);
+      if (discRows.length > 0 && discRows.every((r) => r.isGrossNotNet || !r.hasTotalTag)) {
+        const uniqueTags = new Set(discRows.map((r) => r.rawDiscTag).filter(Boolean));
+        const sharedTag = uniqueTags.size === 1 ? Array.from(uniqueTags)[0] : '';
+        const isPercentagePerItem = sharedTag.includes('%') && !/\(-?₼?[0-9.,]+\)/.test(sharedTag);
+        if (discRows.length === 1 || (uniqueTags.size === 1 && !isPercentagePerItem)) {
+          const totalReceiptDiscount = discRows[0].saleInfo.discount;
+          const totalNonGiftGross = discRows.reduce((s, r) => s + r.gross, 0);
+          let allocated = 0;
+          discRows.forEach((r, idx) => {
+            const itemDisc =
+              idx === discRows.length - 1
+                ? Math.max(0, Number((totalReceiptDiscount - allocated).toFixed(2)))
+                : totalNonGiftGross > 0
+                ? Number(((r.gross / totalNonGiftGross) * totalReceiptDiscount).toFixed(2))
+                : 0;
+            allocated += itemDisc;
+            r.saleInfo.discount = itemDisc;
+            r.saleInfo.totalAmount = Math.max(0, Number((r.gross - itemDisc).toFixed(2)));
+          });
+        }
+      }
+
+      parsedItems.sort((a, b) => (a.isGift === b.isGift ? 0 : a.isGift ? 1 : -1));
+
+      const primarySale = parsedItems[0].sale;
+      const primaryInfo = parsedItems[0].saleInfo;
+      const totalQty = parsedItems.reduce((s, it) => s + it.qty, 0);
+      const totalDiscount = parsedItems.reduce((s, it) => s + (it.saleInfo.discount || 0), 0);
+      const totalAmount = parsedItems.reduce((s, it) => s + (it.saleInfo.totalAmount || 0), 0);
+      const combinedNotes = parsedItems.map((it) => it.sale.notes || '').join(' | ');
+      const saleRefMatch = combinedNotes.match(/#SALE-[0-9A-Za-z]+/i);
+      const receiptRef = saleRefMatch
+        ? saleRefMatch[0].toUpperCase()
+        : `№${String(primarySale.id || '').slice(0, 8).toUpperCase()}`;
+
+      result.push({
+        groupKey,
+        receiptRef,
+        items: parsedItems.map(({ sale, qty, saleInfo, isGift }) => ({ sale, qty, saleInfo, isGift })),
+        primarySale,
+        primaryInfo,
+        totalQty,
+        totalDiscount: Number(totalDiscount.toFixed(2)),
+        totalAmount: Number(totalAmount.toFixed(2)),
+      });
+    });
+
+    return result;
+  }, [filteredSales]);
+
   const filteredDispatches = useMemo(() => {
     let result = dispatches;
     if (dateRange.startDate || dateRange.endDate) {
@@ -360,7 +477,7 @@ export const OperationsScreen: React.FC = () => {
       case 'receipts':
         return filteredReceipts.length;
       case 'sales':
-        return filteredSales.length;
+        return groupedSales.length;
       case 'dispatches':
         return filteredDispatches.length;
       case 'transfers':
@@ -438,27 +555,31 @@ export const OperationsScreen: React.FC = () => {
     </View>
   );
 
-  const renderSaleItem = ({ item }: { item: StockSaleItem }) => {
-    const cachedProducts = productService.getCachedProducts() || [];
-    const prod = item.product || cachedProducts.find((p) => p.id === item.product_id);
-    const saleQty = Math.abs(Number(item.quantity) || 1);
-    const saleInfo = parseSaleNote(item.notes, prod, saleQty);
+  const renderSaleItem = ({ item: group }: { item: (typeof groupedSales)[number] }) => {
+    const item = group.primarySale;
+    const saleInfo = group.primaryInfo;
+    const isMulti = group.items.length > 1;
+    const isExpanded = Boolean(expandedSaleGroups[group.groupKey]);
     const channel = (saleInfo.channel || 'MAĞAZA').toUpperCase();
-
-    // Parse discount if present in notes, e.g. [endirim: ...]
-    const discountMatch = item.notes?.match(/\[endirim:\s*([^\]]+)\]/i);
-    const discountLabel = discountMatch
-      ? discountMatch[1]
-      : (item.discount_amount && item.discount_amount > 0
-          ? `${item.discount_amount.toFixed(2)} ₼`
-          : null);
-    const displayPrice = saleInfo.isGift ? 'Hədiyyə' : `${saleInfo.totalAmount.toFixed(2)} ₼`;
+    const displayPrice =
+      !isMulti && group.items[0].isGift
+        ? 'Hədiyyə'
+        : `${group.totalAmount.toFixed(2)} ₼`;
 
     return (
       <TouchableOpacity
         style={styles.card}
-        activeOpacity={0.7}
-        onPress={() => setSelectedSaleDetail(item)}
+        activeOpacity={0.75}
+        onPress={() => {
+          if (isMulti) {
+            setExpandedSaleGroups((prev) => ({
+              ...prev,
+              [group.groupKey]: !prev[group.groupKey],
+            }));
+          } else {
+            setSelectedSaleDetail(item);
+          }
+        }}
       >
         <View style={styles.cardHeader}>
           <View style={styles.cardLeft}>
@@ -470,19 +591,34 @@ export const OperationsScreen: React.FC = () => {
                 {item.product_name}
               </Text>
               <View style={styles.metaRow}>
-                {item.barcode ? (
+                <View style={styles.barcodeChip}>
+                  <Text style={styles.barcodeChipText}>{group.receiptRef}</Text>
+                </View>
+                {!isMulti && item.barcode ? (
                   <View style={styles.barcodeChip}>
                     <Text style={styles.barcodeChipText}>{item.barcode}</Text>
                   </View>
                 ) : null}
+                {isMulti && (
+                  <View style={styles.groupCountChip}>
+                    <Text style={styles.groupCountChipText}>
+                      +{group.items.length - 1} məhsul {isExpanded ? '▴' : '▾'}
+                    </Text>
+                  </View>
+                )}
                 <View style={[styles.channelChip, { backgroundColor: '#F0FDF4' }]}>
                   <Tag size={10} color="#16A34A" />
                   <Text style={styles.channelChipText}>{channel}</Text>
                 </View>
-                {discountLabel ? (
+                {saleInfo.paymentMethod ? (
+                  <View style={styles.paymentChip}>
+                    <Text style={styles.paymentChipText}>{saleInfo.paymentMethod}</Text>
+                  </View>
+                ) : null}
+                {group.totalDiscount > 0 ? (
                   <View style={styles.discountChip}>
                     <Tag size={10} color="#059669" />
-                    <Text style={styles.discountChipText}>Endirim: {discountLabel}</Text>
+                    <Text style={styles.discountChipText}>-{group.totalDiscount.toFixed(2)} ₼</Text>
                   </View>
                 ) : null}
               </View>
@@ -494,17 +630,21 @@ export const OperationsScreen: React.FC = () => {
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <View style={[styles.qtyBadge, { backgroundColor: '#FEF2F2' }]}>
                   <Text style={[styles.qtyText, { color: '#DC2626' }]}>
-                    -{item.quantity}
+                    -{group.totalQty}
                   </Text>
                 </View>
-                <ChevronRight size={16} color="#9CA3AF" />
+                {isMulti ? (
+                  isExpanded ? <ChevronUp size={16} color="#2563EB" /> : <ChevronDown size={16} color="#2563EB" />
+                ) : (
+                  <ChevronRight size={16} color="#9CA3AF" />
+                )}
               </View>
-              <Text style={saleInfo.isGift ? styles.saleGiftPriceText : styles.salePriceText}>
+              <Text style={!isMulti && group.items[0].isGift ? styles.saleGiftPriceText : styles.salePriceText}>
                 {displayPrice}
               </Text>
             </View>
 
-            {canDeleteHistory && (
+            {canDeleteHistory && !isMulti && (
               <TouchableOpacity
                 style={styles.deleteActionBtn}
                 onPress={() => handleOpenDelete(item, 'sale')}
@@ -516,14 +656,60 @@ export const OperationsScreen: React.FC = () => {
           </View>
         </View>
 
+        {/* Compact preview of other items when collapsed */}
+        {isMulti && !isExpanded && (
+          <Text style={styles.groupPreviewText} numberOfLines={1}>
+            + {group.items.slice(1).map((sub) => (sub.isGift ? '🎁 ' : '') + sub.sale.product_name).join(', ')}
+          </Text>
+        )}
+
+        {/* Expanded itemized rows inside receipt */}
+        {isMulti && isExpanded && (
+          <View style={styles.groupItemsList}>
+            {group.items.map((sub, subIdx) => (
+              <TouchableOpacity
+                key={sub.sale.id}
+                style={styles.groupSubRow}
+                activeOpacity={0.7}
+                onPress={() => setSelectedSaleDetail(sub.sale)}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.groupSubName} numberOfLines={1}>
+                    {subIdx + 1}. {sub.isGift ? '🎁 ' : ''}{sub.sale.product_name}
+                  </Text>
+                  <Text style={styles.groupSubMeta}>
+                    {sub.qty} əd × {sub.saleInfo.unitPrice.toFixed(2)} ₼
+                  </Text>
+                </View>
+                <Text style={sub.isGift ? styles.saleGiftPriceText : styles.groupSubPrice}>
+                  {sub.isGift ? 'Hədiyyə' : `${sub.saleInfo.totalAmount.toFixed(2)} ₼`}
+                </Text>
+                {canDeleteHistory && (
+                  <TouchableOpacity
+                    style={styles.subDeleteBtn}
+                    onPress={() => handleOpenDelete(sub.sale, 'sale')}
+                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                  >
+                    <Trash2 size={14} color="#EF4444" />
+                  </TouchableOpacity>
+                )}
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
+
         <View style={styles.cardFooter}>
           <View style={styles.dateRow}>
             <Clock size={12} color="#9CA3AF" />
             <Text style={styles.dateText}>{formatHistoryDateTime(item.issued_at, item.created_at)}</Text>
           </View>
-          {item.notes ? (
+          {saleInfo.sellerName ? (
             <Text style={styles.notesText} numberOfLines={1}>
-              {item.notes.replace(/\[kanal:[^\]]+\]/gi, '').replace(/\[endirim:[^\]]+\]/gi, '').trim()}
+              {saleInfo.sellerName}
+            </Text>
+          ) : item.notes ? (
+            <Text style={styles.notesText} numberOfLines={1}>
+              {item.notes.replace(/\[[^\]]+\]/g, '').trim()}
             </Text>
           ) : null}
         </View>
@@ -651,7 +837,7 @@ export const OperationsScreen: React.FC = () => {
         emptyMessage = 'Qəbul qeydi tapılmadı';
         break;
       case 'sales':
-        data = filteredSales;
+        data = groupedSales;
         emptyMessage = 'Satış qeydi tapılmadı';
         break;
       case 'dispatches':
@@ -679,7 +865,7 @@ export const OperationsScreen: React.FC = () => {
     return (
       <FlatList
         data={data}
-        keyExtractor={(item, index) => `${item.id}-${index}`}
+        keyExtractor={(item, index) => `${item.groupKey || item.id}-${index}`}
         renderItem={({ item }) => {
           switch (activeTab) {
             case 'receipts':
@@ -1417,6 +1603,81 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: '#7C3AED',
     fontWeight: '800',
+  },
+  groupCountChip: {
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  groupCountChipText: {
+    fontSize: 10,
+    color: '#1D4ED8',
+    fontWeight: '800',
+  },
+  paymentChip: {
+    backgroundColor: '#F5F3FF',
+    borderWidth: 1,
+    borderColor: '#DDD6FE',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  paymentChipText: {
+    fontSize: 10,
+    color: '#6D28D9',
+    fontWeight: '700',
+  },
+  groupPreviewText: {
+    fontSize: 11,
+    color: '#6B7280',
+    fontWeight: '600',
+    marginTop: 8,
+  },
+  groupItemsList: {
+    marginTop: 10,
+    backgroundColor: '#F8FAFC',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 8,
+    gap: 6,
+  },
+  groupSubRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 5,
+    paddingHorizontal: 6,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#F1F5F9',
+  },
+  groupSubName: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#111827',
+  },
+  groupSubMeta: {
+    fontSize: 10.5,
+    color: '#64748B',
+    marginTop: 1,
+  },
+  groupSubPrice: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#059669',
+  },
+  subDeleteBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 7,
+    backgroundColor: '#FEF2F2',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   cardFooter: {
     flexDirection: 'row',

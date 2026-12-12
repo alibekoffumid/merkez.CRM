@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Package, Search, Plus, Filter, AlertTriangle, CheckCircle2, FolderTree, Folder, FolderOpen, MoreVertical, Loader2, Pencil, Trash2, Image as ImageIcon, Truck, Upload, CheckSquare, Square, CornerDownRight, Settings, ChevronRight, ChevronDown, ArrowRightLeft, Minus, Menu, X, HelpCircle, DollarSign, TrendingUp, Printer, Camera, Sparkles, ChevronLeft, ChevronsLeft, ChevronsRight, Percent, Tag, Type, Eye, RotateCw, Receipt, User, RotateCcw, ArrowLeftRight, Wallet, KeyRound, Send, Calculator, GripVertical, Download, HardDrive, FileText } from 'lucide-react';
+import { Package, Search, Plus, Filter, AlertTriangle, CheckCircle2, FolderTree, Folder, FolderOpen, MoreVertical, Loader2, Pencil, Trash2, Image as ImageIcon, Truck, Upload, CheckSquare, Square, CornerDownRight, Settings, ChevronRight, ChevronDown, ChevronUp, ArrowRightLeft, Minus, Menu, X, HelpCircle, DollarSign, TrendingUp, Printer, Camera, Sparkles, ChevronLeft, ChevronsLeft, ChevronsRight, Percent, Tag, Type, Eye, RotateCw, Receipt, User, RotateCcw, ArrowLeftRight, Wallet, KeyRound, Send, Calculator, GripVertical, Download, HardDrive, FileText } from 'lucide-react';
 import { supabase } from '../../supabaseClient';
 import { requestPersistentStorage, saveScopeSnapshot, loadScopeSnapshot, exportFullBackupFile, dedupeRowsById } from '../../services/warehouseLocalBackup';
 import ProductStickerTemplate from './ProductStickerTemplate';
@@ -164,6 +164,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
   const [salesChannelFilter, setSalesChannelFilter] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [selectedSaleIds, setSelectedSaleIds] = useState([]);
+  const [expandedSaleGroupKeys, setExpandedSaleGroupKeys] = useState([]);
   const [isSendingToWarehouse, setIsSendingToWarehouse] = useState(false);
   const [showCategorySidebar, setShowCategorySidebar] = useState(window.innerWidth > 1536);
   const [categorySidebarWidth, setCategorySidebarWidth] = useState(() => {
@@ -900,14 +901,18 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
     setDispatchToDelete(dispatch);
   };
 
-  const handlePrintSaleReceipt = (dispatch) => {
+  const handlePrintSaleReceipt = (dispatchOrGroup) => {
+    if (!dispatchOrGroup) return;
+    const isGroup = Array.isArray(dispatchOrGroup.items) && dispatchOrGroup.items.length > 0;
+    const dispatch = isGroup ? dispatchOrGroup.primaryDispatch : dispatchOrGroup;
     if (!dispatch) return;
+
     const prodObj = dispatch.products || (products || []).find(p => p.id === dispatch.product_id);
     const qty = Math.abs(parseFloat(dispatch.quantity) || 1);
-    const parsed = parseSaleNote(dispatch.notes, prodObj, qty);
+    const parsed = isGroup ? dispatchOrGroup.primaryParsed : parseSaleNote(dispatch.notes, prodObj, qty);
     const whObj = (warehouses || []).find(w => w.id === dispatch.warehouse_id);
 
-    if (parsed.status === 'exchanged' || parsed.status === 'refunded') {
+    if (!isGroup && (parsed.status === 'exchanged' || parsed.status === 'refunded')) {
       printThermalReturnReceipt57mm({
         receiptNumber: `№${(dispatch.id || '').slice(0, 8).toUpperCase()}`,
         originalReceiptNumber: dispatch.id,
@@ -945,8 +950,36 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
       return;
     }
 
+    const receiptItems = isGroup
+      ? dispatchOrGroup.items.map(it => ({
+          name: it.isGift ? `[🎁 Hədiyyə] ${it.prodObj?.name || 'Məhsul'}` : (it.prodObj?.name || 'Məhsul'),
+          barcode: it.prodObj?.barcode || '',
+          quantity: it.qty,
+          unit: formatUnit(it.prodObj?.unit),
+          price: it.parsed.unitPrice || 0,
+          total: it.parsed.totalAmount || 0,
+          discount: it.parsed.discount || 0
+        }))
+      : [
+          {
+            name: prodObj?.name || 'Məhsul',
+            barcode: prodObj?.barcode || '',
+            quantity: qty,
+            unit: formatUnit(prodObj?.unit),
+            price: parsed.unitPrice || 0,
+            total: parsed.totalAmount || 0,
+            discount: parsed.discount || 0
+          }
+        ];
+
+    const totalDiscount = isGroup ? (dispatchOrGroup.totalDiscount || 0) : (parsed.discount || 0);
+    const totalAmount = isGroup ? (dispatchOrGroup.totalAmount || 0) : (parsed.totalAmount || 0);
+    const subtotalAmount = isGroup
+      ? Number((totalAmount + totalDiscount).toFixed(2))
+      : (parsed.originalGross || parsed.totalAmount || 0);
+
     printThermalReceipt57mm({
-      receiptNumber: `№${(dispatch.id || '').slice(0, 8).toUpperCase()}`,
+      receiptNumber: isGroup ? dispatchOrGroup.receiptRef : `№${(dispatch.id || '').slice(0, 8).toUpperCase()}`,
       transactionId: dispatch.id,
       storeName: 'Rast musiqi alətləri mağazası',
       date: dispatch.issued_at || dispatch.created_at || new Date(),
@@ -955,31 +988,21 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
       customerPhone: parsed.customerPhone || '',
       channel: parsed.channel || '',
       paymentMethod: parsed.paymentMethod || 'Nağd',
-      items: [
-        {
-          name: prodObj?.name || 'Məhsul',
-          barcode: prodObj?.barcode || '',
-          quantity: qty,
-          unit: formatUnit(prodObj?.unit),
-          price: parsed.unitPrice || 0,
-          total: parsed.totalAmount || 0,
-          discount: parsed.discount || 0
-        }
-      ],
-      subtotal: parsed.originalGross || parsed.totalAmount || 0,
-      discountAmount: parsed.discount || 0,
-      total: parsed.totalAmount || 0,
+      items: receiptItems,
+      subtotal: subtotalAmount,
+      discountAmount: totalDiscount,
+      total: totalAmount,
       creditDetails: parsed.months ? {
         bank: parsed.bank || 'Birkart',
         months: parsed.months,
-        monthlyPayment: (parsed.totalAmount || 0) / (parsed.months || 1),
-        contractTotal: parsed.totalAmount || 0
+        monthlyPayment: totalAmount / (parsed.months || 1),
+        contractTotal: totalAmount
       } : null,
       expenseDetails: parsed.expenseCategory ? {
         category: parsed.expenseCategory,
         description: parsed.expenseDescription || '',
         recipient: parsed.expenseRecipient || '',
-        amount: parsed.totalAmount || 0
+        amount: totalAmount
       } : null,
       notes: parsed.cleanNote || '',
       paperWidth: '57mm'
@@ -993,119 +1016,126 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
       setDispatchToDelete(null);
       return;
     }
+    const targets = Array.isArray(dispatchToDelete._groupDispatches) && dispatchToDelete._groupDispatches.length > 0
+      ? dispatchToDelete._groupDispatches
+      : [dispatchToDelete];
+
     try {
-      // 1. Delete dispatch record from stock_dispatches
-      const { error: delErr } = await supabase
-        .from('stock_dispatches')
-        .delete()
-        .eq('id', dispatchToDelete.id);
+      for (const target of targets) {
+        // 1. Delete dispatch record from stock_dispatches
+        const { error: delErr } = await supabase
+          .from('stock_dispatches')
+          .delete()
+          .eq('id', target.id);
 
-      if (delErr) throw delErr;
+        if (delErr) throw delErr;
 
-      // 2. Synchronously cancel / delete linked retail_sales to exclude from end-of-day reports
-      try {
-        const noteStr = dispatchToDelete.notes || '';
-        const saleIdMatch = noteStr.match(/\[SaleID:\s*([a-zA-Z0-9_-]+)\]/i);
-        let linkedSaleId = saleIdMatch ? saleIdMatch[1] : null;
+        // 2. Synchronously cancel / delete linked retail_sales to exclude from end-of-day reports
+        try {
+          const noteStr = target.notes || '';
+          const saleIdMatch = noteStr.match(/\[SaleID:\s*([a-zA-Z0-9_-]+)\]/i);
+          let linkedSaleId = saleIdMatch ? saleIdMatch[1] : null;
 
-        // If no explicit SaleID tag, check if dispatch is a sale and locate matching retail_sales
-        if (!linkedSaleId && (dispatchToDelete.reason === 'sale' || /satış|продажа|sale|qiymət|məbləğ/i.test(noteStr))) {
-          const dispatchDate = new Date(dispatchToDelete.issued_at || dispatchToDelete.created_at || Date.now());
-          const timeWindowStart = new Date(dispatchDate.getTime() - 15 * 60 * 1000).toISOString();
-          const timeWindowEnd = new Date(dispatchDate.getTime() + 15 * 60 * 1000).toISOString();
+          // If no explicit SaleID tag, check if dispatch is a sale and locate matching retail_sales
+          if (!linkedSaleId && (target.reason === 'sale' || /satış|продажа|sale|qiymət|məbləğ/i.test(noteStr))) {
+            const dispatchDate = new Date(target.issued_at || target.created_at || Date.now());
+            const timeWindowStart = new Date(dispatchDate.getTime() - 15 * 60 * 1000).toISOString();
+            const timeWindowEnd = new Date(dispatchDate.getTime() + 15 * 60 * 1000).toISOString();
 
-          let candidateQuery = supabase
-            .from('retail_sales')
-            .select('id, created_at, retail_sale_items(product_id, quantity)')
-            .gte('created_at', timeWindowStart)
-            .lte('created_at', timeWindowEnd);
+            let candidateQuery = supabase
+              .from('retail_sales')
+              .select('id, created_at, retail_sale_items(product_id, quantity)')
+              .gte('created_at', timeWindowStart)
+              .lte('created_at', timeWindowEnd);
 
-          if (dispatchToDelete.user_id) {
-            candidateQuery = candidateQuery.eq('user_id', dispatchToDelete.user_id);
-          }
+            if (target.user_id) {
+              candidateQuery = candidateQuery.eq('user_id', target.user_id);
+            }
 
-          const { data: candidates } = await candidateQuery;
-          if (candidates && candidates.length > 0) {
-            const matched = candidates.find(c =>
-              (c.retail_sale_items || []).some(it => it.product_id === dispatchToDelete.product_id)
-            );
-            if (matched) {
-              linkedSaleId = matched.id;
+            const { data: candidates } = await candidateQuery;
+            if (candidates && candidates.length > 0) {
+              const matched = candidates.find(c =>
+                (c.retail_sale_items || []).some(it => it.product_id === target.product_id)
+              );
+              if (matched) {
+                linkedSaleId = matched.id;
+              }
             }
           }
-        }
 
-        if (linkedSaleId) {
-          if (dispatchToDelete.product_id) {
-            await supabase
+          if (linkedSaleId) {
+            if (target.product_id) {
+              await supabase
+                .from('retail_sale_items')
+                .delete()
+                .eq('sale_id', linkedSaleId)
+                .eq('product_id', target.product_id);
+            }
+
+            const { data: remItems } = await supabase
               .from('retail_sale_items')
-              .delete()
-              .eq('sale_id', linkedSaleId)
-              .eq('product_id', dispatchToDelete.product_id);
-          }
+              .select('id, total')
+              .eq('sale_id', linkedSaleId);
 
-          const { data: remItems } = await supabase
-            .from('retail_sale_items')
-            .select('id, total')
-            .eq('sale_id', linkedSaleId);
+            if (!remItems || remItems.length === 0) {
+              const { error: delSaleErr } = await supabase
+                .from('retail_sales')
+                .delete()
+                .eq('id', linkedSaleId);
 
-          if (!remItems || remItems.length === 0) {
-            const { error: delSaleErr } = await supabase
-              .from('retail_sales')
-              .delete()
-              .eq('id', linkedSaleId);
-
-            if (delSaleErr) {
+              if (delSaleErr) {
+                await supabase
+                  .from('retail_sales')
+                  .update({ is_hidden: true })
+                  .eq('id', linkedSaleId);
+              }
+            } else {
+              const newTotal = remItems.reduce((sum, it) => sum + Number(it.total || 0), 0);
               await supabase
                 .from('retail_sales')
-                .update({ is_hidden: true })
+                .update({ total_amount: Number(newTotal.toFixed(2)) })
                 .eq('id', linkedSaleId);
             }
-          } else {
-            const newTotal = remItems.reduce((sum, it) => sum + Number(it.total || 0), 0);
-            await supabase
-              .from('retail_sales')
-              .update({ total_amount: Number(newTotal.toFixed(2)) })
-              .eq('id', linkedSaleId);
           }
+        } catch (syncErr) {
+          console.warn('Could not sync cancellation to retail_sales:', syncErr);
         }
-      } catch (syncErr) {
-        console.warn('Could not sync cancellation to retail_sales:', syncErr);
-      }
 
-      const qtyToAdd = parseFloat(dispatchToDelete.quantity || 0);
+        const qtyToAdd = parseFloat(target.quantity || 0);
 
-      if (dispatchToDelete.product_id && qtyToAdd > 0) {
-        const { data: prodData } = await supabase
-          .from('products')
-          .select('stock_quantity')
-          .eq('id', dispatchToDelete.product_id)
-          .single();
+        if (target.product_id && qtyToAdd > 0) {
+          const { data: prodData } = await supabase
+            .from('products')
+            .select('stock_quantity')
+            .eq('id', target.product_id)
+            .single();
 
-        const currentQty = prodData ? Number(prodData.stock_quantity || 0) : Number((products || []).find(p => p.id === dispatchToDelete.product_id)?.stock_quantity || 0);
-        const newQty = currentQty + qtyToAdd;
+          const currentQty = prodData ? Number(prodData.stock_quantity || 0) : Number((products || []).find(p => p.id === target.product_id)?.stock_quantity || 0);
+          const newQty = currentQty + qtyToAdd;
 
-        await supabase
-          .from('products')
-          .update({ stock_quantity: newQty })
-          .eq('id', dispatchToDelete.product_id);
-      } else if (dispatchToDelete.ingredient_id && qtyToAdd > 0) {
-        const { data: ingData } = await supabase
-          .from('ingredients')
-          .select('quantity')
-          .eq('id', dispatchToDelete.ingredient_id)
-          .single();
+          await supabase
+            .from('products')
+            .update({ stock_quantity: newQty })
+            .eq('id', target.product_id);
+        } else if (target.ingredient_id && qtyToAdd > 0) {
+          const { data: ingData } = await supabase
+            .from('ingredients')
+            .select('quantity')
+            .eq('id', target.ingredient_id)
+            .single();
 
-        const currentQty = ingData ? Number(ingData.quantity || 0) : Number((ingredients || []).find(i => i.id === dispatchToDelete.ingredient_id)?.quantity || 0);
-        const newQty = currentQty + qtyToAdd;
+          const currentQty = ingData ? Number(ingData.quantity || 0) : Number((ingredients || []).find(i => i.id === target.ingredient_id)?.quantity || 0);
+          const newQty = currentQty + qtyToAdd;
 
-        await supabase
-          .from('ingredients')
-          .update({ quantity: newQty })
-          .eq('id', dispatchToDelete.ingredient_id);
+          await supabase
+            .from('ingredients')
+            .update({ quantity: newQty })
+            .eq('id', target.ingredient_id);
+        }
       }
 
       toast.success(t('common.deletedSuccessfully') || 'Uğurla silindi');
+      setSelectedSaleIds(prev => prev.filter(id => !targets.some(t => t.id === id)));
       fetchDispatches();
       fetchProducts();
       fetchIngredients();
@@ -2566,6 +2596,130 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
     });
   }, [dispatches, historyTab, startDate, endDate, salesChannelFilter, categoryFilter, historySearchTerm, products]);
 
+  // Group individual sale dispatches into unified receipts (matching Z-Hesabat grouping)
+  const groupedSalesReceipts = useMemo(() => {
+    if (historyTab !== 'sales' || filteredSalesDispatches.length === 0) return [];
+    const groupsMap = new Map();
+
+    filteredSalesDispatches.forEach(dispatch => {
+      const notes = String(dispatch.notes || '');
+      const saleIdMatch = notes.match(/\[SaleID:\s*([^\]]+)\]/i);
+      const saleRefMatch = notes.match(/#SALE-([0-9A-Za-z]+)/i);
+      const custMatch = notes.match(/\[Müştəri:\s*([^\]]+)\]/i);
+      const chanMatch = notes.match(/\[Kanal:\s*([^\]]+)\]/i);
+      const rawDate = dispatch.issued_at || dispatch.created_at || '';
+      const dayKey = rawDate ? String(rawDate).slice(0, 10) : '0000-00-00';
+
+      let gKey = '';
+      if (saleIdMatch) {
+        gKey = 'ID:' + saleIdMatch[1].trim();
+      } else if (saleRefMatch) {
+        gKey = 'REF:' + saleRefMatch[0].toUpperCase();
+      } else if (custMatch) {
+        gKey = `CUST:${dayKey}_${chanMatch ? chanMatch[1] : ''}_${custMatch[1].trim()}`;
+      } else {
+        const minute = dispatch.created_at ? new Date(dispatch.created_at).toISOString().substring(0, 16) : '0000';
+        gKey = `NOTE:${minute}_${notes.substring(0, 40)}`;
+      }
+
+      if (!groupsMap.has(gKey)) groupsMap.set(gKey, []);
+      groupsMap.get(gKey).push(dispatch);
+    });
+
+    const receiptsList = [];
+    groupsMap.forEach((dispList, groupKey) => {
+      const parsedItems = dispList.map(dispatch => {
+        const prodObj = dispatch.products || (products || []).find(p => p.id === dispatch.product_id);
+        const qty = Math.abs(parseFloat(dispatch.quantity) || 1);
+        const parsed = parseSaleNote(dispatch.notes, prodObj, qty, canSeeCostAndFactoryPrices);
+        const noteStr = String(dispatch.notes || '');
+        const rawDiscTag = (noteStr.match(/\[(?:Endirim|Скидка|Discount):[^\]]+\]/i)?.[0] || '').trim().toLowerCase();
+        const hasTotalTag = /\[(?:Məbləğ|Cəmi):[^\]]+\]/i.test(noteStr);
+        const prodNameNorm = String(prodObj?.name || '').toLowerCase();
+        const isGift = Boolean(
+          parsed.isGift ||
+          /\[🎁\s*HƏDİYYƏ/i.test(noteStr) ||
+          prodNameNorm.includes('hədiyyə') ||
+          (parsed.totalAmount === 0 && parsed.unitPrice === 0 && /HƏDİYYƏ/i.test(noteStr))
+        );
+        const gross = isGift ? 0 : (parsed.unitPrice * qty);
+        const isGrossNotNet = !isGift && parsed.discount > 0 && parsed.unitPrice > 0 && Math.abs(parsed.totalAmount - gross) < 0.02;
+        return { dispatch, prodObj, qty, parsed: { ...parsed }, rawDiscTag, hasTotalTag, gross, isGrossNotNet, isGift };
+      });
+
+      // Avoid double-subtracting cart-level discount on multi-item legacy sales
+      const discRows = parsedItems.filter(r => !r.isGift && r.parsed.discount > 0);
+      if (discRows.length > 0 && discRows.every(r => r.isGrossNotNet || !r.hasTotalTag)) {
+        const uniqueTags = new Set(discRows.map(r => r.rawDiscTag).filter(Boolean));
+        const sharedTag = uniqueTags.size === 1 ? Array.from(uniqueTags)[0] : '';
+        const isPercentagePerItem = sharedTag.includes('%') && !/\(-?₼?[0-9.,]+\)/.test(sharedTag);
+        if (discRows.length === 1 || (uniqueTags.size === 1 && !isPercentagePerItem)) {
+          const totalReceiptDiscount = discRows[0].parsed.discount;
+          const totalNonGiftGross = discRows.reduce((s, r) => s + r.gross, 0);
+          let allocated = 0;
+          discRows.forEach((r, idx) => {
+            const itemDisc = idx === discRows.length - 1
+              ? Math.max(0, Number((totalReceiptDiscount - allocated).toFixed(2)))
+              : (totalNonGiftGross > 0 ? Number(((r.gross / totalNonGiftGross) * totalReceiptDiscount).toFixed(2)) : 0);
+            allocated += itemDisc;
+            r.parsed.discount = itemDisc;
+            r.parsed.totalAmount = Math.max(0, Number((r.gross - itemDisc).toFixed(2)));
+          });
+        }
+      }
+
+      // Main products first, gifts after
+      parsedItems.sort((a, b) => (a.isGift === b.isGift ? 0 : a.isGift ? 1 : -1));
+
+      const primaryEntry = parsedItems[0];
+      const primaryDispatch = primaryEntry.dispatch;
+      const primaryParsed = primaryEntry.parsed;
+      const allIds = parsedItems.map(it => it.dispatch.id);
+      const totalQty = parsedItems.reduce((s, it) => s + it.qty, 0);
+      const totalDiscount = parsedItems.reduce((s, it) => s + (it.parsed.status === 'refunded' ? 0 : (it.parsed.discount || 0)), 0);
+      let totalAmount = parsedItems.reduce((s, it) => s + (it.parsed.status === 'refunded' ? 0 : (it.parsed.totalAmount || 0)), 0);
+
+      const recordedTotal = Number(primaryDispatch.total_amount || 0);
+      const isCreditOrMarketplace = /kredit|birmarket/i.test(primaryParsed.paymentMethod || '');
+      if (!isCreditOrMarketplace && recordedTotal > 0 && Math.abs(totalAmount - recordedTotal) > 0.01) {
+        totalAmount = recordedTotal;
+      }
+
+      const combinedNotes = parsedItems.map(it => it.dispatch.notes || '').join(' | ');
+      const saleRefMatch = combinedNotes.match(/#SALE-[0-9A-Za-z]+/i);
+      const receiptRef = saleRefMatch
+        ? saleRefMatch[0].toUpperCase()
+        : `№${String(primaryDispatch.id || '').slice(0, 8).toUpperCase()}`;
+
+      const isAllRefunded = parsedItems.every(it => it.parsed.status === 'refunded');
+      const hasRefunded = parsedItems.some(it => it.parsed.status === 'refunded');
+      const hasExchanged = parsedItems.some(it => it.parsed.status === 'exchanged');
+
+      receiptsList.push({
+        groupKey,
+        receiptRef,
+        items: parsedItems,
+        allIds,
+        primaryDispatch,
+        primaryParsed,
+        totalQty,
+        totalDiscount: Number(totalDiscount.toFixed(2)),
+        totalAmount: Number(totalAmount.toFixed(2)),
+        isAllRefunded,
+        hasRefunded,
+        hasExchanged,
+      });
+    });
+
+    return receiptsList;
+  }, [filteredSalesDispatches, historyTab, products, canSeeCostAndFactoryPrices]);
+
+  const toggleSaleGroupExpand = (groupKey) => {
+    setExpandedSaleGroupKeys(prev =>
+      prev.includes(groupKey) ? prev.filter(k => k !== groupKey) : [...prev, groupKey]
+    );
+  };
+
   // Handle sending selected sales items to warehouse queue (print_jobs in Supabase)
   const handleSendSalesToWarehouseOrder = async () => {
     if (selectedSaleIds.length === 0) return;
@@ -3564,7 +3718,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                       })
                     )
                   ) : historyTab === 'sales' ? (
-                    filteredSalesDispatches.length === 0 ? (
+                    groupedSalesReceipts.length === 0 ? (
                       <tr>
                         <td colSpan={8} className="px-6 py-20 text-center">
                           <div className="flex flex-col items-center gap-3 text-gray-400">
@@ -3574,254 +3728,386 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                         </td>
                       </tr>
                     ) : (
-                      filteredSalesDispatches.map(dispatch => {
-                        const prodObj = dispatch.products || (products || []).find(p => p.id === dispatch.product_id);
-                        const qty = Math.abs(parseFloat(dispatch.quantity) || 1);
-                        const parsed = parseSaleNote(dispatch.notes, prodObj, qty, canSeeCostAndFactoryPrices);
-                        const isSelected = selectedSaleIds.includes(dispatch.id);
+                      groupedSalesReceipts.map(group => {
+                        const isMulti = group.items.length > 1;
+                        const isExpanded = expandedSaleGroupKeys.includes(group.groupKey);
+                        const dispatch = group.primaryDispatch;
+                        const prodObj = group.items[0].prodObj;
+                        const parsed = group.primaryParsed;
+                        const selectedCount = group.allIds.filter(id => selectedSaleIds.includes(id)).length;
+                        const isSelected = selectedCount === group.allIds.length;
+                        const isIndeterminate = selectedCount > 0 && selectedCount < group.allIds.length;
+                        const cleanGroupNote = (parsed.cleanNote || '')
+                          .replace(/\[🎁\s*HƏDİYYƏ:[^\]]+\]/gi, '')
+                          .replace(/\s+/g, ' ')
+                          .trim();
 
                         return (
-                          <tr
-                            key={dispatch.id}
-                            onClick={() => setSelectedSaleDetail(dispatch)}
-                            className={`cursor-pointer transition-colors group ${
-                              isSelected
-                                ? 'bg-blue-50/80 hover:bg-blue-100/70 border-l-4 border-l-blue-600'
-                                : 'hover:bg-blue-50/50'
-                            }`}
-                            title={i18n.language === 'az' ? 'Ətraflı satış kartı üçün klikləyin' : i18n.language === 'ru' ? 'Нажмите для просмотра карточки продажи' : 'Click to view sale card'}
-                          >
-                            <td className="px-3 py-4 text-center" onClick={(e) => e.stopPropagation()}>
-                              <input
-                                type="checkbox"
-                                checked={isSelected}
-                                onChange={(e) => {
-                                  e.stopPropagation();
-                                  setSelectedSaleIds(prev =>
-                                    prev.includes(dispatch.id)
-                                      ? prev.filter(id => id !== dispatch.id)
-                                      : [...prev, dispatch.id]
-                                  );
-                                }}
-                                className="w-4 h-4 text-blue-600 rounded border-gray-300 focus:ring-blue-500 cursor-pointer"
-                              />
-                            </td>
-                            <td className="px-6 py-4">
-                              {(() => {
-                                const dt = formatHistoryDateTime(dispatch.issued_at, dispatch.created_at);
-                                return (
-                                  <div className="flex items-center gap-2">
-                                    <span className="text-sm font-bold text-gray-800">{dt.dateStr}</span>
-                                    {dt.timeStr && (
-                                      <span className="text-[11px] font-bold text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-100">
-                                        {dt.timeStr}
-                                      </span>
-                                    )}
-                                  </div>
-                                );
-                              })()}
-
-                              {/* Prominent Visual Exchange Card */}
-                              {parsed.status === 'exchanged' && (
-                                <div className="mt-2 p-2 bg-gradient-to-r from-blue-50/90 to-indigo-50/60 border border-blue-200/90 rounded-xl text-xs space-y-1.5 shadow-sm max-w-[320px]">
-                                  <div className="flex items-center gap-1.5 font-black text-blue-900">
-                                    <ArrowLeftRight className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                                    <span>{i18n.language === 'az' ? 'Məhsul Dəyişdirilib:' : 'Обмен товара:'}</span>
-                                  </div>
-                                  <div className="bg-white/95 p-1.5 rounded-lg border border-blue-100/80 flex items-center gap-1.5 flex-wrap">
-                                    <span className="text-[11px] font-bold text-rose-700 line-through">
-                                      {parsed.returnInfo?.oldProductName || 'Köhnə məhsul'}
-                                    </span>
-                                    <span className="text-gray-400 font-bold">➔</span>
-                                    <span className="text-[11px] font-black text-emerald-700">
-                                      {parsed.returnInfo?.newProductName || prodObj?.name || 'Yeni məhsul'}
-                                    </span>
-                                  </div>
-                                  {parsed.returnInfo?.reason && (
-                                    <div className="text-[10px] text-gray-700 flex items-start gap-1">
-                                      <span className="font-bold text-gray-500 shrink-0">{i18n.language === 'az' ? 'Səbəb:' : 'Причина:'}</span>
-                                      <span className="font-medium text-gray-800">{parsed.returnInfo.reason}</span>
-                                    </div>
-                                  )}
-                                  {parsed.returnInfo?.priceDifference !== null && parsed.returnInfo?.priceDifference !== undefined && (
-                                    <div className="text-[10px] flex items-center justify-between font-bold pt-1 border-t border-blue-100">
-                                      <span className="text-gray-500">{i18n.language === 'az' ? 'Qiymət fərqi:' : 'Разница:'}</span>
-                                      <span className={`font-black ${parsed.returnInfo.priceDifference > 0 ? 'text-amber-700' :
-                                          parsed.returnInfo.priceDifference < 0 ? 'text-emerald-700' : 'text-gray-700'
-                                        }`}>
-                                        {parsed.returnInfo.diffText || (parsed.returnInfo.priceDifference > 0 ? `+₼${parsed.returnInfo.priceDifference.toFixed(2)}` : `₼${parsed.returnInfo.priceDifference.toFixed(2)}`)}
-                                      </span>
-                                    </div>
-                                  )}
-                                </div>
-                              )}
-
-                              {/* Prominent Visual Return Card */}
-                              {parsed.status === 'refunded' && (
-                                <div className="mt-2 p-2 bg-gradient-to-r from-amber-50/90 to-orange-50/60 border border-amber-200/90 rounded-xl text-xs space-y-1.5 shadow-sm max-w-[320px]">
-                                  <div className="flex items-center gap-1.5 font-black text-amber-900">
-                                    <RotateCcw className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                                    <span>{i18n.language === 'az' ? 'Məhsul Qaytarılıb:' : 'Возврат товара:'}</span>
-                                  </div>
-                                  {parsed.returnInfo?.reason && (
-                                    <div className="text-[10px] text-gray-800 flex items-start gap-1 bg-white/95 p-1.5 rounded-lg border border-amber-100/80">
-                                      <span className="font-bold text-amber-800 shrink-0">{i18n.language === 'az' ? 'Səbəb:' : 'Причина:'}</span>
-                                      <span className="font-medium">{parsed.returnInfo.reason}</span>
-                                    </div>
-                                  )}
-                                  <div className="text-[10px] flex items-center justify-between font-bold pt-1 border-t border-amber-100">
-                                    <span className="text-gray-500">{i18n.language === 'az' ? 'Qaytarılan Məbləğ:' : 'Возвращено:'}</span>
-                                    <span className="font-black text-amber-800">
-                                      ₼{(parsed.returnInfo?.refundAmount ?? parsed.totalAmount).toFixed(2)} ({parsed.returnInfo?.refundMethod || parsed.paymentMethod})
-                                    </span>
-                                  </div>
-                                </div>
-                              )}
-
-                              {parsed.cleanNote && (
-                                <p className="text-[10px] text-gray-500 font-medium max-w-[280px] break-words whitespace-normal mt-1.5 italic">
-                                  {parsed.cleanNote}
-                                </p>
-                              )}
-                            </td>
-                            <td className="px-6 py-4">
-                              <div className="flex flex-col gap-1 items-start">
-                                <div className="flex items-center gap-1 flex-wrap">
-                                  <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-green-50 text-merkez-green">
-                                    {t(`warehouse.reason${dispatch.reason.charAt(0).toUpperCase() + dispatch.reason.slice(1)}`) || dispatch.reason}
-                                  </span>
-                                  {parsed.status === 'refunded' && (
-                                    <span className="inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
-                                      <RotateCcw className="w-2.5 h-2.5" />
-                                      {i18n.language === 'az' ? 'Qaytarılıb' : 'Возврат'}
-                                    </span>
-                                  )}
-                                  {parsed.status === 'exchanged' && (
-                                    <span className="inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 border border-blue-300">
-                                      <ArrowLeftRight className="w-2.5 h-2.5" />
-                                      {i18n.language === 'az' ? 'Dəyişdirilib' : 'Обмен'}
-                                    </span>
-                                  )}
-                                </div>
-                                {parsed.channel && (() => {
-                                  const badge = getChannelBadge(parsed.channel);
+                          <React.Fragment key={group.groupKey}>
+                            <tr
+                              onClick={() => isMulti ? toggleSaleGroupExpand(group.groupKey) : setSelectedSaleDetail(dispatch)}
+                              className={`cursor-pointer transition-colors group ${
+                                isSelected
+                                  ? 'bg-blue-50/80 hover:bg-blue-100/70 border-l-4 border-l-blue-600'
+                                  : isExpanded
+                                  ? 'bg-slate-50/90 hover:bg-blue-50/40'
+                                  : 'hover:bg-blue-50/50'
+                              }`}
+                              title={isMulti
+                                ? (i18n.language === 'az' ? 'Çekin tərkibini açmaq / bağlamaq üçün klikləyin' : 'Нажмите, чтобы раскрыть состав чека')
+                                : (i18n.language === 'az' ? 'Ətraflı satış kartı üçün klikləyin' : 'Нажмите для просмотра карточки продажи')}
+                            >
+                              <td className="px-3 py-4 text-center" onClick={(e) => e.stopPropagation()}>
+                                <input
+                                  type="checkbox"
+                                  checked={isSelected}
+                                  ref={el => { if (el) el.indeterminate = isIndeterminate; }}
+                                  onChange={(e) => {
+                                    e.stopPropagation();
+                                    setSelectedSaleIds(prev => {
+                                      if (isSelected) {
+                                        return prev.filter(id => !group.allIds.includes(id));
+                                      }
+                                      const merged = new Set([...prev, ...group.allIds]);
+                                      return Array.from(merged);
+                                    });
+                                  }}
+                                  className="w-4 h-4 text-blue-600 rounded border-gray-300 focus:ring-blue-500 cursor-pointer"
+                                />
+                              </td>
+                              <td className="px-6 py-4">
+                                {(() => {
+                                  const dt = formatHistoryDateTime(dispatch.issued_at, dispatch.created_at);
                                   return (
-                                    <span className={`text-[9px] font-bold px-2 py-0.5 rounded border ${badge.bg}`}>
-                                      {badge.label}
-                                    </span>
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                      <span className="text-sm font-bold text-gray-800">{dt.dateStr}</span>
+                                      {dt.timeStr && (
+                                        <span className="text-[11px] font-bold text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-100">
+                                          {dt.timeStr}
+                                        </span>
+                                      )}
+                                      <span className="text-[10px] font-mono font-bold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
+                                        {group.receiptRef}
+                                      </span>
+                                    </div>
                                   );
                                 })()}
-                                {parsed.paymentMethod && (
-                                  <span className="text-[9px] font-bold px-2 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-100">
-                                    {parsed.paymentMethod === 'Kredit'
-                                      ? `Kredit${parsed.bank ? ` - ${parsed.bank}` : ''}${parsed.months ? ` (${parsed.months} ay)` : ''}`
-                                      : parsed.paymentMethod}
-                                  </span>
+
+                                {parsed.customerName && (
+                                  <p className="text-[11px] font-bold text-slate-700 mt-1">
+                                    {parsed.customerName}{parsed.customerPhone ? ` · ${parsed.customerPhone}` : ''}
+                                  </p>
                                 )}
-                                {parsed.sellerName && (
-                                  <span className="inline-flex items-center gap-1 text-[9px] font-bold text-gray-700 bg-gray-100 px-2 py-0.5 rounded border border-gray-200">
-                                    <User className="w-2.5 h-2.5 text-blue-600" />
-                                    {parsed.sellerName}
-                                  </span>
+
+                                {!isMulti && parsed.status === 'exchanged' && (
+                                  <div className="mt-2 p-2 bg-gradient-to-r from-blue-50/90 to-indigo-50/60 border border-blue-200/90 rounded-xl text-xs space-y-1.5 shadow-sm max-w-[320px]">
+                                    <div className="flex items-center gap-1.5 font-black text-blue-900">
+                                      <ArrowLeftRight className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                                      <span>{i18n.language === 'az' ? 'Məhsul Dəyişdirilib:' : 'Обмен товара:'}</span>
+                                    </div>
+                                    <div className="bg-white/95 p-1.5 rounded-lg border border-blue-100/80 flex items-center gap-1.5 flex-wrap">
+                                      <span className="text-[11px] font-bold text-rose-700 line-through">
+                                        {parsed.returnInfo?.oldProductName || 'Köhnə məhsul'}
+                                      </span>
+                                      <span className="text-gray-400 font-bold">➔</span>
+                                      <span className="text-[11px] font-black text-emerald-700">
+                                        {parsed.returnInfo?.newProductName || prodObj?.name || 'Yeni məhsul'}
+                                      </span>
+                                    </div>
+                                  </div>
                                 )}
-                              </div>
-                            </td>
-                            <td className="px-6 py-4">
-                              <div className="flex flex-col">
-                                <span className="text-sm font-bold text-gray-900 group-hover:text-blue-600 transition-colors">
-                                  {prodObj?.name || '—'}
-                                </span>
-                                <div className="flex items-center gap-2">
-                                  <span className="text-[10px] text-gray-400 font-mono">{prodObj?.barcode || '—'}</span>
-                                  {parsed.status === 'exchanged' && (
-                                    <span className="text-[9px] font-bold text-blue-600 bg-blue-50 px-1.5 py-0.2 rounded border border-blue-100">
-                                      {i18n.language === 'az' ? 'Əvəzlənən məhsul' : 'Заменяющий товар'}
+
+                                {!isMulti && parsed.status === 'refunded' && (
+                                  <div className="mt-2 p-2 bg-gradient-to-r from-amber-50/90 to-orange-50/60 border border-amber-200/90 rounded-xl text-xs space-y-1.5 shadow-sm max-w-[320px]">
+                                    <div className="flex items-center gap-1.5 font-black text-amber-900">
+                                      <RotateCcw className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                      <span>{i18n.language === 'az' ? 'Məhsul Qaytarılıb:' : 'Возврат товара:'}</span>
+                                    </div>
+                                    <div className="text-[10px] flex items-center justify-between font-bold pt-1 border-t border-amber-100">
+                                      <span className="text-gray-500">{i18n.language === 'az' ? 'Qaytarılan Məbləğ:' : 'Возвращено:'}</span>
+                                      <span className="font-black text-amber-800">
+                                        ₼{(parsed.returnInfo?.refundAmount ?? parsed.totalAmount).toFixed(2)} ({parsed.returnInfo?.refundMethod || parsed.paymentMethod})
+                                      </span>
+                                    </div>
+                                  </div>
+                                )}
+
+                                {cleanGroupNote && (
+                                  <p className="text-[10px] text-gray-500 font-medium max-w-[280px] break-words whitespace-normal mt-1 italic">
+                                    {cleanGroupNote}
+                                  </p>
+                                )}
+                              </td>
+                              <td className="px-6 py-4">
+                                <div className="flex flex-col gap-1 items-start">
+                                  <div className="flex items-center gap-1 flex-wrap">
+                                    <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-green-50 text-merkez-green">
+                                      {isMulti ? (i18n.language === 'az' ? `ÜMUMİ ÇEK (${group.items.length})` : `ЧЕК (${group.items.length})`) : (t(`warehouse.reason${dispatch.reason.charAt(0).toUpperCase() + dispatch.reason.slice(1)}`) || dispatch.reason)}
+                                    </span>
+                                    {group.hasRefunded && (
+                                      <span className="inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
+                                        <RotateCcw className="w-2.5 h-2.5" />
+                                        {i18n.language === 'az' ? 'Qaytarılıb' : 'Возврат'}
+                                      </span>
+                                    )}
+                                    {group.hasExchanged && (
+                                      <span className="inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 border border-blue-300">
+                                        <ArrowLeftRight className="w-2.5 h-2.5" />
+                                        {i18n.language === 'az' ? 'Dəyişdirilib' : 'Обмен'}
+                                      </span>
+                                    )}
+                                  </div>
+                                  {parsed.channel && (() => {
+                                    const badge = getChannelBadge(parsed.channel);
+                                    return (
+                                      <span className={`text-[9px] font-bold px-2 py-0.5 rounded border ${badge.bg}`}>
+                                        {badge.label}
+                                      </span>
+                                    );
+                                  })()}
+                                  {parsed.paymentMethod && (
+                                    <span className="text-[9px] font-bold px-2 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-100">
+                                      {parsed.paymentMethod === 'Kredit'
+                                        ? `Kredit${parsed.bank ? ` - ${parsed.bank}` : ''}${parsed.months ? ` (${parsed.months} ay)` : ''}`
+                                        : parsed.paymentMethod}
+                                    </span>
+                                  )}
+                                  {parsed.sellerName && (
+                                    <span className="inline-flex items-center gap-1 text-[9px] font-bold text-gray-700 bg-gray-100 px-2 py-0.5 rounded border border-gray-200">
+                                      <User className="w-2.5 h-2.5 text-blue-600" />
+                                      {parsed.sellerName}
                                     </span>
                                   )}
                                 </div>
-                              </div>
-                            </td>
-                            <td className="px-6 py-4 text-right">
-                              <span className="text-sm font-black text-red-500">-{dispatch.quantity} {formatUnit(prodObj?.unit)}</span>
-                            </td>
-                            <td className="px-6 py-4 text-right font-bold text-gray-600 text-sm">
-                              {parsed.status === 'refunded' ? (
-                                <span className="line-through text-gray-400">₼{parsed.unitPrice.toFixed(2)}</span>
-                              ) : (
-                                <span>₼{parsed.unitPrice.toFixed(2)}</span>
-                              )}
-                            </td>
-                            <td className="px-6 py-4 text-right">
-                              <div className="flex flex-col items-end">
-                                {parsed.status === 'refunded' ? (
-                                  <>
-                                    <span className="text-sm font-black line-through text-gray-400">
-                                      ₼{parsed.totalAmount.toFixed(2)}
+                              </td>
+                              <td className="px-6 py-4">
+                                <div className="flex flex-col">
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <span className="text-sm font-bold text-gray-900 group-hover:text-blue-600 transition-colors">
+                                      {prodObj?.name || '—'}
                                     </span>
-                                    <span className="text-[9px] font-black text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded mt-0.5">
-                                      {i18n.language === 'az' ? 'Qaytarılıb (₼0.00)' : 'Возврат (0 ₼)'}
+                                    {isMulti && (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          toggleSaleGroupExpand(group.groupKey);
+                                        }}
+                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition-colors"
+                                      >
+                                        +{group.items.length - 1} {i18n.language === 'az' ? 'mövqe' : 'поз.'}
+                                        {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                                      </button>
+                                    )}
+                                  </div>
+                                  {isMulti ? (
+                                    <span className="text-[11px] text-gray-500 mt-0.5 max-w-[340px] truncate">
+                                      {group.items.slice(1).map(it => (it.isGift ? '🎁 ' : '') + (it.prodObj?.name || 'Məhsul')).join(', ')}
                                     </span>
-                                  </>
+                                  ) : (
+                                    <span className="text-[10px] text-gray-400 font-mono">{prodObj?.barcode || '—'}</span>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="px-6 py-4 text-right">
+                                <span className="text-sm font-black text-red-500">
+                                  -{group.totalQty} {isMulti ? (i18n.language === 'az' ? 'əd' : 'шт') : formatUnit(prodObj?.unit)}
+                                </span>
+                              </td>
+                              <td className="px-6 py-4 text-right font-bold text-gray-600 text-sm">
+                                {isMulti ? (
+                                  <span className="text-xs font-bold text-gray-400">
+                                    {group.items.length} {i18n.language === 'az' ? 'məhsul' : 'товара'}
+                                  </span>
+                                ) : parsed.status === 'refunded' ? (
+                                  <span className="line-through text-gray-400">₼{parsed.unitPrice.toFixed(2)}</span>
                                 ) : (
-                                  <>
-                                    <span className="text-sm font-black text-emerald-600">
-                                      ₼{parsed.totalAmount.toFixed(2)}
+                                  <span>₼{parsed.unitPrice.toFixed(2)}</span>
+                                )}
+                              </td>
+                              <td className="px-6 py-4 text-right">
+                                <div className="flex flex-col items-end">
+                                  {group.isAllRefunded ? (
+                                    <>
+                                      <span className="text-sm font-black line-through text-gray-400">
+                                        ₼{group.totalAmount.toFixed(2)}
+                                      </span>
+                                      <span className="text-[9px] font-black text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded mt-0.5">
+                                        {i18n.language === 'az' ? 'Qaytarılıb (₼0.00)' : 'Возврат (0 ₼)'}
+                                      </span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <span className="text-sm font-black text-emerald-600">
+                                        ₼{group.totalAmount.toFixed(2)}
+                                      </span>
+                                      {group.totalDiscount > 0 && (
+                                        <span className="text-[9px] font-bold text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-100 mt-0.5">
+                                          -{group.totalDiscount.toFixed(2)} ₼
+                                        </span>
+                                      )}
+                                    </>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="px-4 py-4 text-right" onClick={(e) => e.stopPropagation()}>
+                                <div className="flex items-center justify-end gap-1">
+                                  {isMulti && (
+                                    <button
+                                      type="button"
+                                      onClick={() => toggleSaleGroupExpand(group.groupKey)}
+                                      className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                                      title={isExpanded ? (i18n.language === 'az' ? 'Gizlət' : 'Свернуть') : (i18n.language === 'az' ? 'Məhsulları göstər' : 'Показать товары')}
+                                    >
+                                      {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                                    </button>
+                                  )}
+                                  {!group.isAllRefunded && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        if (isMulti) {
+                                          if (!isExpanded) toggleSaleGroupExpand(group.groupKey);
+                                        } else {
+                                          setSaleToReturn(dispatch);
+                                        }
+                                      }}
+                                      className="p-1.5 text-amber-600 hover:text-amber-800 hover:bg-amber-50 rounded-lg transition-colors"
+                                      title={isMulti
+                                        ? (i18n.language === 'az' ? 'Qaytarılacaq məhsulu seçin' : 'Выберите товар для возврата')
+                                        : (i18n.language === 'az' ? 'Məhsulu Qaytar və ya Dəyişdir' : 'Возврат или обмен товара')}
+                                    >
+                                      <RotateCcw className="w-4 h-4" />
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => handlePrintSaleReceipt(group)}
+                                    className="p-1.5 text-gray-500 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors"
+                                    title={i18n.language === 'az' ? 'Çeki çap et (57mm)' : 'Печать чека (57мм)'}
+                                  >
+                                    <Printer className="w-4 h-4" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedSaleDetail(dispatch)}
+                                    className="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                                    title={i18n.language === 'az' ? 'Ətraflı məlumat' : 'Подробнее'}
+                                  >
+                                    <Eye className="w-4 h-4" />
+                                  </button>
+                                  {canDeleteHistory && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeleteDispatch(
+                                        isMulti
+                                          ? { ...dispatch, _groupDispatches: group.items.map(it => it.dispatch) }
+                                          : dispatch
+                                      )}
+                                      className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
+                                      title={isMulti ? (i18n.language === 'az' ? 'Bütün çeki sil' : 'Удалить весь чек') : (t('common.delete') || 'Sil')}
+                                    >
+                                      <Trash2 className="w-4 h-4" />
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+
+                            {isMulti && isExpanded && group.items.map((sub, subIdx) => (
+                              <tr
+                                key={sub.dispatch.id}
+                                onClick={() => setSelectedSaleDetail(sub.dispatch)}
+                                className="bg-slate-50/70 hover:bg-blue-50/40 cursor-pointer transition-colors text-xs"
+                              >
+                                <td className="px-3 py-2.5 text-center" onClick={(e) => e.stopPropagation()}>
+                                  <input
+                                    type="checkbox"
+                                    checked={selectedSaleIds.includes(sub.dispatch.id)}
+                                    onChange={(e) => {
+                                      e.stopPropagation();
+                                      setSelectedSaleIds(prev =>
+                                        prev.includes(sub.dispatch.id)
+                                          ? prev.filter(id => id !== sub.dispatch.id)
+                                          : [...prev, sub.dispatch.id]
+                                      );
+                                    }}
+                                    className="w-3.5 h-3.5 text-blue-600 rounded border-gray-300 cursor-pointer"
+                                  />
+                                </td>
+                                <td className="px-6 py-2.5 text-gray-400 font-mono">
+                                  <span className="inline-flex items-center gap-1.5">
+                                    <CornerDownRight className="w-3.5 h-3.5 text-slate-400" />
+                                    #{subIdx + 1}
+                                  </span>
+                                </td>
+                                <td className="px-6 py-2.5">
+                                  {sub.isGift ? (
+                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+                                      🎁 {i18n.language === 'az' ? 'Hədiyyə' : 'Подарок'}
                                     </span>
-                                    {parsed.discount > 0 && (
-                                      <span className="text-[9px] font-bold text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-100 mt-0.5">
-                                        -{parsed.discount.toFixed(2)} ₼
-                                      </span>
+                                  ) : (
+                                    <span className="text-[10px] font-bold text-slate-500">
+                                      {sub.parsed.status === 'refunded'
+                                        ? (i18n.language === 'az' ? 'Qaytarılıb' : 'Возврат')
+                                        : sub.parsed.status === 'exchanged'
+                                        ? (i18n.language === 'az' ? 'Dəyişdirilib' : 'Обмен')
+                                        : (i18n.language === 'az' ? 'Məhsul' : 'Товар')}
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="px-6 py-2.5">
+                                  <div className="flex flex-col">
+                                    <span className="font-bold text-slate-800">{sub.prodObj?.name || '—'}</span>
+                                    <span className="text-[10px] text-gray-400 font-mono">{sub.prodObj?.barcode || '—'}</span>
+                                  </div>
+                                </td>
+                                <td className="px-6 py-2.5 text-right font-bold text-red-500">
+                                  -{sub.qty} {formatUnit(sub.prodObj?.unit)}
+                                </td>
+                                <td className="px-6 py-2.5 text-right font-semibold text-gray-600">
+                                  ₼{sub.parsed.unitPrice.toFixed(2)}
+                                </td>
+                                <td className="px-6 py-2.5 text-right">
+                                  <span className={`font-bold ${sub.parsed.status === 'refunded' ? 'line-through text-gray-400' : 'text-emerald-600'}`}>
+                                    ₼{sub.parsed.totalAmount.toFixed(2)}
+                                  </span>
+                                </td>
+                                <td className="px-4 py-2.5 text-right" onClick={(e) => e.stopPropagation()}>
+                                  <div className="flex items-center justify-end gap-1">
+                                    {sub.parsed.status !== 'refunded' && sub.parsed.status !== 'exchanged' && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setSaleToReturn(sub.dispatch)}
+                                        className="p-1 text-amber-600 hover:bg-amber-50 rounded transition-colors"
+                                        title={i18n.language === 'az' ? 'Bu məhsulu qaytar/dəyişdir' : 'Возврат/обмен этого товара'}
+                                      >
+                                        <RotateCcw className="w-3.5 h-3.5" />
+                                      </button>
                                     )}
-                                    {parsed.status === 'exchanged' && (
-                                      <span className="text-[9px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded mt-0.5">
-                                        {i18n.language === 'az' ? 'Yeni Məbləğ' : 'Новая сумма'}
-                                      </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => setSelectedSaleDetail(sub.dispatch)}
+                                      className="p-1 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors"
+                                      title={i18n.language === 'az' ? 'Ətraflı' : 'Подробнее'}
+                                    >
+                                      <Eye className="w-3.5 h-3.5" />
+                                    </button>
+                                    {canDeleteHistory && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteDispatch(sub.dispatch)}
+                                        className="p-1 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded transition-colors"
+                                        title={i18n.language === 'az' ? 'Bu sətri sil' : 'Удалить позицию'}
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
                                     )}
-                                  </>
-                                )}
-                              </div>
-                            </td>
-                            <td className="px-4 py-4 text-right" onClick={(e) => e.stopPropagation()}>
-                              <div className="flex items-center justify-end gap-1">
-                                {parsed.status !== 'refunded' && parsed.status !== 'exchanged' && (
-                                  <button
-                                    type="button"
-                                    onClick={() => setSaleToReturn(dispatch)}
-                                    className="p-1.5 text-amber-600 hover:text-amber-800 hover:bg-amber-50 rounded-lg transition-colors"
-                                    title={i18n.language === 'az' ? 'Məhsulu Qaytar və ya Dəyişdir' : i18n.language === 'ru' ? 'Возврат или обмен товара' : 'Return or Exchange'}
-                                  >
-                                    <RotateCcw className="w-4 h-4" />
-                                  </button>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => handlePrintSaleReceipt(dispatch)}
-                                  className="p-1.5 text-gray-500 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors"
-                                  title={i18n.language === 'az' ? 'Çeki çap et (57mm)' : i18n.language === 'ru' ? 'Печать чека (57мм)' : 'Print Receipt (57mm)'}
-                                >
-                                  <Printer className="w-4 h-4" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setSelectedSaleDetail(dispatch)}
-                                  className="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                                  title={i18n.language === 'az' ? 'Ətraflı məlumat' : i18n.language === 'ru' ? 'Подробнее' : 'Details'}
-                                >
-                                  <Eye className="w-4 h-4" />
-                                </button>
-                                {canDeleteHistory && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleDeleteDispatch(dispatch)}
-                                    className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
-                                    title={t('common.delete') || 'Sil'}
-                                  >
-                                    <Trash2 className="w-4 h-4" />
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
+                                  </div>
+                                </td>
+                              </tr>
+                            ))}
+                          </React.Fragment>
                         );
                       })
                     )
@@ -5488,7 +5774,11 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
             : (i18n.language === 'az' ? 'Silinmə yazısını sil' : i18n.language === 'ru' ? 'Удалить запись списания' : 'Delete Dispatch Record')
         }
         message={
-          dispatchToDelete?.reason === 'sale'
+          dispatchToDelete?._groupDispatches?.length > 1
+            ? (i18n.language === 'az'
+              ? `Bu çeki (${dispatchToDelete._groupDispatches.length} məhsul) tam silmək və bütün məhsulların sayını anbara geri qaytarmaq istədiyinizdən əminsiniz?`
+              : `Вы уверены, что хотите полностью удалить этот чек (${dispatchToDelete._groupDispatches.length} поз.) и вернуть товары на склад?`)
+            : dispatchToDelete?.reason === 'sale'
             ? (i18n.language === 'az'
               ? 'Bu satış yazısını silmək və məhsulun sayını anbara geri qaytarmaq istədiyinizdən əminsiniz?'
               : i18n.language === 'ru'
