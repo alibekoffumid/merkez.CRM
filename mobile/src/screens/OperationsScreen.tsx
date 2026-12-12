@@ -6,7 +6,6 @@ import {
   FlatList,
   TouchableOpacity,
   RefreshControl,
-  ActivityIndicator,
   TextInput,
   ScrollView,
   Platform,
@@ -43,6 +42,7 @@ import { WarehousePickerModal } from '../components/WarehousePickerModal';
 import { movementService } from '../services/movementService';
 import { useAuth } from '../context/AuthContext';
 import { DeleteHistoryModal, HistoryItemToDelete } from '../components/DeleteHistoryModal';
+import { ListCardsSkeleton } from '../components/SkeletonLoader';
 import { SaleDetailModal } from '../components/SaleDetailModal';
 import { DailySalesReportModal } from '../components/DailySalesReportModal';
 import { parseSaleNote } from '../utils/saleUtils';
@@ -973,10 +973,9 @@ export const OperationsScreen: React.FC = () => {
 
         {/* Content */}
         {loading ? (
-          <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color="#10B981" />
-            <Text style={styles.loadingText}>Məlumatlar yüklənir...</Text>
-          </View>
+          <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
+            <ListCardsSkeleton variant="history" count={6} />
+          </ScrollView>
         ) : (
           renderCurrentList()
         )}

@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
   Platform,
   Alert,
-  ActivityIndicator,
   Keyboard,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -35,6 +34,7 @@ import { ReportsScreen } from './src/screens/ReportsScreen';
 import { ScannerModal, ScannerMode } from './src/components/ScannerModal';
 import { StaffPinGuardModal } from './src/components/StaffPinGuardModal';
 import { DailySalesReportModal } from './src/components/DailySalesReportModal';
+import { AppBootstrapSkeleton } from './src/components/SkeletonLoader';
 import { Product, POSCartItem } from './src/types';
 import { productService } from './src/services/productService';
 import { scannerSyncService } from './src/services/scannerSyncService';
@@ -98,12 +98,7 @@ function MainApp() {
   const [lastBeamedBarcode, setLastBeamedBarcode] = useState<string | null>(null);
 
   if (loading) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#10B981" />
-        <Text style={styles.loadingText}>Merkez sistemi yüklənir...</Text>
-      </View>
-    );
+    return <AppBootstrapSkeleton />;
   }
 
   if (!session) {

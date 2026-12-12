@@ -602,6 +602,12 @@ export const calculateRentalCashInflowFromDispatches = (dispatches = []) => {
  * Security (RBAC):
  * When currentStaff is provided and role is NOT Admin, cost/purchase prices and profit margins
  * are NEVER queried from Supabase and are stripped from the returned DTO to protect business margins.
+ * @param {any} supabase
+ * @param {string} userId
+ * @param {string | Date} [selectedDateInput]
+ * @param {boolean} [includeHidden=false]
+ * @param {any} [currentStaff=null]
+ * @param {string | null} [warehouseId=null]
  */
 export const fetchDailySalesReportData = async (supabase, userId, selectedDateInput, includeHidden = false, currentStaff = null, warehouseId = null) => {
   if (!supabase || !userId) {

@@ -6,7 +6,6 @@ import {
   ScrollView,
   TouchableOpacity,
   RefreshControl,
-  ActivityIndicator,
   Dimensions,
 } from 'react-native';
 import {
@@ -43,6 +42,7 @@ import {
 } from '../services/openingCashService';
 import { OpeningCashModal } from '../components/OpeningCashModal';
 import { DailySalesReportModal } from '../components/DailySalesReportModal';
+import { ReportsSkeleton } from '../components/SkeletonLoader';
 import {
   parseSaleNote as parseUnifiedSaleNote,
   STORE_EXPENSES_ENABLED,
@@ -918,10 +918,7 @@ export const ReportsScreen: React.FC<{ isActive?: boolean }> = ({ isActive = tru
       </View>
 
       {loading ? (
-        <View style={styles.loadingBox}>
-          <ActivityIndicator size="large" color="#10B981" />
-          <Text style={styles.loadingText}>Hesabat göstəriciləri hesablanır...</Text>
-        </View>
+        <ReportsSkeleton />
       ) : (
         <>
           {/* 3. Sales KPI Cards (for Selected Period) */}

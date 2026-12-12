@@ -4,10 +4,10 @@ import {
   Text,
   StyleSheet,
   FlatList,
+  ScrollView,
   TextInput,
   TouchableOpacity,
   RefreshControl,
-  ActivityIndicator,
   StatusBar,
   Alert,
   Platform,
@@ -43,6 +43,7 @@ import { NewProductModal } from '../components/NewProductModal';
 import { CategoryPickerModal } from '../components/CategoryPickerModal';
 import { LabelPrintModal } from '../components/LabelPrintModal';
 import { RentProductModal } from '../components/RentProductModal';
+import { ListCardsSkeleton } from '../components/SkeletonLoader';
 import { RentalsListModal } from '../components/RentalsListModal';
 import { WarehousePickerModal } from '../components/WarehousePickerModal';
 import { CreditCalculatorModal } from '../components/CreditCalculatorModal';
@@ -517,10 +518,9 @@ export const WarehouseScreen: React.FC<WarehouseScreenProps> = ({
 
         {/* Products List */}
         {loading ? (
-          <View style={styles.loadingWrap}>
-            <ActivityIndicator size="large" color="#10B981" />
-            <Text style={styles.loadingText}>Anbar məlumatları yüklənir...</Text>
-          </View>
+          <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
+            <ListCardsSkeleton variant="product" count={6} />
+          </ScrollView>
         ) : (
           <FlatList
             data={filteredProducts}

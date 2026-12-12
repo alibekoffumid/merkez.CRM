@@ -30,6 +30,7 @@ import { StaffMember, StaffRole } from '../types';
 import { staffService } from '../services/staffService';
 import { getActiveUserId } from '../services/productService';
 import { useAuth } from '../context/AuthContext';
+import { ListCardsSkeleton } from './SkeletonLoader';
 
 interface ManageStaffModalProps {
   visible: boolean;
@@ -254,9 +255,9 @@ export const ManageStaffModal: React.FC<ManageStaffModalProps> = ({ visible, onC
           /* STAFF LIST */
           <View style={{ flex: 1 }}>
             {loading ? (
-              <View style={styles.centerBox}>
-                <ActivityIndicator size="large" color="#2563EB" />
-              </View>
+              <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
+                <ListCardsSkeleton variant="staff" count={5} />
+              </ScrollView>
             ) : (
               <ScrollView style={styles.listContainer} contentContainerStyle={{ paddingBottom: 100 }}>
                 {staffList.length === 0 ? (

@@ -32,6 +32,7 @@ import {
   DEFAULT_PRINTER_CONFIG,
 } from '../services/receiptService';
 import { labelPrintService } from '../services/labelPrintService';
+import { ListCardsSkeleton } from './SkeletonLoader';
 
 interface PrinterSettingsModalProps {
   visible: boolean;
@@ -139,9 +140,9 @@ export const PrinterSettingsModal: React.FC<PrinterSettingsModalProps> = ({
           </View>
 
           {loading ? (
-            <View style={styles.loadingBox}>
-              <ActivityIndicator size="large" color="#10B981" />
-            </View>
+            <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+              <ListCardsSkeleton variant="form" />
+            </ScrollView>
           ) : (
             <ScrollView style={styles.content} contentContainerStyle={styles.contentInner}>
               {/* Connection Box */}

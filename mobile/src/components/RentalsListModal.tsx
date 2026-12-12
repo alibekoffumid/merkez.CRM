@@ -5,9 +5,9 @@ import {
   StyleSheet,
   Modal,
   FlatList,
+  ScrollView,
   TextInput,
   TouchableOpacity,
-  ActivityIndicator,
   Alert,
   Linking,
   Image,
@@ -34,6 +34,7 @@ import {
 import { WarehouseRental } from '../types';
 import { rentalService } from '../services/rentalService';
 import { ReturnRentalModal } from './ReturnRentalModal';
+import { ListCardsSkeleton } from './SkeletonLoader';
 
 const { width } = Dimensions.get('window');
 
@@ -350,10 +351,9 @@ export const RentalsListModal: React.FC<RentalsListModalProps> = ({
 
           {/* List */}
           {loading ? (
-            <View style={styles.loadingWrap}>
-              <ActivityIndicator size="large" color="#4F46E5" />
-              <Text style={styles.loadingText}>Yüklənir...</Text>
-            </View>
+            <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
+              <ListCardsSkeleton variant="rental" count={5} />
+            </ScrollView>
           ) : (
             <FlatList
               data={filteredRentals}

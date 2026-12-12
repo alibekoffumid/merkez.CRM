@@ -42,6 +42,7 @@ import { getActiveUserId } from '../services/productService';
 import { getLocalDateStr, openingCashService } from '../services/openingCashService';
 import { DateRangePickerModal } from './DateRangePickerModal';
 import { OpeningCashModal } from './OpeningCashModal';
+import { ZReportSkeleton } from './SkeletonLoader';
 import {
   exportDailyZReportXlsx,
   fetchMobileDailyZReportData,
@@ -549,10 +550,9 @@ export const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
 
         {/* Body Content */}
         {loading || !reportData ? (
-          <View style={styles.centerBox}>
-            <ActivityIndicator size="large" color="#2563EB" />
-            <Text style={styles.loadingText}>Z-Hesabat məlumatları hazırlanır...</Text>
-          </View>
+          <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
+            <ZReportSkeleton />
+          </ScrollView>
         ) : (
           <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
             {/* Metadata Info Strip */}

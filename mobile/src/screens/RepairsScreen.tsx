@@ -34,6 +34,7 @@ import {
 import { WarehouseRepair, WarehouseMaster } from '../types';
 import { repairService } from '../services/repairService';
 import { productService } from '../services/productService';
+import { ListCardsSkeleton } from '../components/SkeletonLoader';
 
 export const RepairsScreen: React.FC = () => {
   const [repairs, setRepairs] = useState<WarehouseRepair[]>([]);
@@ -478,10 +479,9 @@ export const RepairsScreen: React.FC = () => {
 
       {/* Main Content Area */}
       {loading ? (
-        <View style={styles.centerContainer}>
-          <ActivityIndicator size="large" color="#10B981" />
-          <Text style={styles.loadingText}>Məlumatlar yüklənir...</Text>
-        </View>
+        <ScrollView style={styles.scrollContainer} showsVerticalScrollIndicator={false}>
+          <ListCardsSkeleton variant="repair" count={5} withKpiHeader />
+        </ScrollView>
       ) : selectedMaster === null ? (
         /* ========================================================================= */
         /* 1. MASTERS CARDS VIEW (DEFAULT)                                           */
