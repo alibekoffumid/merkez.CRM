@@ -29,6 +29,7 @@ import { toast } from 'react-hot-toast';
 import { rentalService } from '../../services/rentalService';
 import ReturnRentalModal from './ReturnRentalModal';
 import RentalAgreementPrint from './RentalAgreementPrint';
+import WebShimmerSkeleton from '../../components/Common/WebShimmerSkeleton';
 
 const WarehouseRentals = ({ warehouseId }) => {
   const { t, i18n } = useTranslation();
@@ -251,10 +252,7 @@ const WarehouseRentals = ({ warehouseId }) => {
       {/* 3. Rentals Table / List */}
       <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 overflow-hidden shadow-sm">
         {loading ? (
-          <div className="flex flex-col items-center justify-center py-16 text-gray-400">
-            <RefreshCw className="w-8 h-8 animate-spin text-indigo-500 mb-2" />
-            <p className="text-xs font-bold uppercase tracking-wider">{i18n.language === 'az' ? 'İcarələr yüklənir...' : 'Загрузка аренд...'}</p>
-          </div>
+          <WebShimmerSkeleton variant="table" rows={6} cols={5} />
         ) : filteredRentals.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 text-gray-400">
             <KeyRound className="w-12 h-12 text-gray-300 dark:text-gray-600 mb-3 stroke-[1.5]" />

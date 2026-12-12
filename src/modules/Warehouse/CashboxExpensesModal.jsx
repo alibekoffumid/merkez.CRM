@@ -35,6 +35,7 @@ import ModalPortal from '../../components/Common/ModalPortal';
 import Dropdown from '../../components/Common/Dropdown';
 import DatePicker from '../../components/Common/DatePicker';
 import AnimatedNumber from '../../components/Common/AnimatedNumber';
+import WebShimmerSkeleton from '../../components/Common/WebShimmerSkeleton';
 import { supabase } from '../../supabaseClient';
 import { useUser } from '../../core/UserContext';
 import { toast } from 'react-hot-toast';
@@ -940,10 +941,7 @@ const CashboxExpensesModal = ({ isOpen, onClose, warehouseId, warehouseName }) =
                 {/* Operations List */}
                 <div className="flex-1 overflow-y-auto space-y-2 pr-1 custom-scrollbar">
                   {loading ? (
-                    <div className="flex flex-col items-center justify-center py-16 text-gray-400 gap-2">
-                      <RefreshCw className="w-6 h-6 animate-spin text-orange-600" />
-                      <span className="text-xs font-bold">{i18n.language === 'az' ? 'Xərclər yüklənir...' : 'Загрузка...'}</span>
-                    </div>
+                    <WebShimmerSkeleton variant="cards" rows={5} />
                   ) : filteredExpenses.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-16 text-center text-gray-400 gap-2">
                       <div className="w-12 h-12 rounded-2xl bg-gray-50 flex items-center justify-center text-gray-300">

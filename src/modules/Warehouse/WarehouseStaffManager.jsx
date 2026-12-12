@@ -15,6 +15,7 @@ import Dropdown from '../../components/Common/Dropdown';
 import StaffSalaryModal from './StaffSalaryModal';
 import RolePermissionsPanel from './RolePermissionsPanel';
 import StaffPermissionsOverrideModal from './StaffPermissionsOverrideModal';
+import WebShimmerSkeleton from '../../components/Common/WebShimmerSkeleton';
 
 const AVATAR_GRADIENTS = [
   'from-blue-600 to-indigo-600',
@@ -448,9 +449,8 @@ const WarehouseStaffManager = () => {
             }}
           />
         ) : loading ? (
-          <div className="flex-1 flex flex-col items-center justify-center text-gray-400">
-            <Loader2 className="w-8 h-8 animate-spin mb-4 text-merkez-blue" />
-            <p className="font-bold uppercase tracking-widest text-[10px]">{t('common.loading')}</p>
+          <div className="flex-1 overflow-y-auto p-4 sm:p-5 bg-gray-50/30">
+            <WebShimmerSkeleton variant="grid" rows={8} />
           </div>
         ) : filteredStaff.length === 0 ? (
           <div className="flex-1 flex flex-col items-center justify-center text-gray-400 gap-3">

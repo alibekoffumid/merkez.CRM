@@ -13,6 +13,7 @@ import ModalPortal from '../../components/Common/ModalPortal';
 import * as XLSX from 'xlsx';
 import ExcelJS from 'exceljs';
 import { Parser } from 'hot-formula-parser';
+import WebShimmerSkeleton from '../../components/Common/WebShimmerSkeleton';
 
 const WarehouseFiles = () => {
   const { t, i18n } = useTranslation();
@@ -1012,10 +1013,7 @@ const WarehouseFiles = () => {
       {/* Content List */}
       <div className="flex-1 overflow-auto bg-gray-50/30 p-4 md:p-6 custom-scrollbar">
         {loading ? (
-          <div className="flex flex-col items-center justify-center h-full text-gray-400">
-            <Loader2 className="w-8 h-8 animate-spin mb-4 text-merkez-blue" />
-            <p className="font-bold uppercase tracking-widest text-[10px]">{t('common.loading')}</p>
-          </div>
+          <WebShimmerSkeleton variant="grid" rows={8} />
         ) : (
           <div className="flex flex-col gap-4 max-w-full">
             {currentFolder && (
@@ -1367,9 +1365,8 @@ const WarehouseFiles = () => {
               {/* Spreadsheet Content Area */}
               <div className="flex-1 overflow-auto bg-slate-100/60 relative custom-scrollbar">
                 {previewLoading ? (
-                  <div className="flex flex-col items-center justify-center h-full text-gray-400 absolute inset-0 bg-white/80 backdrop-blur-xs">
-                    <Loader2 className="w-9 h-9 animate-spin mb-3 text-emerald-600" />
-                    <p className="font-bold uppercase tracking-widest text-xs text-gray-500">{t('common.loading')}</p>
+                  <div className="p-4 bg-white h-full">
+                    <WebShimmerSkeleton variant="table" rows={8} cols={6} />
                   </div>
                 ) : activeSheetData ? (
                   <div className="inline-block min-w-full align-top bg-white p-2">

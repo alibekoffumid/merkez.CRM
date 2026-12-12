@@ -11,6 +11,7 @@ import toast from 'react-hot-toast';
 import QuickAddCustomerModal from '../Warehouse/QuickAddCustomerModal';
 import { useUser } from '../../core/UserContext';
 import ConfirmModal from '../../components/Common/ConfirmModal';
+import WebShimmerSkeleton from '../../components/Common/WebShimmerSkeleton';
 
 const DebtBook = () => {
   const { t, i18n } = useTranslation();
@@ -373,10 +374,7 @@ const DebtBook = () => {
       {/* Main Customers List */}
       <div className="bg-white rounded-[2.5rem] shadow-sm border border-gray-100 overflow-hidden min-h-[400px] flex flex-col">
         {loading ? (
-          <div className="flex-1 flex flex-col items-center justify-center text-gray-400">
-            <RefreshCw className="w-10 h-10 animate-spin mb-4 text-rose-500" />
-            <p className="font-bold uppercase tracking-widest text-xs">{t('common.loading') || 'Yüklənir...'}</p>
-          </div>
+          <WebShimmerSkeleton variant="table" rows={7} cols={5} />
         ) : filteredCustomers.length === 0 ? (
           <div className="flex-1 flex flex-col items-center justify-center text-gray-400 p-12">
             <Users className="w-16 h-16 mb-4 opacity-10" />
@@ -563,10 +561,7 @@ const DebtBook = () => {
             {/* Drawer Content */}
             <div className="flex-1 overflow-y-auto p-6 space-y-4">
               {historyLoading ? (
-                <div className="h-48 flex flex-col items-center justify-center text-gray-400">
-                  <RefreshCw className="w-8 h-8 animate-spin mb-2 text-rose-500" />
-                  <p className="text-xs font-bold uppercase tracking-widest">Təfərrüatlar yüklənir...</p>
-                </div>
+                <WebShimmerSkeleton variant="timeline" rows={4} />
               ) : historyLogs.length === 0 ? (
                 <div className="h-48 flex flex-col items-center justify-center text-gray-400 border-2 border-dashed border-gray-100 rounded-xl">
                   <FileText className="w-12 h-12 mb-2 opacity-15" />

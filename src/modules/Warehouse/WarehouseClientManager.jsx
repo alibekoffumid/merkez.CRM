@@ -13,6 +13,7 @@ import ModalPortal from '../../components/Common/ModalPortal';
 import WarehouseCreditManager from './WarehouseCreditManager';
 import { syncCreditSales } from './creditSyncService';
 import CustomerDetailModal from './CustomerDetailModal';
+import WebShimmerSkeleton from '../../components/Common/WebShimmerSkeleton';
 
 const WarehouseClientManager = () => {
   const { t, i18n } = useTranslation();
@@ -371,10 +372,7 @@ const WarehouseClientManager = () => {
       {/* Main Content List */}
       <div className="w-full flex-1 min-h-0 overflow-y-auto overflow-x-auto custom-scrollbar">
         {loading ? (
-          <div className="h-64 flex flex-col items-center justify-center text-gray-400">
-            <Loader2 className="w-8 h-8 animate-spin mb-3 text-merkez-blue" />
-            <p className="text-xs font-bold uppercase tracking-widest">{t('common.loading')}</p>
-          </div>
+          <WebShimmerSkeleton variant="table" rows={7} cols={5} />
         ) : filteredClients.length === 0 ? (
           <div className="h-64 flex flex-col items-center justify-center text-gray-400 gap-3 border-2 border-dashed border-gray-100 rounded-lg">
             <Users className="w-10 h-10 text-gray-200" />

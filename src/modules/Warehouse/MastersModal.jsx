@@ -6,6 +6,7 @@ import { useUser } from '../../core/UserContext';
 import { toast } from 'react-hot-toast';
 import ModalPortal from '../../components/Common/ModalPortal';
 import ConfirmModal from '../../components/Common/ConfirmModal';
+import WebShimmerSkeleton from '../../components/Common/WebShimmerSkeleton';
 
 const MastersModal = ({ isOpen, onClose }) => {
   const { t, i18n } = useTranslation();
@@ -281,9 +282,7 @@ const MastersModal = ({ isOpen, onClose }) => {
 
           <div className="flex-1 overflow-y-auto p-4 md:p-6 bg-gray-50/30">
             {loading ? (
-              <div className="flex items-center justify-center py-12">
-                <RefreshCw className="w-8 h-8 text-orange-500 animate-spin" />
-              </div>
+              <WebShimmerSkeleton variant="cards" rows={4} />
             ) : masters.length === 0 ? (
               <div className="text-center py-12">
                 <p className="text-gray-500 font-bold">{i18n.language === 'az' ? 'Usta tapılmadı' : 'Мастера не найдены'}</p>

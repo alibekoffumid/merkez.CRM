@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import ModalPortal from '../Common/ModalPortal';
 import DatePicker from '../Common/DatePicker';
+import WebShimmerSkeleton from '../Common/WebShimmerSkeleton';
 import { 
   Printer, 
   Download, 
@@ -867,36 +868,7 @@ const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
           {/* Modal Content Body */}
           <div className="flex-1 overflow-y-auto p-5 sm:p-6 bg-slate-50/70 custom-scrollbar">
             {loading ? (
-              <div className="space-y-5 animate-pulse">
-                <div className="bg-white p-4 rounded-2xl border border-gray-100 flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-slate-200" />
-                    <div className="space-y-2">
-                      <div className="h-3.5 w-44 bg-slate-200 rounded" />
-                      <div className="h-2.5 w-28 bg-slate-100 rounded" />
-                    </div>
-                  </div>
-                  <div className="h-8 w-36 bg-slate-100 rounded-xl" />
-                </div>
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                  {[0, 1, 2, 3].map((i) => (
-                    <div key={i} className="bg-white p-4 rounded-2xl border border-gray-100 space-y-3">
-                      <div className="h-3 w-24 bg-slate-200 rounded" />
-                      <div className="h-7 w-28 bg-slate-200 rounded-lg" />
-                      <div className="h-2.5 w-20 bg-slate-100 rounded" />
-                    </div>
-                  ))}
-                </div>
-                <div className="bg-white p-5 rounded-2xl border border-gray-100 space-y-3">
-                  <div className="h-4 w-48 bg-slate-200 rounded mb-4" />
-                  {[0, 1, 2, 3, 4].map((i) => (
-                    <div key={i} className="flex items-center justify-between py-2 border-b border-slate-50">
-                      <div className="h-3.5 w-1/2 bg-slate-200 rounded" />
-                      <div className="h-3.5 w-24 bg-slate-100 rounded" />
-                    </div>
-                  ))}
-                </div>
-              </div>
+              <WebShimmerSkeleton variant="reports" />
             ) : !reportData ? (
               <div className="text-center py-20">
                 <p className="text-gray-500 font-bold">Məlumat tapılmadı</p>

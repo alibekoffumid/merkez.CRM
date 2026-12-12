@@ -85,14 +85,14 @@
   .shimmer-element {
     background: linear-gradient(
       90deg,
-      #f1f5f9 0%,
-      #e2e8f0 25%,
-      #f8fafc 50%,
-      #e2e8f0 75%,
-      #f1f5f9 100%
+      #e2e8f0 0%,
+      #f1f5f9 25%,
+      #ffffff 50%,
+      #f1f5f9 75%,
+      #e2e8f0 100%
     );
     background-size: 200% 100%;
-    animation: shimmer 1.5s infinite linear;
+    animation: shimmer 1.4s infinite linear;
   }
 
   /* Premium Emerald-Teal Gradient Button */

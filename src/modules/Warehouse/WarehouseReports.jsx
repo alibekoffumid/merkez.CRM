@@ -18,6 +18,7 @@ import { toast } from 'react-hot-toast';
 import WarehouseEfficiencyCharts from './WarehouseEfficiencyCharts';
 import { formatUnitName } from './SaleDetailModal';
 import { dedupeRowsById } from '../../services/warehouseLocalBackup';
+import WebShimmerSkeleton from '../../components/Common/WebShimmerSkeleton';
 
 const WarehouseReports = ({
   warehouseId,
@@ -306,11 +307,7 @@ const WarehouseReports = ({
   };
 
   if (loading) {
-    return (
-      <div className="flex-1 bg-white rounded-lg shadow-sm border border-gray-100 p-12 flex items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-merkez-blue" />
-      </div>
-    );
+    return <WebShimmerSkeleton variant="reports" />;
   }
 
   const lowStockItems = getFilteredLowStockList();

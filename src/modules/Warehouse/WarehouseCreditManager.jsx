@@ -9,6 +9,7 @@ import {
 import { toast } from 'react-hot-toast';
 import ModalPortal from '../../components/Common/ModalPortal';
 import { syncCreditSales } from './creditSyncService';
+import WebShimmerSkeleton from '../../components/Common/WebShimmerSkeleton';
 
 const WarehouseCreditManager = ({ searchTerm = '', onViewCustomer }) => {
   const { t, i18n } = useTranslation();
@@ -393,10 +394,7 @@ const WarehouseCreditManager = ({ searchTerm = '', onViewCustomer }) => {
       {/* Credits List */}
       <div className="w-full flex-1 min-h-0 overflow-y-auto overflow-x-auto custom-scrollbar">
         {loading ? (
-          <div className="h-64 flex flex-col items-center justify-center text-gray-400">
-            <Loader2 className="w-8 h-8 animate-spin mb-3 text-merkez-blue" />
-            <p className="text-xs font-bold uppercase tracking-widest">{t('common.loading')}</p>
-          </div>
+          <WebShimmerSkeleton variant="table" rows={7} cols={6} />
         ) : filteredCredits.length === 0 ? (
           <div className="h-64 flex flex-col items-center justify-center text-gray-400 gap-3 border-2 border-dashed border-gray-100 rounded-lg">
             <FileText className="w-10 h-10 text-gray-200" />
@@ -502,10 +500,7 @@ const WarehouseCreditManager = ({ searchTerm = '', onViewCustomer }) => {
               {/* Installments List */}
               <div className="flex-1 p-6 overflow-y-auto min-h-[300px]">
                 {installmentsLoading ? (
-                  <div className="h-64 flex flex-col items-center justify-center text-gray-400">
-                    <Loader2 className="w-8 h-8 animate-spin mb-3 text-merkez-blue" />
-                    <p className="text-xs font-bold uppercase tracking-widest">{t('common.loading')}</p>
-                  </div>
+                  <WebShimmerSkeleton variant="table" rows={5} cols={5} />
                 ) : (
                   <table className="w-full text-left border-collapse">
                     <thead>

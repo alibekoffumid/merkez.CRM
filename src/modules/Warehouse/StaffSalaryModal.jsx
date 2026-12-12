@@ -5,6 +5,7 @@ import { X, Loader2, Plus, Minus, DollarSign, History, Trash2 } from 'lucide-rea
 import { toast } from 'react-hot-toast';
 import ModalPortal from '../../components/Common/ModalPortal';
 import Dropdown from '../../components/Common/Dropdown';
+import WebShimmerSkeleton from '../../components/Common/WebShimmerSkeleton';
 
 const StaffSalaryModal = ({ isOpen, onClose, staff, onUpdate }) => {
   const { t, i18n } = useTranslation();
@@ -214,10 +215,7 @@ const StaffSalaryModal = ({ isOpen, onClose, staff, onUpdate }) => {
               </div>
               <div className="p-0 overflow-y-auto max-h-[350px]">
                 {loading ? (
-                  <div className="p-8 flex flex-col items-center justify-center text-gray-400">
-                    <Loader2 className="w-6 h-6 animate-spin mb-2 text-merkez-blue" />
-                    <p className="text-xs font-bold uppercase">{t('common.loading')}</p>
-                  </div>
+                  <WebShimmerSkeleton variant="table" rows={5} cols={4} />
                 ) : transactions.length === 0 ? (
                   <div className="p-8 text-center text-gray-400 text-sm font-medium">
                     {i18n.language === 'az' ? 'Heç bir əməliyyat tapılmadı' : 'Операции не найдены'}

@@ -33,6 +33,7 @@ import SendToRepairModal from './SendToRepairModal';
 import MastersModal from './MastersModal';
 import ConfirmModal from '../../components/Common/ConfirmModal';
 import ModalPortal from '../../components/Common/ModalPortal';
+import WebShimmerSkeleton from '../../components/Common/WebShimmerSkeleton';
 
 const WarehouseRepairs = ({ activeTab }) => {
   const { t, i18n } = useTranslation();
@@ -610,11 +611,8 @@ const WarehouseRepairs = ({ activeTab }) => {
       {/* Main Content Area */}
       <div className="flex-1 bg-gray-50/50 rounded-xl p-3 sm:p-4 lg:p-5 flex flex-col min-h-0 overflow-hidden">
         {loading ? (
-          <div className="flex flex-col items-center justify-center h-full text-center p-12">
-            <RefreshCw className="w-8 h-8 text-emerald-600 animate-spin mb-3" />
-            <p className="text-sm font-bold text-gray-500">
-              {i18n.language === 'az' ? 'Məlumatlar yüklənir...' : 'Загрузка данных...'}
-            </p>
+          <div className="flex-1 overflow-y-auto custom-scrollbar">
+            <WebShimmerSkeleton variant="grid" rows={6} withKpi />
           </div>
         ) : selectedMaster === null ? (
           /* ========================================================================= */

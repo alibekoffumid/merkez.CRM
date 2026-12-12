@@ -18,6 +18,7 @@ import {
   RefreshCw,
   Copy
 } from 'lucide-react';
+import WebShimmerSkeleton from '../../components/Common/WebShimmerSkeleton';
 import { toast } from 'react-hot-toast';
 import Dropdown from '../../components/Common/Dropdown';
 
@@ -463,8 +464,8 @@ const WarehouseStocktake = ({ warehouseId, warehouses, isRestaurantActive = fals
 
   if (loading && view === 'list') {
     return (
-      <div className="flex-1 bg-white rounded-lg shadow-sm border border-gray-100 p-12 flex items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-merkez-blue" />
+      <div className="flex-1 bg-white rounded-lg shadow-sm border border-gray-100 overflow-hidden">
+        <WebShimmerSkeleton variant="table" rows={7} cols={5} />
       </div>
     );
   }

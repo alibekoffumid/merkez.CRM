@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import ModalPortal from '../../components/Common/ModalPortal';
+import WebShimmerSkeleton from '../../components/Common/WebShimmerSkeleton';
 
 const CustomerDetailModal = ({ 
   isOpen, 
@@ -282,10 +283,7 @@ const CustomerDetailModal = ({
           {/* Modal Body */}
           <div className="flex-1 min-h-0 overflow-y-auto p-5 sm:p-6 custom-scrollbar bg-white">
             {loading ? (
-              <div className="h-48 flex flex-col items-center justify-center text-gray-400">
-                <Loader2 className="w-7 h-7 animate-spin mb-2 text-merkez-blue" />
-                <p className="text-xs font-bold uppercase tracking-wider">{t('common.loading')}</p>
-              </div>
+              <WebShimmerSkeleton variant="cards" rows={4} />
             ) : activeTab === 'overview' ? (
               <div className="space-y-4">
                 {/* Contact and Identity Details */}
