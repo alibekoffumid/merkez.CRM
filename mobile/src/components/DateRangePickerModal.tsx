@@ -135,8 +135,13 @@ export const DateRangePickerModal: React.FC<DateRangePickerModalProps> = ({
   for (let d = 1; d <= daysInMonth; d++) cells.push(d);
   while (cells.length % 7 !== 0) cells.push(null);
 
+  const weeks: (number | null)[][] = [];
+  for (let i = 0; i < cells.length; i += 7) {
+    weeks.push(cells.slice(i, i + 7));
+  }
+
   return (
-    <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
+    <Modal visible={visible} animationType="fade" transparent statusBarTranslucent onRequestClose={onClose}>
       <View style={styles.overlay}>
         <View style={styles.card}>
           {/* Header matching ReportsScreen dark header accent */}
@@ -202,47 +207,52 @@ export const DateRangePickerModal: React.FC<DateRangePickerModalProps> = ({
 
           {/* Days Grid */}
           <View style={styles.grid}>
-            {cells.map((day, idx) => {
-              if (!day) {
-                return <View key={`empty-${idx}`} style={styles.dayCell} />;
-              }
+            {weeks.map((week, wIdx) => (
+              <View key={`week-${wIdx}`} style={styles.weekRow}>
+                {week.map((day, idx) => {
+                  if (!day) {
+                    return <View key={`empty-${wIdx}-${idx}`} style={styles.daySlot} />;
+                  }
 
-              const cellDate = new Date(year, monthIndex, day, 0, 0, 0, 0);
-              const cellTime = cellDate.getTime();
-              const isStart = startTime !== null && startTime === cellTime;
-              const isEnd = endTime !== null && endTime === cellTime;
-              const isInRange =
-                startTime !== null &&
-                endTime !== null &&
-                cellTime > startTime &&
-                cellTime < endTime;
-              const isToday =
-                `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}` === todayStr;
+                  const cellDate = new Date(year, monthIndex, day, 0, 0, 0, 0);
+                  const cellTime = cellDate.getTime();
+                  const isStart = startTime !== null && startTime === cellTime;
+                  const isEnd = endTime !== null && endTime === cellTime;
+                  const isInRange =
+                    startTime !== null &&
+                    endTime !== null &&
+                    cellTime > startTime &&
+                    cellTime < endTime;
+                  const isToday =
+                    `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}` === todayStr;
 
-              return (
-                <TouchableOpacity
-                  key={`day-${day}`}
-                  style={[
-                    styles.dayCell,
-                    isInRange && styles.dayCellInRange,
-                    (isStart || isEnd) && styles.dayCellSelected,
-                    !isStart && !isEnd && isToday && styles.dayCellToday,
-                  ]}
-                  onPress={() => handleDayPress(day)}
-                  activeOpacity={0.75}
-                >
-                  <Text
-                    style={[
-                      styles.dayText,
-                      isInRange && styles.dayTextInRange,
-                      (isStart || isEnd) && styles.dayTextSelected,
-                    ]}
-                  >
-                    {day}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
+                  return (
+                    <View key={`day-${day}`} style={styles.daySlot}>
+                      <TouchableOpacity
+                        style={[
+                          styles.dayCell,
+                          isInRange && styles.dayCellInRange,
+                          (isStart || isEnd) && styles.dayCellSelected,
+                          !isStart && !isEnd && isToday && styles.dayCellToday,
+                        ]}
+                        onPress={() => handleDayPress(day)}
+                        activeOpacity={0.75}
+                      >
+                        <Text
+                          style={[
+                            styles.dayText,
+                            isInRange && styles.dayTextInRange,
+                            (isStart || isEnd) && styles.dayTextSelected,
+                          ]}
+                        >
+                          {day}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  );
+                })}
+              </View>
+            ))}
           </View>
 
           {/* Footer Buttons */}
@@ -414,13 +424,21 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
     paddingHorizontal: 12,
+    gap: 4,
+  },
+  weekRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  daySlot: {
+    flex: 1,
+    height: 44,
+    padding: 2,
   },
   dayCell: {
-    width: '14.2857%',
-    aspectRatio: 1,
+    flex: 1,
+    width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 10,
@@ -430,16 +448,19 @@ const styles = StyleSheet.create({
   },
   dayCellInRange: {
     backgroundColor: '#DBEAFE',
-    borderRadius: 4,
+    borderRadius: 8,
   },
   dayCellToday: {
     borderWidth: 1.5,
     borderColor: '#10B981',
   },
   dayText: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '700',
     color: '#1F2937',
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   dayTextInRange: {
     color: '#1D4ED8',

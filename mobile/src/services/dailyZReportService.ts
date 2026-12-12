@@ -246,154 +246,162 @@ export async function fetchMobileDailyZReportData(params: {
   const startOfDay = new Date(y, (m || 1) - 1, d || 1, 0, 0, 0, 0);
   const endOfDay = new Date(y, (m || 1) - 1, d || 1, 23, 59, 59, 999);
 
-  // 1. Warehouse metadata
-  let warehouseName = '';
-  let warehouseAddress = '';
-  if (warehouseId && warehouseId !== 'ALL') {
-    try {
-      const { data: wh } = await supabase
-        .from('warehouses')
-        .select('name, address')
-        .eq('id', warehouseId)
-        .maybeSingle();
-      if (wh) {
-        warehouseName = wh.name || '';
-        warehouseAddress = wh.address || '';
-      }
-    } catch {
-      // ignore
-    }
-  }
-
-  // 2. Fetch products (STRICT: do NOT select purchase_price when !canViewCostPrices)
   const productSelectFields = canViewCostPrices
     ? 'id, name, barcode, purchase_price, price, category_id, unit, warehouse_id'
     : 'id, name, barcode, price, category_id, unit, warehouse_id';
 
-  const allProducts: any[] = [];
-  let pFrom = 0;
-  const pStep = 1000;
-  let pHasMore = true;
-  while (pHasMore) {
-    const { data: pChunk, error: pErr } = await supabase
-      .from('products')
-      .select(productSelectFields)
-      .eq('user_id', userId)
-      .range(pFrom, pFrom + pStep - 1);
-    if (pErr || !pChunk || pChunk.length === 0) break;
-    allProducts.push(...pChunk);
-    if (pChunk.length < pStep) pHasMore = false;
-    else pFrom += pStep;
-  }
+  const startIso = startOfDay.toISOString();
+  const endIso = endOfDay.toISOString();
 
-  const productsMap = new Map<string, any>();
-  allProducts.forEach((p) => {
-    if (p.id) productsMap.set(p.id, p);
-    if (p.barcode) productsMap.set(String(p.barcode).trim(), p);
-  });
+  // Execute all independent Supabase queries in parallel (no full-table products scan)
+  const warehousePromise =
+    warehouseId && warehouseId !== 'ALL'
+      ? supabase
+          .from('warehouses')
+          .select('name, address')
+          .eq('id', warehouseId)
+          .maybeSingle()
+          .then((res) => res.data, () => null)
+      : Promise.resolve(null);
 
-  // 3. Categories
-  const categoriesMap = new Map<string, string>();
-  try {
-    const { data: cats } = await supabase
-      .from('categories')
-      .select('id, name')
-      .eq('user_id', userId);
-    (cats || []).forEach((c: any) => {
-      if (c.id) categoriesMap.set(c.id, c.name);
-    });
-  } catch {
-    // ignore
-  }
+  const categoriesPromise = supabase
+    .from('categories')
+    .select('id, name')
+    .eq('user_id', userId)
+    .then((res) => res.data || [], () => []);
 
-  // 4. Fetch stock_dispatches for selected day
-  const allDayDispatches: any[] = [];
-  let dFrom = 0;
-  const dStep = 1000;
-  let dHasMore = true;
-  while (dHasMore) {
-    let q = supabase
-      .from('stock_dispatches')
-      .select(`id, product_id, quantity, issued_at, notes, created_at, reason, warehouse_id, total_amount, products(${productSelectFields})`)
-      .eq('user_id', userId)
-      .or(
-        `and(created_at.gte.${startOfDay.toISOString()},created_at.lte.${endOfDay.toISOString()}),and(issued_at.gte.${startOfDay.toISOString()},issued_at.lte.${endOfDay.toISOString()})`
-      )
-      .order('created_at', { ascending: true })
-      .range(dFrom, dFrom + dStep - 1);
-
-    if (warehouseId && warehouseId !== 'ALL') {
-      q = q.eq('warehouse_id', warehouseId);
-    }
-
-    let { data: dChunk, error: dErr } = await q;
-    if (dErr) {
-      let fbQ = supabase
+  const dispatchesPromise = (async () => {
+    const rows: any[] = [];
+    let dFrom = 0;
+    const dStep = 1000;
+    let dHasMore = true;
+    while (dHasMore) {
+      let q = supabase
         .from('stock_dispatches')
-        .select(`id, product_id, quantity, issued_at, notes, created_at, reason, warehouse_id, products(${productSelectFields})`)
+        .select(`id, product_id, quantity, issued_at, notes, created_at, reason, warehouse_id, total_amount, products(${productSelectFields})`)
         .eq('user_id', userId)
-        .gte('created_at', startOfDay.toISOString())
-        .lte('created_at', endOfDay.toISOString())
+        .or(
+          `and(created_at.gte.${startIso},created_at.lte.${endIso}),and(issued_at.gte.${startIso},issued_at.lte.${endIso})`
+        )
         .order('created_at', { ascending: true })
         .range(dFrom, dFrom + dStep - 1);
-      if (warehouseId && warehouseId !== 'ALL') {
-        fbQ = fbQ.eq('warehouse_id', warehouseId);
-      }
-      const fb = await fbQ;
-      dChunk = fb.data as any;
-      dErr = fb.error;
-    }
 
-    if (dErr || !dChunk || dChunk.length === 0) break;
-    allDayDispatches.push(...dChunk);
-    if (dChunk.length < dStep) dHasMore = false;
-    else dFrom += dStep;
+      if (warehouseId && warehouseId !== 'ALL') {
+        q = q.eq('warehouse_id', warehouseId);
+      }
+
+      let { data: dChunk, error: dErr } = await q;
+      if (dErr) {
+        let fbQ = supabase
+          .from('stock_dispatches')
+          .select(`id, product_id, quantity, issued_at, notes, created_at, reason, warehouse_id, products(${productSelectFields})`)
+          .eq('user_id', userId)
+          .gte('created_at', startIso)
+          .lte('created_at', endIso)
+          .order('created_at', { ascending: true })
+          .range(dFrom, dFrom + dStep - 1);
+        if (warehouseId && warehouseId !== 'ALL') {
+          fbQ = fbQ.eq('warehouse_id', warehouseId);
+        }
+        const fb = await fbQ;
+        dChunk = fb.data as any;
+        dErr = fb.error;
+      }
+
+      if (dErr || !dChunk || dChunk.length === 0) break;
+      rows.push(...dChunk);
+      if (dChunk.length < dStep) dHasMore = false;
+      else dFrom += dStep;
+    }
+    return rows;
+  })();
+
+  const expensesPromise = supabase
+    .from('business_expenses')
+    .select('category, amount, description, expense_date, created_at')
+    .eq('user_id', userId)
+    .or(
+      `expense_date.eq.${dateStr},and(created_at.gte.${startIso},created_at.lte.${endIso})`
+    )
+    .then((res) => res.data || [], () => []);
+
+  const openingCashPromise =
+    warehouseId && warehouseId !== 'ALL'
+      ? openingCashService.getOpeningCash(warehouseId, dateStr).catch(() => null)
+      : Promise.resolve(null);
+
+  const [whData, catsData, allDayDispatches, bExpData, ocData] = await Promise.all([
+    warehousePromise,
+    categoriesPromise,
+    dispatchesPromise,
+    expensesPromise,
+    openingCashPromise,
+  ]);
+
+  const warehouseName = whData?.name || '';
+  const warehouseAddress = whData?.address || '';
+
+  const categoriesMap = new Map<string, string>();
+  (catsData || []).forEach((c: any) => {
+    if (c.id) categoriesMap.set(c.id, c.name);
+  });
+
+  // Build productsMap from joined dispatch products; fetch only any missing product IDs
+  const productsMap = new Map<string, any>();
+  const missingProductIds = new Set<string>();
+  allDayDispatches.forEach((disp: any) => {
+    if (disp.products) {
+      const p = disp.products;
+      if (p.id) productsMap.set(p.id, p);
+      if (p.barcode) productsMap.set(String(p.barcode).trim(), p);
+    } else if (disp.product_id) {
+      missingProductIds.add(String(disp.product_id));
+    }
+  });
+
+  const unresolvedIds = Array.from(missingProductIds).filter((id) => !productsMap.has(id));
+  if (unresolvedIds.length > 0) {
+    const idChunks: string[][] = [];
+    for (let i = 0; i < unresolvedIds.length; i += 200) {
+      idChunks.push(unresolvedIds.slice(i, i + 200));
+    }
+    const fetchedChunks = await Promise.all(
+      idChunks.map((ids) =>
+        supabase
+          .from('products')
+          .select(productSelectFields)
+          .in('id', ids)
+          .then((res) => res.data || [], () => [])
+      )
+    );
+    fetchedChunks.flat().forEach((p: any) => {
+      if (p?.id) productsMap.set(p.id, p);
+      if (p?.barcode) productsMap.set(String(p.barcode).trim(), p);
+    });
   }
 
-  // 5. Business expenses (customer cash returns)
+  // Business expenses (customer cash returns)
   let cashDeductionsTotal = 0;
   let cashRefundDeductions = 0;
   let cashBuybackDeductions = 0;
-  try {
-    const { data: bExpData } = await supabase
-      .from('business_expenses')
-      .select('category, amount, description, expense_date, created_at')
-      .eq('user_id', userId)
-      .or(
-        `expense_date.eq.${dateStr},and(created_at.gte.${startOfDay.toISOString()},created_at.lte.${endOfDay.toISOString()})`
-      );
-
-    (bExpData || []).forEach((exp: any) => {
-      if (String(exp.category || '').startsWith('__')) return;
-      const amt = Number(exp.amount || 0);
-      if (amt <= 0) return;
-      if (isAutoCashDeductionRecord(exp) && isCashExpenseSource(exp.description)) {
-        cashDeductionsTotal += amt;
-        if (String(exp.category || '').trim() === 'Müştəri qaytarışı') {
-          cashRefundDeductions += amt;
-        } else {
-          cashBuybackDeductions += amt;
-        }
+  (bExpData || []).forEach((exp: any) => {
+    if (String(exp.category || '').startsWith('__')) return;
+    const amt = Number(exp.amount || 0);
+    if (amt <= 0) return;
+    if (isAutoCashDeductionRecord(exp) && isCashExpenseSource(exp.description)) {
+      cashDeductionsTotal += amt;
+      if (String(exp.category || '').trim() === 'Müştəri qaytarışı') {
+        cashRefundDeductions += amt;
+      } else {
+        cashBuybackDeductions += amt;
       }
-    });
-  } catch {
-    // ignore
-  }
-
-  // 6. Opening cash
-  let openingCash = 0;
-  let openingCashSet = false;
-  let openingCashUpdatedBy: string | null = null;
-  if (warehouseId && warehouseId !== 'ALL') {
-    try {
-      const oc = await openingCashService.getOpeningCash(warehouseId, dateStr);
-      openingCash = Number(oc?.opening_cash || 0);
-      openingCashSet = Boolean(oc?.is_set);
-      openingCashUpdatedBy = oc?.updated_by || null;
-    } catch {
-      // ignore
     }
-  }
+  });
+
+  // Opening cash
+  const openingCash = Number(ocData?.opening_cash || 0);
+  const openingCashSet = Boolean(ocData?.is_set);
+  const openingCashUpdatedBy: string | null = ocData?.updated_by || null;
 
   // 7. Rentals
   const rentalsList: ZReportRentalRow[] = [];

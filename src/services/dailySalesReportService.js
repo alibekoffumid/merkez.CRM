@@ -611,25 +611,6 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
   // RBAC Permission Check: Only Owner (!currentStaff) or Admin role can view cost prices & profits
   const isAdmin = !currentStaff || currentStaff?.role === 'Admin' || currentStaff?.role?.toLowerCase() === 'admin' || currentStaff?.role?.toLowerCase() === 'owner';
 
-  // Resolve warehouse metadata if warehouseId is provided
-  let warehouseName = null;
-  let warehouseAddress = null;
-  if (warehouseId) {
-    try {
-      const { data: wh } = await supabase
-        .from('warehouses')
-        .select('id, name, address')
-        .eq('id', warehouseId)
-        .maybeSingle();
-      if (wh) {
-        warehouseName = wh.name || null;
-        warehouseAddress = wh.address || null;
-      }
-    } catch (whErr) {
-      console.warn('Could not fetch warehouse info for daily report:', whErr);
-    }
-  }
-
   // Determine target date YYYY-MM-DD
   let dateStr = '';
   if (typeof selectedDateInput === 'string' && selectedDateInput.match(/^\d{4}-\d{2}-\d{2}$/)) {
@@ -645,97 +626,183 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
   // Construct start and end of day in local time
   const startOfDay = new Date(`${dateStr}T00:00:00.000`);
   const endOfDay = new Date(`${dateStr}T23:59:59.999`);
+  const startIso = startOfDay.toISOString();
+  const endIso = endOfDay.toISOString();
 
-  // 1. Fetch sales with items (fetching all daily records so cancelled ones can be audited independently)
-  let salesList = [];
-  let sFrom = 0;
-  const sStep = 1000;
-  let sHasMore = true;
-
-  while (sHasMore) {
-    const salesQuery = supabase
-      .from('retail_sales')
-      .select('*, retail_sale_items(*)')
-      .eq('user_id', userId)
-      .gte('created_at', startOfDay.toISOString())
-      .lte('created_at', endOfDay.toISOString())
-      .order('created_at', { ascending: true })
-      .range(sFrom, sFrom + sStep - 1);
-
-    const { data: salesChunk, error: salesError } = await salesQuery;
-    if (salesError) {
-      console.error('Error fetching retail sales in dailySalesReportService:', salesError);
-      throw salesError;
-    }
-
-    if (salesChunk && salesChunk.length > 0) {
-      salesList.push(...salesChunk);
-      if (salesChunk.length < sStep) {
-        sHasMore = false;
-      } else {
-        sFrom += sStep;
-      }
-    } else {
-      sHasMore = false;
-    }
-  }
-
-  // 2. Fetch products - if !isAdmin, STRICTLY EXCLUDE purchase_price from query to prevent network tab inspection
-  let allProducts = [];
-  let pFrom = 0;
-  const pStep = 1000;
-  let pHasMore = true;
-
+  // If !isAdmin, STRICTLY EXCLUDE purchase_price from query to prevent network tab inspection
   const productSelectFields = isAdmin
     ? 'id, name, barcode, purchase_price, price, category_id, unit, warehouse_id'
     : 'id, name, barcode, price, category_id, unit, warehouse_id';
 
-  while (pHasMore) {
-    let { data: prodsChunk, error: pErr } = await supabase
-      .from('products')
-      .select(productSelectFields)
-      .eq('user_id', userId)
-      .range(pFrom, pFrom + pStep - 1);
+  // Run all independent Supabase queries in parallel (eliminates full-table products scan & sequential waterfall)
+  const warehousePromise = warehouseId
+    ? supabase
+        .from('warehouses')
+        .select('id, name, address')
+        .eq('id', warehouseId)
+        .maybeSingle()
+        .then(res => res.data || null, whErr => {
+          console.warn('Could not fetch warehouse info for daily report:', whErr);
+          return null;
+        })
+    : Promise.resolve(null);
 
-    if (pErr) {
-      const fallbackChunk = await supabase
-        .from('products')
-        .select('*')
+  // retail_sales is only needed when warehouseId is NOT provided (non-warehouse Retail POS fallback)
+  const salesPromise = !warehouseId
+    ? (async () => {
+        const list = [];
+        let sFrom = 0;
+        const sStep = 1000;
+        let sHasMore = true;
+        while (sHasMore) {
+          const { data: salesChunk, error: salesError } = await supabase
+            .from('retail_sales')
+            .select('*, retail_sale_items(*)')
+            .eq('user_id', userId)
+            .gte('created_at', startIso)
+            .lte('created_at', endIso)
+            .order('created_at', { ascending: true })
+            .range(sFrom, sFrom + sStep - 1);
+
+          if (salesError) {
+            console.error('Error fetching retail sales in dailySalesReportService:', salesError);
+            throw salesError;
+          }
+          if (salesChunk && salesChunk.length > 0) {
+            list.push(...salesChunk);
+            if (salesChunk.length < sStep) sHasMore = false;
+            else sFrom += sStep;
+          } else {
+            sHasMore = false;
+          }
+        }
+        return list;
+      })()
+    : Promise.resolve([]);
+
+  const categoriesPromise = (async () => {
+    const list = [];
+    let cFrom = 0;
+    const cStep = 1000;
+    let cHasMore = true;
+    while (cHasMore) {
+      const { data: catsChunk, error: cErr } = await supabase
+        .from('categories')
+        .select('id, name, parent_id')
         .eq('user_id', userId)
-        .range(pFrom, pFrom + pStep - 1);
-      prodsChunk = fallbackChunk.data;
-      pErr = fallbackChunk.error;
-    }
-
-    if (pErr) {
-      console.warn('Error fetching products chunk in dailySalesReportService:', pErr);
-      break;
-    }
-
-    if (prodsChunk && prodsChunk.length > 0) {
-      if (!isAdmin) {
-        prodsChunk.forEach(p => {
-          delete p.purchase_price;
-          delete p.factory_price;
-        });
+        .range(cFrom, cFrom + cStep - 1);
+      if (cErr) {
+        console.warn('Error fetching categories chunk in dailySalesReportService:', cErr);
+        break;
       }
-      allProducts.push(...prodsChunk);
-      if (prodsChunk.length < pStep) {
-        pHasMore = false;
+      if (catsChunk && catsChunk.length > 0) {
+        list.push(...catsChunk);
+        if (catsChunk.length < cStep) cHasMore = false;
+        else cFrom += cStep;
       } else {
-        pFrom += pStep;
+        cHasMore = false;
       }
-    } else {
-      pHasMore = false;
     }
-  }
+    return list;
+  })();
 
-  // Multi-key indexed maps for instantaneous product matching
+  const dispatchesPromise = (async () => {
+    const list = [];
+    try {
+      let dFrom = 0;
+      const dStep = 1000;
+      let dHasMore = true;
+      while (dHasMore) {
+        let dQuery = supabase
+          .from('stock_dispatches')
+          .select(`id, product_id, quantity, issued_at, notes, created_at, reason, warehouse_id, total_amount, products(${productSelectFields})`)
+          .eq('user_id', userId)
+          .or(`and(created_at.gte.${startIso},created_at.lte.${endIso}),and(issued_at.gte.${startIso},issued_at.lte.${endIso})`)
+          .order('created_at', { ascending: true })
+          .range(dFrom, dFrom + dStep - 1);
+
+        if (warehouseId) {
+          dQuery = dQuery.eq('warehouse_id', warehouseId);
+        }
+
+        let { data: dChunk, error: dErr } = await dQuery;
+        if (dErr) {
+          let fallbackDQuery = supabase
+            .from('stock_dispatches')
+            .select(`id, product_id, quantity, issued_at, notes, created_at, reason, warehouse_id, products(${productSelectFields})`)
+            .eq('user_id', userId)
+            .gte('created_at', startIso)
+            .lte('created_at', endIso)
+            .order('created_at', { ascending: true })
+            .range(dFrom, dFrom + dStep - 1);
+          if (warehouseId) {
+            fallbackDQuery = fallbackDQuery.eq('warehouse_id', warehouseId);
+          }
+          const fbRes = await fallbackDQuery;
+          dChunk = fbRes.data;
+          dErr = fbRes.error;
+        }
+
+        if (dErr) {
+          console.warn('Error fetching daily stock_dispatches in dailySalesReportService:', dErr);
+          break;
+        }
+        if (dChunk && dChunk.length > 0) {
+          list.push(...dChunk);
+          if (dChunk.length < dStep) dHasMore = false;
+          else dFrom += dStep;
+        } else {
+          dHasMore = false;
+        }
+      }
+    } catch (dispErr) {
+      console.warn('Error fetching stock_dispatches for advance enrichment:', dispErr);
+    }
+    return list;
+  })();
+
+  const expensesPromise = supabase
+    .from('business_expenses')
+    .select('*')
+    .eq('user_id', userId)
+    .or(`expense_date.eq.${dateStr},and(created_at.gte.${startIso},created_at.lte.${endIso})`)
+    .then(res => res.data || [], bExpErr => {
+      console.warn('Error fetching business_expenses for daily report:', bExpErr);
+      return [];
+    });
+
+  const openingCashPromise = getOpeningCash(supabase, userId, warehouseId, dateStr)
+    .catch(ocErr => {
+      console.warn('Error fetching opening cash for daily report:', ocErr);
+      return null;
+    });
+
+  const [whData, salesList, allCategories, allDayDispatches, bExpData, ocRes] = await Promise.all([
+    warehousePromise,
+    salesPromise,
+    categoriesPromise,
+    dispatchesPromise,
+    expensesPromise,
+    openingCashPromise
+  ]);
+
+  const warehouseName = whData?.name || null;
+  const warehouseAddress = whData?.address || null;
+
+  const categoriesMap = new Map();
+  allCategories.forEach(c => {
+    if (c.id) {
+      categoriesMap.set(c.id, c.name);
+    }
+  });
+
+  // Multi-key indexed maps populated directly from joined dispatch products (+ targeted fetch only for any missing IDs/barcodes)
   const productsMap = new Map();
   const productsByName = new Map();
   const productsByBarcode = new Map();
 
-  allProducts.forEach(p => {
+  const indexProduct = (p) => {
+    if (!p) return;
     if (p.id) {
       productsMap.set(p.id, p);
     }
@@ -750,120 +817,110 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
         productsByName.set(normName, p);
       }
     }
-  });
+  };
 
-  // 3. Fetch ALL categories using range pagination
-  let allCategories = [];
-  let cFrom = 0;
-  const cStep = 1000;
-  let cHasMore = true;
-
-  while (cHasMore) {
-    const { data: catsChunk, error: cErr } = await supabase
-      .from('categories')
-      .select('id, name, parent_id')
-      .eq('user_id', userId)
-      .range(cFrom, cFrom + cStep - 1);
-
-    if (cErr) {
-      console.warn('Error fetching categories chunk in dailySalesReportService:', cErr);
-      break;
-    }
-
-    if (catsChunk && catsChunk.length > 0) {
-      allCategories.push(...catsChunk);
-      if (catsChunk.length < cStep) {
-        cHasMore = false;
-      } else {
-        cFrom += cStep;
-      }
-    } else {
-      cHasMore = false;
-    }
-  }
-
-  const categoriesMap = new Map();
-  allCategories.forEach(c => {
-    if (c.id) {
-      categoriesMap.set(c.id, c.name);
+  const missingProductIds = new Set();
+  allDayDispatches.forEach(d => {
+    if (d.products) {
+      indexProduct(d.products);
+    } else if (d.product_id) {
+      missingProductIds.add(d.product_id);
     }
   });
 
-  // 4. Fetch daily stock dispatches to capture ALL sales (including warehouse direct dispatches, credit contracts, etc.)
-  // This unifies Z-Hesabat 100% with Warehouse Satış Dinamikası (WarehouseEfficiencyCharts)
-  let allDayDispatches = [];
-  const dayDispatchesMap = new Map();
-  try {
-    let dFrom = 0;
-    const dStep = 1000;
-    let dHasMore = true;
-
-    while (dHasMore) {
-      let dQuery = supabase
-        .from('stock_dispatches')
-        .select(`id, product_id, quantity, issued_at, notes, created_at, reason, warehouse_id, total_amount, products(${productSelectFields})`)
-        .eq('user_id', userId)
-        .or(`and(created_at.gte.${startOfDay.toISOString()},created_at.lte.${endOfDay.toISOString()}),and(issued_at.gte.${startOfDay.toISOString()},issued_at.lte.${endOfDay.toISOString()})`)
-        .order('created_at', { ascending: true })
-        .range(dFrom, dFrom + dStep - 1);
-
-      if (warehouseId) {
-        dQuery = dQuery.eq('warehouse_id', warehouseId);
-      }
-
-      let { data: dChunk, error: dErr } = await dQuery;
-
-      if (dErr) {
-        // Fallback without total_amount column in case migration hasn't run yet
-        let fallbackDQuery = supabase
-          .from('stock_dispatches')
-          .select(`id, product_id, quantity, issued_at, notes, created_at, reason, warehouse_id, products(${productSelectFields})`)
-          .eq('user_id', userId)
-          .gte('created_at', startOfDay.toISOString())
-          .lte('created_at', endOfDay.toISOString())
-          .order('created_at', { ascending: true })
-          .range(dFrom, dFrom + dStep - 1);
-        if (warehouseId) {
-          fallbackDQuery = fallbackDQuery.eq('warehouse_id', warehouseId);
+  if (!warehouseId && salesList.length > 0) {
+    salesList.forEach(sale => {
+      (sale.retail_sale_items || []).forEach(it => {
+        if (it.product_id && !productsMap.has(it.product_id)) {
+          missingProductIds.add(it.product_id);
         }
-        const fbRes = await fallbackDQuery;
-        dChunk = fbRes.data;
-        dErr = fbRes.error;
-      }
-
-      if (dErr) {
-        console.warn('Error fetching daily stock_dispatches in dailySalesReportService:', dErr);
-        break;
-      }
-      if (dChunk && dChunk.length > 0) {
-        allDayDispatches.push(...dChunk);
-        if (dChunk.length < dStep) dHasMore = false;
-        else dFrom += dStep;
-      } else {
-        dHasMore = false;
-      }
-    }
-
-    allDayDispatches.forEach(d => {
-      const n = d.notes || '';
-      const saleIdMatch = n.match(/\[SaleID:\s*([^\]]+)\]/i);
-      const avansMatch = n.match(/\[Avans:\s*[^0-9\s]*\s*([\d.,]+)\s*[^\]\d]*\]/i);
-      const alanMatch = n.match(/\[Avans Alan:\s*([^\]]+)\]/i);
-      const chanMatch = n.match(/\[Kanal:\s*([^\]]+)\]/i);
-
-      if (saleIdMatch && saleIdMatch[1]) {
-        dayDispatchesMap.set(saleIdMatch[1].trim(), {
-          advanceAmount: avansMatch ? parseFloat(avansMatch[1].replace(',', '.')) : null,
-          advanceRecipient: alanMatch ? alanMatch[1].trim() : null,
-          channel: chanMatch ? chanMatch[1].trim() : null
-        });
-      }
+      });
     });
-  } catch (dispErr) {
-    console.warn('Error fetching stock_dispatches for advance enrichment:', dispErr);
   }
 
-  // 5. Fetch cash deductions (customer returns & second-hand buybacks) and optional manual store expenses
+  const unresolvedIds = Array.from(missingProductIds).filter(id => !productsMap.has(id));
+  if (unresolvedIds.length > 0) {
+    const idChunks = [];
+    for (let i = 0; i < unresolvedIds.length; i += 200) {
+      idChunks.push(unresolvedIds.slice(i, i + 200));
+    }
+    const fetchedChunks = await Promise.all(
+      idChunks.map(async (ids) => {
+        let { data: chunk, error: err } = await supabase
+          .from('products')
+          .select(productSelectFields)
+          .in('id', ids);
+        if (err) {
+          const fb = await supabase.from('products').select('*').in('id', ids);
+          chunk = fb.data;
+        }
+        return chunk || [];
+      })
+    );
+    fetchedChunks.flat().forEach(p => {
+      if (!isAdmin) {
+        delete p.purchase_price;
+        delete p.factory_price;
+      }
+      indexProduct(p);
+    });
+  }
+
+  if (!warehouseId && salesList.length > 0) {
+    const missingBarcodes = new Set();
+    salesList.forEach(sale => {
+      (sale.retail_sale_items || []).forEach(it => {
+        const hasIdMeta = it.product_id && productsMap.has(it.product_id);
+        const bc = it.barcode ? String(it.barcode).trim() : '';
+        if (!hasIdMeta && bc && !productsByBarcode.has(bc.toLowerCase())) {
+          missingBarcodes.add(bc);
+        }
+      });
+    });
+    const bcList = Array.from(missingBarcodes);
+    if (bcList.length > 0) {
+      const bcChunks = [];
+      for (let i = 0; i < bcList.length; i += 200) {
+        bcChunks.push(bcList.slice(i, i + 200));
+      }
+      const fetchedBc = await Promise.all(
+        bcChunks.map(bcs =>
+          supabase
+            .from('products')
+            .select(productSelectFields)
+            .eq('user_id', userId)
+            .in('barcode', bcs)
+            .then(r => r.data || [], () => [])
+        )
+      );
+      fetchedBc.flat().forEach(p => {
+        if (!isAdmin) {
+          delete p.purchase_price;
+          delete p.factory_price;
+        }
+        indexProduct(p);
+      });
+    }
+  }
+
+  const dayDispatchesMap = new Map();
+  allDayDispatches.forEach(d => {
+    const n = d.notes || '';
+    const saleIdMatch = n.match(/\[SaleID:\s*([^\]]+)\]/i);
+    const avansMatch = n.match(/\[Avans:\s*[^0-9\s]*\s*([\d.,]+)\s*[^\]\d]*\]/i);
+    const alanMatch = n.match(/\[Avans Alan:\s*([^\]]+)\]/i);
+    const chanMatch = n.match(/\[Kanal:\s*([^\]]+)\]/i);
+
+    if (saleIdMatch && saleIdMatch[1]) {
+      dayDispatchesMap.set(saleIdMatch[1].trim(), {
+        advanceAmount: avansMatch ? parseFloat(avansMatch[1].replace(',', '.')) : null,
+        advanceRecipient: alanMatch ? alanMatch[1].trim() : null,
+        channel: chanMatch ? chanMatch[1].trim() : null
+      });
+    }
+  });
+
+  // 5. Cash deductions (customer returns & second-hand buybacks) and optional manual store expenses
   let storeExpensesList = [];
   let storeCashExpenses = 0;
   let storeBankExpenses = 0;
@@ -871,61 +928,43 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
   let cashDeductionsTotal = 0;
   let cashRefundDeductions = 0;
   let cashBuybackDeductions = 0;
-  try {
-    const { data: bExpData } = await supabase
-      .from('business_expenses')
-      .select('*')
-      .eq('user_id', userId)
-      .or(`expense_date.eq.${dateStr},and(created_at.gte.${startOfDay.toISOString()},created_at.lte.${endOfDay.toISOString()})`);
+  if (bExpData && bExpData.length > 0) {
+    const nonSentinel = bExpData.filter(exp => !String(exp.category || '').startsWith('__'));
+    nonSentinel.forEach(exp => {
+      const amt = Number(exp.amount || 0);
+      if (amt <= 0) return;
+      const isCash = isCashExpenseSource(exp.description);
+      const isAutoDeduction = isAutoCashDeductionRecord(exp);
 
-    if (bExpData && bExpData.length > 0) {
-      const nonSentinel = bExpData.filter(exp => !String(exp.category || '').startsWith('__'));
-      nonSentinel.forEach(exp => {
-        const amt = Number(exp.amount || 0);
-        if (amt <= 0) return;
-        const isCash = isCashExpenseSource(exp.description);
-        const isAutoDeduction = isAutoCashDeductionRecord(exp);
-
-        if (isAutoDeduction && isCash) {
-          cashDeductionsList.push(exp);
-          cashDeductionsTotal += amt;
-          if (String(exp.category || '').trim() === 'Müştəri qaytarışı') {
-            cashRefundDeductions += amt;
-          } else {
-            cashBuybackDeductions += amt;
-          }
+      if (isAutoDeduction && isCash) {
+        cashDeductionsList.push(exp);
+        cashDeductionsTotal += amt;
+        if (String(exp.category || '').trim() === 'Müştəri qaytarışı') {
+          cashRefundDeductions += amt;
+        } else {
+          cashBuybackDeductions += amt;
         }
-
-        if (STORE_EXPENSES_ENABLED) {
-          storeExpensesList.push(exp);
-          if (isCash) {
-            storeCashExpenses += amt;
-          } else {
-            storeBankExpenses += amt;
-          }
-        }
-      });
-
-      if (!STORE_EXPENSES_ENABLED) {
-        storeCashExpenses = cashDeductionsTotal;
       }
+
+      if (STORE_EXPENSES_ENABLED) {
+        storeExpensesList.push(exp);
+        if (isCash) {
+          storeCashExpenses += amt;
+        } else {
+          storeBankExpenses += amt;
+        }
+      }
+    });
+
+    if (!STORE_EXPENSES_ENABLED) {
+      storeCashExpenses = cashDeductionsTotal;
     }
-  } catch (bExpErr) {
-    console.warn('Error fetching business_expenses for daily report:', bExpErr);
   }
 
-  // 5.1. Fetch daily opening cash balance (cash-only) for this warehouse & date
-  let openingCash = 0;
-  let openingCashSet = false;
-  let openingCashUpdatedBy = null;
-  try {
-    const ocRes = await getOpeningCash(supabase, userId, warehouseId, dateStr);
-    openingCash = Number(ocRes?.opening_cash || 0);
-    openingCashSet = Boolean(ocRes?.is_set);
-    openingCashUpdatedBy = ocRes?.updated_by || null;
-  } catch (ocErr) {
-    console.warn('Error fetching opening cash for daily report:', ocErr);
-  }
+  // 5.1. Daily opening cash balance (cash-only) for this warehouse & date
+  const openingCash = Number(ocRes?.opening_cash || 0);
+  const openingCashSet = Boolean(ocRes?.is_set);
+  const openingCashUpdatedBy = ocRes?.updated_by || null;
 
   // Filter valid, rental, and cancelled dispatches matching WarehouseEfficiencyCharts logic
   const validSaleDispatches = allDayDispatches.filter(d => {
