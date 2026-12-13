@@ -31,6 +31,8 @@ const DebtBook = () => {
   // Search & Filter
   const [searchTerm, setSearchTerm] = useState('');
   const [onlyDebtors, setOnlyDebtors] = useState(true);
+  const [debtTab, setDebtTab] = useState('nisye'); // 'nisye' | 'kredit'
+  const [creditCustomerIds, setCreditCustomerIds] = useState(() => new Set());
 
   // Modals & Active Customer States
   const [selectedCustomer, setSelectedCustomer] = useState(null);
@@ -56,21 +58,35 @@ const DebtBook = () => {
   const fetchData = async () => {
     setLoading(true);
     try {
-      // 1. Fetch all customers
-      const { data: customerData, error: customerErr } = await supabase
-        .from('customers')
-        .select(`
-          *,
-          customer_debts (
-            description,
-            created_at,
-            type
-          )
-        `)
-        .order('name', { ascending: true });
+      // 1. Fetch all customers + credit contract ownership in parallel
+      const [
+        { data: customerData, error: customerErr },
+        { data: creditsData, error: creditsErr }
+      ] = await Promise.all([
+        supabase
+          .from('customers')
+          .select(`
+            *,
+            customer_debts (
+              description,
+              created_at,
+              type
+            )
+          `)
+          .order('name', { ascending: true }),
+        supabase
+          .from('customer_credits')
+          .select('customer_id')
+      ]);
 
       if (customerErr) throw customerErr;
       setCustomers(customerData || []);
+
+      if (!creditsErr && Array.isArray(creditsData)) {
+        setCreditCustomerIds(new Set(creditsData.map(cr => cr.customer_id).filter(Boolean)));
+      } else {
+        setCreditCustomerIds(new Set());
+      }
 
       // 2. Fetch the most recent payment transaction for metrics
       const { data: paymentData, error: paymentErr } = await supabase
@@ -212,17 +228,94 @@ const DebtBook = () => {
     }
   };
 
-  // Metrics calculation
-  const totalDebt = customers.reduce((sum, c) => sum + parseFloat(c.debt_balance || 0), 0);
-  const totalDebtors = customers.filter(c => parseFloat(c.debt_balance || 0) > 0).length;
+  const isCreditDescription = (desc = '') => {
+    const d = String(desc || '').toLowerCase();
+    return (
+      d.includes('kredit') ||
+      d.includes('müqavilə:') ||
+      d.includes('aylıq:') ||
+      d.includes('kapital') ||
+      d.includes('ferrum') ||
+      d.includes('tamkart') ||
+      d.includes('birkart') ||
+      d.includes('abb kredit') ||
+      d.includes('qarışıq satışda kredit')
+    );
+  };
+
+  const isKreditCustomer = (c) => {
+    const sortedDebts = [...(c.customer_debts || [])].sort(
+      (a, b) => new Date(b.created_at) - new Date(a.created_at)
+    );
+    const latestDebtCharge = sortedDebts.find((d) => d.type === 'debt');
+    if (latestDebtCharge) {
+      return isCreditDescription(latestDebtCharge.description);
+    }
+    const lastTx = sortedDebts[0];
+    if (lastTx && isCreditDescription(lastTx.description)) {
+      return true;
+    }
+    return creditCustomerIds.has(c.id);
+  };
+
+  // Tab counts (respecting onlyDebtors filter so totals stay intuitive)
+  const scopeForCounts = onlyDebtors
+    ? customers.filter(c => parseFloat(c.debt_balance || 0) > 0)
+    : customers;
+  const kreditCount = scopeForCounts.filter(isKreditCustomer).length;
+  const nisyeCount = scopeForCounts.length - kreditCount;
+
+  // Metrics calculation for active tab
+  const tabCustomers = customers.filter(c =>
+    debtTab === 'kredit' ? isKreditCustomer(c) : !isKreditCustomer(c)
+  );
+  const totalDebt = tabCustomers.reduce((sum, c) => sum + parseFloat(c.debt_balance || 0), 0);
+  const totalDebtors = tabCustomers.filter(c => parseFloat(c.debt_balance || 0) > 0).length;
 
   // Filter list
-  const filteredCustomers = customers.filter(c => {
-    const matchesSearch = c.name?.toLowerCase().includes(searchTerm.toLowerCase()) || 
-                          c.phone?.includes(searchTerm);
+  const filteredCustomers = tabCustomers.filter(c => {
+    const q = searchTerm.trim().toLowerCase();
+    const matchesSearch = !q ||
+      c.name?.toLowerCase().includes(q) ||
+      c.phone?.toLowerCase().includes(q);
     const matchesDebtors = onlyDebtors ? parseFloat(c.debt_balance || 0) > 0 : true;
     return matchesSearch && matchesDebtors;
   });
+
+  const renderDebtTypeTabs = () => (
+    <div className="inline-flex items-center bg-gray-100 p-1 rounded-lg border border-gray-200/80 h-[38px] shrink-0">
+      <button
+        onClick={() => setDebtTab('nisye')}
+        className={`px-3 h-full rounded-md text-xs font-black uppercase tracking-wider transition-all flex items-center gap-1.5 whitespace-nowrap ${
+          debtTab === 'nisye'
+            ? 'bg-white text-rose-700 shadow-sm'
+            : 'text-gray-500 hover:text-gray-900'
+        }`}
+      >
+        <span>Nisyə</span>
+        <span className={`px-1.5 py-0.5 rounded text-[10px] font-black ${
+          debtTab === 'nisye' ? 'bg-rose-50 text-rose-700' : 'bg-gray-200/70 text-gray-600'
+        }`}>
+          {nisyeCount}
+        </span>
+      </button>
+      <button
+        onClick={() => setDebtTab('kredit')}
+        className={`px-3 h-full rounded-md text-xs font-black uppercase tracking-wider transition-all flex items-center gap-1.5 whitespace-nowrap ${
+          debtTab === 'kredit'
+            ? 'bg-white text-indigo-700 shadow-sm'
+            : 'text-gray-500 hover:text-gray-900'
+        }`}
+      >
+        <span>Kredit</span>
+        <span className={`px-1.5 py-0.5 rounded text-[10px] font-black ${
+          debtTab === 'kredit' ? 'bg-indigo-50 text-indigo-700' : 'bg-gray-200/70 text-gray-600'
+        }`}>
+          {kreditCount}
+        </span>
+      </button>
+    </div>
+  );
 
   return (
     <div className="space-y-6">
@@ -252,6 +345,8 @@ const DebtBook = () => {
           )}
           {actionTarget && createPortal(
             <div className="flex gap-2 items-center w-full lg:w-auto shrink-0 overflow-x-auto no-scrollbar pb-1 -mb-1 lg:pb-0 lg:mb-0">
+              {renderDebtTypeTabs()}
+
               <button
                 onClick={() => setOnlyDebtors(!onlyDebtors)}
                 className={`px-3.5 py-2 h-[38px] rounded-lg text-xs font-bold uppercase tracking-wider transition-all border flex items-center justify-center gap-2 whitespace-nowrap ${
@@ -288,7 +383,9 @@ const DebtBook = () => {
             </button>
           </div>
           
-          <div className="flex gap-3 items-center w-full lg:w-auto justify-end">
+          <div className="flex flex-wrap gap-3 items-center w-full lg:w-auto justify-end">
+            {renderDebtTypeTabs()}
+
             <button
               onClick={() => setOnlyDebtors(!onlyDebtors)}
               className={`px-4 py-2 h-[38px] rounded-lg text-xs font-black uppercase tracking-wider transition-all border flex items-center justify-center gap-2 ${
@@ -318,7 +415,9 @@ const DebtBook = () => {
         <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-100 flex items-center justify-between group hover:shadow-md transition-all">
           <div className="space-y-2">
             <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest">
-              {t('crm.totalOutstandingDebt') || 'Ümumi Nisyə Qalıq'}
+              {debtTab === 'kredit'
+                ? 'Ümumi Kredit Qalıq'
+                : (t('crm.totalOutstandingDebt') || 'Ümumi Nisyə Qalıq')}
             </p>
             <h3 className="text-3xl font-black text-gray-900 group-hover:scale-105 transition-transform duration-300">
               {totalDebt.toLocaleString('az-AZ', { minimumFractionDigits: 2 })} ₼
@@ -333,7 +432,9 @@ const DebtBook = () => {
         <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-100 flex items-center justify-between group hover:shadow-md transition-all">
           <div className="space-y-2">
             <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest">
-              {t('crm.totalDebtors') || 'Borcluların Sayı'}
+              {debtTab === 'kredit'
+                ? 'Kredit Borcluların Sayı'
+                : (t('crm.totalDebtors') || 'Borcluların Sayı')}
             </p>
             <h3 className="text-3xl font-black text-gray-900 group-hover:scale-105 transition-transform duration-300">
               {totalDebtors} {i18n.language === 'az' ? 'nəfər' : i18n.language === 'ru' ? 'чел.' : 'persons'}
@@ -398,7 +499,7 @@ const DebtBook = () => {
               <tbody className="divide-y divide-gray-50">
                 {filteredCustomers.map(customer => {
                   const balance = parseFloat(customer.debt_balance || 0);
-                  const lastDebt = customer.customer_debts?.sort((a, b) => new Date(b.created_at) - new Date(a.created_at))[0];
+                  const lastDebt = [...(customer.customer_debts || [])].sort((a, b) => new Date(b.created_at) - new Date(a.created_at))[0];
                   
                   return (
                     <tr key={customer.id} className="hover:bg-gray-50/50 transition-colors group">

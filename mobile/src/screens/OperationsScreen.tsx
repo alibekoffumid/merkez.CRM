@@ -10,6 +10,7 @@ import {
   ScrollView,
   Platform,
   Alert,
+  ActivityIndicator,
 } from 'react-native';
 import {
   ArrowDownRight,
@@ -30,6 +31,7 @@ import {
   X,
   Store,
   ChevronDown,
+  Printer,
 } from 'lucide-react-native';
 import {
   StockReceiptItem,
@@ -45,7 +47,9 @@ import { useAuth } from '../context/AuthContext';
 import { DeleteHistoryModal, HistoryItemToDelete } from '../components/DeleteHistoryModal';
 import { ListCardsSkeleton } from '../components/SkeletonLoader';
 import { SaleDetailModal } from '../components/SaleDetailModal';
+import { ProductReturnModal } from '../components/ProductReturnModal';
 import { DailySalesReportModal } from '../components/DailySalesReportModal';
+import { receiptService, SaleReceiptData } from '../services/receiptService';
 import { parseSaleNote } from '../utils/saleUtils';
 import {
   DateFilterModal,
@@ -110,6 +114,8 @@ export const OperationsScreen: React.FC = () => {
   const [itemToDelete, setItemToDelete] = useState<HistoryItemToDelete | null>(null);
   const [deleteModalVisible, setDeleteModalVisible] = useState(false);
   const [selectedSaleDetail, setSelectedSaleDetail] = useState<StockSaleItem | null>(null);
+  const [returnTargetSale, setReturnTargetSale] = useState<StockSaleItem | null>(null);
+  const [printingGroupKey, setPrintingGroupKey] = useState<string | null>(null);
   const [dateRange, setDateRange] = useState<DateFilterRange>({
     startDate: '',
     endDate: '',
@@ -551,12 +557,86 @@ export const OperationsScreen: React.FC = () => {
     </View>
   );
 
+  const handlePrintReceiptGroup = async (group: (typeof groupedSales)[number]) => {
+    if (printingGroupKey) return;
+    setPrintingGroupKey(group.groupKey);
+    try {
+      const primary = group.primarySale;
+      const pInfo = group.primaryInfo;
+      const activeWhName =
+        warehouses.find((w) => w.id === activeWarehouseId)?.name || 'Rast Musiqi Alətləri';
+
+      const receiptItems = group.items.map((sub) => {
+        const uPrice = sub.isGift ? 0 : sub.saleInfo.unitPrice;
+        const itemTotal = sub.isGift ? 0 : sub.saleInfo.totalAmount;
+        return {
+          name: sub.sale.product_name || sub.sale.product?.name || 'Məhsul',
+          quantity: sub.qty,
+          price: uPrice,
+          total: itemTotal,
+          unit: sub.sale.product?.unit || 'əd.',
+          barcode: sub.sale.barcode || sub.sale.product?.barcode || undefined,
+          isGift: sub.isGift,
+        };
+      });
+
+      const subtotal = group.items.reduce(
+        (sum, sub) => sum + (sub.isGift ? 0 : sub.saleInfo.originalGross),
+        0
+      );
+
+      const receiptData: SaleReceiptData = {
+        saleId: primary.id,
+        receiptNumber: group.receiptRef.replace(/^#/, '') || primary.id.slice(0, 8).toUpperCase(),
+        transactionId: primary.id,
+        date: primary.issued_at || primary.created_at || new Date(),
+        warehouseName: activeWhName,
+        cashierName: pInfo.sellerName || 'Kassir',
+        salesChannel: pInfo.channel || 'Mağaza',
+        items: receiptItems,
+        subtotal,
+        discountAmount: group.totalDiscount,
+        total: group.totalAmount,
+        paymentMethod: pInfo.paymentMethod || 'Nağd',
+        notes: pInfo.cleanNote || `POS Satış ${group.receiptRef}`,
+        splitDetails: pInfo.splitDetails?.hasSplit
+          ? {
+              cash: pInfo.splitDetails.cash,
+              card: pInfo.splitDetails.cardTransfer,
+              terminal: pInfo.splitDetails.terminal,
+              credit: pInfo.splitDetails.credit,
+              creditBank: pInfo.bank || undefined,
+              creditMonths: pInfo.months || undefined,
+            }
+          : undefined,
+        depositDetails: pInfo.advanceAmount
+          ? {
+              advanceAmount: pInfo.advanceAmount,
+              advanceRecipient: pInfo.advanceRecipient || undefined,
+              remainingBalance: Math.max(0, group.totalAmount - pInfo.advanceAmount),
+            }
+          : undefined,
+        clientName: pInfo.customerName || undefined,
+        clientPhone: pInfo.customerPhone || undefined,
+      };
+
+      await receiptService.printReceipt(receiptData);
+    } catch (e: any) {
+      Alert.alert('Çap Xətası', e?.message || 'Çek çap edilə bilmədi');
+    } finally {
+      setPrintingGroupKey(null);
+    }
+  };
+
   const renderSaleItem = ({ item: group }: { item: (typeof groupedSales)[number] }) => {
     const item = group.primarySale;
     const saleInfo = group.primaryInfo;
     const isMulti = group.items.length > 1;
     const isExpanded = Boolean(expandedSaleGroups[group.groupKey]);
     const channel = (saleInfo.channel || 'MAĞAZA').toUpperCase();
+    const isPrinting = printingGroupKey === group.groupKey;
+    const isRefunded = String(item.notes || '').includes('[STATUS: REFUNDED]');
+    const isExchanged = String(item.notes || '').includes('[STATUS: EXCHANGED]');
     const displayPrice =
       !isMulti && group.items[0].isGift
         ? 'Hədiyyə'
@@ -602,6 +682,16 @@ export const OperationsScreen: React.FC = () => {
                     </Text>
                   </View>
                 )}
+                {!isMulti && isRefunded && (
+                  <View style={styles.refundedBadge}>
+                    <Text style={styles.refundedBadgeText}>QAYTARILIB</Text>
+                  </View>
+                )}
+                {!isMulti && isExchanged && (
+                  <View style={styles.exchangedBadge}>
+                    <Text style={styles.exchangedBadgeText}>DƏYİŞDİRİLİB</Text>
+                  </View>
+                )}
                 <View style={[styles.channelChip, { backgroundColor: '#F0FDF4' }]}>
                   <Tag size={10} color="#16A34A" />
                   <Text style={styles.channelChipText}>{channel}</Text>
@@ -639,16 +729,6 @@ export const OperationsScreen: React.FC = () => {
                 {displayPrice}
               </Text>
             </View>
-
-            {canDeleteHistory && !isMulti && (
-              <TouchableOpacity
-                style={styles.deleteActionBtn}
-                onPress={() => handleOpenDelete(item, 'sale')}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <Trash2 size={16} color="#EF4444" />
-              </TouchableOpacity>
-            )}
           </View>
         </View>
 
@@ -662,35 +742,49 @@ export const OperationsScreen: React.FC = () => {
         {/* Expanded itemized rows inside receipt */}
         {isMulti && isExpanded && (
           <View style={styles.groupItemsList}>
-            {group.items.map((sub, subIdx) => (
-              <TouchableOpacity
-                key={sub.sale.id}
-                style={styles.groupSubRow}
-                activeOpacity={0.7}
-                onPress={() => setSelectedSaleDetail(sub.sale)}
-              >
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.groupSubName} numberOfLines={1}>
-                    {subIdx + 1}. {sub.isGift ? '🎁 ' : ''}{sub.sale.product_name}
+            {group.items.map((sub, subIdx) => {
+              const subNotes = String(sub.sale.notes || '');
+              const subDone =
+                subNotes.includes('[STATUS: REFUNDED]') || subNotes.includes('[STATUS: EXCHANGED]');
+              return (
+                <TouchableOpacity
+                  key={sub.sale.id}
+                  style={styles.groupSubRow}
+                  activeOpacity={0.7}
+                  onPress={() => setSelectedSaleDetail(sub.sale)}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.groupSubName} numberOfLines={1}>
+                      {subIdx + 1}. {sub.isGift ? '🎁 ' : ''}{sub.sale.product_name}
+                    </Text>
+                    <Text style={styles.groupSubMeta}>
+                      {sub.qty} əd × {sub.saleInfo.unitPrice.toFixed(2)} ₼
+                    </Text>
+                  </View>
+                  <Text style={sub.isGift ? styles.saleGiftPriceText : styles.groupSubPrice}>
+                    {sub.isGift ? 'Hədiyyə' : `${sub.saleInfo.totalAmount.toFixed(2)} ₼`}
                   </Text>
-                  <Text style={styles.groupSubMeta}>
-                    {sub.qty} əd × {sub.saleInfo.unitPrice.toFixed(2)} ₼
-                  </Text>
-                </View>
-                <Text style={sub.isGift ? styles.saleGiftPriceText : styles.groupSubPrice}>
-                  {sub.isGift ? 'Hədiyyə' : `${sub.saleInfo.totalAmount.toFixed(2)} ₼`}
-                </Text>
-                {canDeleteHistory && (
-                  <TouchableOpacity
-                    style={styles.subDeleteBtn}
-                    onPress={() => handleOpenDelete(sub.sale, 'sale')}
-                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                  >
-                    <Trash2 size={14} color="#EF4444" />
-                  </TouchableOpacity>
-                )}
-              </TouchableOpacity>
-            ))}
+                  {!subDone && (
+                    <TouchableOpacity
+                      style={styles.subReturnBtn}
+                      onPress={() => setReturnTargetSale(sub.sale)}
+                      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                    >
+                      <RotateCcw size={13.5} color="#D97706" />
+                    </TouchableOpacity>
+                  )}
+                  {canDeleteHistory && (
+                    <TouchableOpacity
+                      style={styles.subDeleteBtn}
+                      onPress={() => handleOpenDelete(sub.sale, 'sale')}
+                      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                    >
+                      <Trash2 size={14} color="#EF4444" />
+                    </TouchableOpacity>
+                  )}
+                </TouchableOpacity>
+              );
+            })}
           </View>
         )}
 
@@ -698,16 +792,56 @@ export const OperationsScreen: React.FC = () => {
           <View style={styles.dateRow}>
             <Clock size={12} color="#9CA3AF" />
             <Text style={styles.dateText}>{formatHistoryDateTime(item.issued_at, item.created_at)}</Text>
+            {saleInfo.sellerName ? (
+              <Text style={styles.footerSellerText} numberOfLines={1}>
+                • {saleInfo.sellerName}
+              </Text>
+            ) : null}
           </View>
-          {saleInfo.sellerName ? (
-            <Text style={styles.notesText} numberOfLines={1}>
-              {saleInfo.sellerName}
-            </Text>
-          ) : item.notes ? (
-            <Text style={styles.notesText} numberOfLines={1}>
-              {item.notes.replace(/\[[^\]]+\]/g, '').trim()}
-            </Text>
-          ) : null}
+
+          <View style={styles.saleFooterActions}>
+            {(!isMulti && !isRefunded && !isExchanged) || isMulti ? (
+              <TouchableOpacity
+                style={styles.footerReturnBtn}
+                onPress={() => {
+                  if (isMulti) {
+                    setExpandedSaleGroups((prev) => ({
+                      ...prev,
+                      [group.groupKey]: true,
+                    }));
+                  } else {
+                    setReturnTargetSale(item);
+                  }
+                }}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              >
+                <RotateCcw size={14} color="#D97706" />
+              </TouchableOpacity>
+            ) : null}
+
+            <TouchableOpacity
+              style={styles.footerPrintBtn}
+              onPress={() => handlePrintReceiptGroup(group)}
+              disabled={isPrinting}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+            >
+              {isPrinting ? (
+                <ActivityIndicator size={13} color="#374151" />
+              ) : (
+                <Printer size={14} color="#374151" />
+              )}
+            </TouchableOpacity>
+
+            {canDeleteHistory && !isMulti && (
+              <TouchableOpacity
+                style={styles.footerDeleteBtn}
+                onPress={() => handleOpenDelete(item, 'sale')}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              >
+                <Trash2 size={14} color="#EF4444" />
+              </TouchableOpacity>
+            )}
+          </View>
         </View>
       </TouchableOpacity>
     );
@@ -1183,8 +1317,18 @@ export const OperationsScreen: React.FC = () => {
           onClose={() => setSelectedSaleDetail(null)}
           onDelete={(sale) => handleOpenDelete(sale, 'sale')}
           onUpdateSale={() => { loadAllData(true); }}
+          onReturnOrExchange={(sale) => setReturnTargetSale(sale)}
           canDelete={canDeleteHistory}
           permissions={permissions}
+        />
+
+        <ProductReturnModal
+          visible={!!returnTargetSale}
+          sale={returnTargetSale}
+          warehouseId={activeWarehouseId}
+          warehouseName={warehouses.find((w) => w.id === activeWarehouseId)?.name}
+          onClose={() => setReturnTargetSale(null)}
+          onSuccess={() => { loadAllData(true); }}
         />
 
         <DateFilterModal
@@ -1672,6 +1816,79 @@ const styles = StyleSheet.create({
     height: 28,
     borderRadius: 7,
     backgroundColor: '#FEF2F2',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  subReturnBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 7,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  refundedBadge: {
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 5,
+  },
+  refundedBadgeText: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    color: '#B45309',
+  },
+  exchangedBadge: {
+    backgroundColor: '#DBEAFE',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 5,
+  },
+  exchangedBadgeText: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    color: '#1D4ED8',
+  },
+  footerSellerText: {
+    fontSize: 11,
+    color: '#6B7280',
+    fontWeight: '600',
+    maxWidth: 115,
+  },
+  saleFooterActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  footerReturnBtn: {
+    width: 30,
+    height: 28,
+    borderRadius: 8,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  footerPrintBtn: {
+    width: 30,
+    height: 28,
+    borderRadius: 8,
+    backgroundColor: '#F3F4F6',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  footerDeleteBtn: {
+    width: 30,
+    height: 28,
+    borderRadius: 8,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
     alignItems: 'center',
     justifyContent: 'center',
   },

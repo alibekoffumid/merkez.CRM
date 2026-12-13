@@ -32,6 +32,7 @@ import {
   Printer,
   Edit2,
   Check,
+  RotateCcw,
 } from 'lucide-react-native';
 import { StockSaleItem, StaffPermissions, Product } from '../types';
 import { productService } from '../services/productService';
@@ -47,6 +48,7 @@ interface SaleDetailModalProps {
   canDelete?: boolean;
   permissions: StaffPermissions;
   onUpdateSale?: (sale: StockSaleItem) => void;
+  onReturnOrExchange?: (sale: StockSaleItem) => void;
 }
 
 export const SaleDetailModal: React.FC<SaleDetailModalProps> = ({
@@ -57,6 +59,7 @@ export const SaleDetailModal: React.FC<SaleDetailModalProps> = ({
   canDelete = false,
   permissions,
   onUpdateSale,
+  onReturnOrExchange,
 }) => {
   const [currentSale, setCurrentSale] = useState<StockSaleItem | null>(sale);
   const [isEditingDiscount, setIsEditingDiscount] = useState(false);
@@ -724,14 +727,28 @@ export const SaleDetailModal: React.FC<SaleDetailModalProps> = ({
                 }}
                 activeOpacity={0.8}
               >
-                <Trash2 size={16} color="#DC2626" />
-                <Text style={styles.deleteBtnText}>Satışı sil</Text>
+                <Trash2 size={15} color="#DC2626" />
+                <Text style={styles.deleteBtnText}>Sil</Text>
               </TouchableOpacity>
-            ) : (
-              <View />
-            )}
+            ) : null}
 
-            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+            <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', flexWrap: 'wrap', flex: 1, justifyContent: 'flex-end' }}>
+              {onReturnOrExchange &&
+                !String(activeSale.notes || '').includes('[STATUS: REFUNDED]') &&
+                !String(activeSale.notes || '').includes('[STATUS: EXCHANGED]') && (
+                  <TouchableOpacity
+                    style={styles.returnActionBtn}
+                    onPress={() => {
+                      onClose();
+                      onReturnOrExchange(activeSale);
+                    }}
+                    activeOpacity={0.8}
+                  >
+                    <RotateCcw size={14} color="#D97706" />
+                    <Text style={styles.returnActionBtnText}>Qaytar</Text>
+                  </TouchableOpacity>
+                )}
+
               <TouchableOpacity
                 style={styles.editDiscountBtn}
                 onPress={handleStartEditDiscount}
@@ -751,7 +768,7 @@ export const SaleDetailModal: React.FC<SaleDetailModalProps> = ({
                   <ActivityIndicator size="small" color="#fff" />
                 ) : (
                   <>
-                    <Printer size={15} color="#fff" />
+                    <Printer size={14} color="#fff" />
                     <Text style={styles.reprintBtnText}>Çap et</Text>
                   </>
                 )}
@@ -1286,6 +1303,22 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '800',
     color: '#2563EB',
+  },
+  returnActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    paddingHorizontal: 11,
+    paddingVertical: 10,
+    borderRadius: 12,
+  },
+  returnActionBtnText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#D97706',
   },
   editDiscountCard: {
     backgroundColor: '#EFF6FF',

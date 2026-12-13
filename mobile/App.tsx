@@ -15,7 +15,6 @@ import {
   Layers,
   ShoppingBag,
   Radio,
-  Barcode,
   Wrench,
   Settings,
   TrendingUp,
@@ -419,22 +418,6 @@ function MainApp() {
       </View>
       )}
 
-      {/* Floating Scanner Action Button (Right Edge above bottom menu) - hidden on POS, Settings and Reports screens */}
-      {currentTab !== 'pos' && currentTab !== 'settings' && currentTab !== 'reports' && (
-        <TouchableOpacity
-          style={[
-            styles.floatingScannerFab,
-            {
-              bottom: 68 + Math.max(insets.bottom, 6),
-            },
-          ]}
-          onPress={() => handleOpenScanner(permissions.isCashier ? 'pos' : 'terminal')}
-          activeOpacity={0.85}
-        >
-          <Barcode size={26} color="#fff" />
-        </TouchableOpacity>
-      )}
-
       {/* Camera Barcode Scanner Modal */}
       <ScannerModal
         visible={scannerVisible}
@@ -529,25 +512,6 @@ const styles = StyleSheet.create({
   },
   navLabelActive: {
     color: '#10B981',
-  },
-  floatingScannerFab: {
-    position: 'absolute',
-    right: 18,
-    bottom: Platform.OS === 'ios' ? 96 : 82,
-    width: 58,
-    height: 58,
-    borderRadius: 29,
-    backgroundColor: '#10B981',
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: '#10B981',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.4,
-    shadowRadius: 10,
-    elevation: 10,
-    zIndex: 50,
-    borderWidth: 3,
-    borderColor: '#fff',
   },
   cartBadge: {
     position: 'absolute',

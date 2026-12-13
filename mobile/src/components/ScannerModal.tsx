@@ -9,6 +9,7 @@ import {
   Animated,
   Platform,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Haptics from 'expo-haptics';
 import {
@@ -42,6 +43,7 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
   initialMode = 'terminal',
   pcConnected = false,
 }) => {
+  const insets = useSafeAreaInsets();
   const [permission, requestPermission] = useCameraPermissions();
   const [mode, setMode] = useState<ScannerMode>(initialMode);
   const [torch, setTorch] = useState(false);
@@ -162,7 +164,12 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
             />
 
             {/* Top Bar Controls */}
-            <View style={styles.topBar}>
+            <View
+              style={[
+                styles.topBar,
+                { top: Math.max(insets.top + 10, Platform.OS === 'ios' ? 50 : 35) },
+              ]}
+            >
               <TouchableOpacity style={styles.circleBtn} onPress={onClose}>
                 <X color="#fff" size={24} />
               </TouchableOpacity>
@@ -247,7 +254,12 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
             </View>
 
             {/* Bottom Mode Switcher */}
-            <View style={styles.bottomControls}>
+            <View
+              style={[
+                styles.bottomControls,
+                { bottom: Math.max(insets.bottom + 20, Platform.OS === 'ios' ? 40 : 68) },
+              ]}
+            >
               <View style={styles.modeTabs}>
                 <TouchableOpacity
                   style={[styles.modeTab, mode === 'terminal' && styles.modeTabActive]}

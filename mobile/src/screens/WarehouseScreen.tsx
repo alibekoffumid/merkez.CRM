@@ -467,6 +467,14 @@ export const WarehouseScreen: React.FC<WarehouseScreenProps> = ({
             onChangeText={setSearchTerm}
             clearButtonMode="while-editing"
           />
+          <TouchableOpacity
+            style={styles.inlineScanBtn}
+            onPress={() => onOpenScanner(permissions.isCashier ? 'pos' : 'terminal')}
+            activeOpacity={0.75}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+          >
+            <Barcode size={19} color="#059669" />
+          </TouchableOpacity>
         </View>
 
         {/* Category Selector Bar & Quick Chips */}
@@ -750,31 +758,35 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 16,
+    paddingHorizontal: 12,
     paddingTop: 6,
     paddingBottom: 6,
+    gap: 8,
   },
   warehouseDropdownBtn: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     backgroundColor: '#EFF6FF',
     borderWidth: 1.5,
     borderColor: '#BFDBFE',
-    paddingHorizontal: 12,
-    height: 38,
-    borderRadius: 12,
-    gap: 8,
-    maxWidth: 220,
+    paddingHorizontal: 10,
+    height: 36,
+    borderRadius: 11,
+    gap: 6,
   },
   warehouseDropdownLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
-    flexShrink: 1,
+    gap: 6,
+    flex: 1,
+    minWidth: 0,
   },
   warehouseDropdownText: {
-    fontSize: 14,
+    flexShrink: 1,
+    fontSize: 13,
     fontWeight: '900',
     color: '#1D4ED8',
     letterSpacing: -0.3,
@@ -782,12 +794,13 @@ const styles = StyleSheet.create({
   headerRight: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
+    flexShrink: 0,
   },
   calculatorHeaderBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
+    width: 36,
+    height: 36,
+    borderRadius: 11,
     backgroundColor: '#EEF2FF',
     borderWidth: 1.5,
     borderColor: '#C7D2FE',
@@ -834,17 +847,18 @@ const styles = StyleSheet.create({
   switchStaffBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 4,
     backgroundColor: '#ECFDF5',
-    paddingHorizontal: 10,
-    height: 38,
-    borderRadius: 12,
+    paddingHorizontal: 9,
+    height: 36,
+    borderRadius: 11,
     borderWidth: 1,
     borderColor: '#A7F3D0',
+    flexShrink: 0,
   },
   switchStaffText: {
     color: '#059669',
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '800',
   },
   logoutHeaderBtn: {
@@ -952,6 +966,16 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 14,
     color: '#111827',
+  },
+  inlineScanBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 9,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   catChipsWrapper: {
     marginTop: 10,
