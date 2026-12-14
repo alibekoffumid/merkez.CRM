@@ -335,13 +335,33 @@ export async function fetchRolePermissionsMap(supabase, userId, profileObj = nul
 export async function saveRolePermissionsMap(supabase, userId, nextMap) {
   if (!supabase || !userId) throw new Error('User session required');
 
+  let payloadToSave = nextMap && typeof nextMap === 'object' ? { ...nextMap } : {};
+  try {
+    const { data: existingProf } = await supabase
+      .from('profiles')
+      .select('role_permissions')
+      .eq('id', userId)
+      .maybeSingle();
+    const existingRp = existingProf?.role_permissions;
+    if (existingRp && typeof existingRp === 'object') {
+      if (existingRp.__warehouse_auto_send && !payloadToSave.__warehouse_auto_send) {
+        payloadToSave.__warehouse_auto_send = existingRp.__warehouse_auto_send;
+      }
+      if (existingRp.__staffOverrides && !payloadToSave.__staffOverrides) {
+        payloadToSave.__staffOverrides = existingRp.__staffOverrides;
+      }
+    }
+  } catch (preserveErr) {
+    // Non-fatal
+  }
+
   const { error } = await supabase
     .from('profiles')
-    .update({ role_permissions: nextMap })
+    .update({ role_permissions: payloadToSave })
     .eq('id', userId);
 
   if (!error) {
-    return nextMap;
+    return payloadToSave;
   }
 
   if (!isMissingColumnError(error)) {

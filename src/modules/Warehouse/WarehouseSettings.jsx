@@ -6,7 +6,11 @@ import { toast } from 'react-hot-toast';
 import { supabase } from '../../supabaseClient';
 import Papa from 'papaparse';
 import { useUser } from '../../core/UserContext';
-import { isCentralWarehouseName } from '../../services/printJobService';
+import {
+  isCentralWarehouseName,
+  resolveWarehouseAutoSend,
+  persistWarehouseAutoSendToProfile,
+} from '../../services/printJobService';
 import {
   getLocalBackupStats,
   syncAllTablesToLocalBackup,
@@ -250,26 +254,42 @@ const WarehouseSettings = ({ onOpenImport }) => {
   const fetchWarehouses = async () => {
     if (!profile?.id) return;
     setLoadingWarehouses(true);
-    const { data } = await supabase
-      .from('warehouses')
-      .select('*')
-      .eq('user_id', profile.id)
-      .order('created_at', { ascending: true });
+    const [{ data }, { data: profData }] = await Promise.all([
+      supabase
+        .from('warehouses')
+        .select('*')
+        .eq('user_id', profile.id)
+        .order('created_at', { ascending: true }),
+      supabase
+        .from('profiles')
+        .select('role_permissions')
+        .eq('id', profile.id)
+        .maybeSingle(),
+    ]);
     if (data) {
+      const rolePerms = profData?.role_permissions || profile?.role_permissions || null;
+      const autoSendMap = rolePerms?.__warehouse_auto_send || {};
+
       const enriched = data.map(w => {
-        let autoSend = w.auto_send_order;
-        if (autoSend === undefined || autoSend === null) {
-          try {
-            const cached = localStorage.getItem(`merkez_auto_send_order_${w.id}`);
-            if (cached !== null) autoSend = cached === 'true';
-            else autoSend = true;
-          } catch (e) {
-            autoSend = true;
-          }
-        }
-        return { ...w, auto_send_order: autoSend !== false };
+        const resolved = resolveWarehouseAutoSend(w, rolePerms, w.id);
+        return { ...w, auto_send_order: resolved };
       });
       setWarehouses(enriched);
+
+      // One-time auto-heal: if this browser already toggled a branch OFF locally (in localStorage),
+      // push that false flag up to Supabase profiles.role_permissions so all other PCs/phones obey it too.
+      for (const w of data) {
+        if (!isCentralWarehouseName(w.name) && typeof autoSendMap[w.id] !== 'boolean' && typeof w.auto_send_order !== 'boolean') {
+          try {
+            const cached = localStorage.getItem(`merkez_auto_send_order_${w.id}`);
+            if (cached === 'false') {
+              persistWarehouseAutoSendToProfile(profile.id, w.id, false).then(() => {
+                if (refreshProfile) refreshProfile();
+              });
+            }
+          } catch (e) {}
+        }
+      }
     }
     setLoadingWarehouses(false);
   };
@@ -308,6 +328,8 @@ const WarehouseSettings = ({ onOpenImport }) => {
       try {
         localStorage.setItem(`merkez_auto_send_order_${fallbackInsert.data.id}`, String(autoSendVal));
       } catch (e) {}
+      await persistWarehouseAutoSendToProfile(profile.id, fallbackInsert.data.id, autoSendVal);
+      if (refreshProfile) await refreshProfile();
       setWarehouses([...warehouses, { ...fallbackInsert.data, auto_send_order: autoSendVal }]);
       setNewWarehouse({ name: '', address: '', auto_send_order: true });
       setShowAddWarehouse(false);
@@ -316,6 +338,8 @@ const WarehouseSettings = ({ onOpenImport }) => {
       try {
         localStorage.setItem(`merkez_auto_send_order_${data.id}`, String(autoSendVal));
       } catch (e) {}
+      await persistWarehouseAutoSendToProfile(profile.id, data.id, autoSendVal);
+      if (refreshProfile) await refreshProfile();
       setWarehouses([...warehouses, { ...data, auto_send_order: autoSendVal }]);
       setNewWarehouse({ name: '', address: '', auto_send_order: true });
       setShowAddWarehouse(false);
@@ -344,17 +368,23 @@ const WarehouseSettings = ({ onOpenImport }) => {
       }
     } catch (e) {}
     const { error } = await supabase.from('warehouses').update(updates).eq('id', id);
-    if (error) {
-      // If error (e.g. column missing), still apply locally & to state
-      console.warn('Could not update warehouse in Supabase, keeping local state:', error);
-      setWarehouses(warehouses.map(w => w.id === id ? { ...w, ...updates } : w));
-      setEditingWarehouseId(null);
-      toast.success(t('common.success'));
-    } else {
-      setWarehouses(warehouses.map(w => w.id === id ? { ...w, ...updates } : w));
-      setEditingWarehouseId(null);
-      toast.success(t('common.success'));
+
+    // If auto_send_order changed, always persist it in Supabase profiles.role_permissions.__warehouse_auto_send
+    // so every terminal and phone sees the setting immediately even without warehouses.auto_send_order column.
+    let syncedToProfile = false;
+    if (updates.auto_send_order !== undefined && profile?.id) {
+      syncedToProfile = await persistWarehouseAutoSendToProfile(profile.id, id, updates.auto_send_order !== false);
+      if (syncedToProfile && refreshProfile) {
+        await refreshProfile();
+      }
     }
+
+    if (error && !syncedToProfile) {
+      console.warn('Could not update warehouse in Supabase, keeping local state:', error);
+    }
+    setWarehouses(warehouses.map(w => w.id === id ? { ...w, ...updates } : w));
+    setEditingWarehouseId(null);
+    toast.success(t('common.success'));
   };
 
   const toggleAutoSendOrder = async (id, currentVal) => {

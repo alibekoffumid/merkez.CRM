@@ -22,6 +22,27 @@ export function isCentralWarehouseName(warehouseName?: string): boolean {
   return n.includes('anbar') && (n.includes('ehmedli') || n.includes('ahmadli') || /^anbar\b/.test(n));
 }
 
+export function resolveWarehouseAutoSend(
+  warehouse: any,
+  rolePermissions?: Record<string, any> | null,
+  warehouseIdFallback?: string
+): boolean {
+  const whId = warehouse?.id || warehouseIdFallback;
+  const whName = warehouse?.name || '';
+  if (isCentralWarehouseName(whName)) return false;
+
+  if (typeof warehouse?.auto_send_order === 'boolean') {
+    return warehouse.auto_send_order;
+  }
+
+  const mapVal = whId ? rolePermissions?.__warehouse_auto_send?.[whId] : undefined;
+  if (typeof mapVal === 'boolean') {
+    return mapVal;
+  }
+
+  return true;
+}
+
 export interface WarehouseOrderItem {
   product_id?: string;
   name: string;
@@ -161,18 +182,38 @@ export async function createWarehousePrintJob({
   warehouseName,
   staffName,
   items,
-  userId
+  userId,
+  forceManual = false
 }: {
   warehouseId?: string;
   warehouseName?: string;
   staffName?: string;
   items: WarehouseOrderItem[];
   userId?: string;
+  forceManual?: boolean;
 }) {
   if (!items || items.length === 0) return null;
 
   if (isCentralWarehouseName(warehouseName)) {
     return null;
+  }
+
+  if (!forceManual && warehouseId) {
+    try {
+      const [whRes, profRes] = await Promise.all([
+        supabase.from('warehouses').select('*').eq('id', warehouseId).maybeSingle(),
+        userId
+          ? supabase.from('profiles').select('role_permissions').eq('id', userId).maybeSingle()
+          : Promise.resolve({ data: null }),
+      ]);
+      const whRow = whRes?.data || { id: warehouseId, name: warehouseName };
+      const rolePerms = (profRes?.data as any)?.role_permissions || null;
+      if (!resolveWarehouseAutoSend(whRow, rolePerms, warehouseId)) {
+        return null;
+      }
+    } catch (e) {
+      // ignore fallback check errors
+    }
   }
 
   const orderNumber = `ORD-${Date.now().toString().slice(-6)}`;

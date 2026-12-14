@@ -2769,7 +2769,8 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
         warehouseName: whName,
         staffName: senderName,
         items,
-        userId: profile?.id
+        userId: profile?.id,
+        forceManual: true
       });
 
       toast.success(

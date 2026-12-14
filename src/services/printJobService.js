@@ -36,6 +36,83 @@ export function isCentralWarehouseName(warehouseName = '') {
 }
 
 /**
+ * Resolves whether auto-send to warehouse printer is enabled across:
+ * 1. Central warehouse check (always false)
+ * 2. `warehouses.auto_send_order` DB column (when present)
+ * 3. `profiles.role_permissions.__warehouse_auto_send[warehouseId]` (cross-device Supabase store)
+ * 4. `localStorage` fallback
+ */
+export function resolveWarehouseAutoSend(warehouse, rolePermissions = null, warehouseIdFallback = null) {
+  const whId = warehouse?.id || warehouseIdFallback;
+  const whName = warehouse?.name || '';
+  if (isCentralWarehouseName(whName)) return false;
+
+  if (typeof warehouse?.auto_send_order === 'boolean') {
+    return warehouse.auto_send_order;
+  }
+
+  const mapVal = whId ? rolePermissions?.__warehouse_auto_send?.[whId] : undefined;
+  if (typeof mapVal === 'boolean') {
+    return mapVal;
+  }
+
+  if (whId && typeof window !== 'undefined') {
+    try {
+      const cached = window.localStorage.getItem(`merkez_auto_send_order_${whId}`);
+      if (cached === 'false') return false;
+      if (cached === 'true') return true;
+    } catch (e) {}
+  }
+
+  return true;
+}
+
+/**
+ * Persists per-warehouse auto_send_order flags inside `profiles.role_permissions.__warehouse_auto_send`
+ * so the setting synchronizes immediately across all PCs, browsers, and mobile devices
+ * even if the optional `warehouses.auto_send_order` column migration has not been run yet.
+ */
+export async function persistWarehouseAutoSendToProfile(userId, warehouseId, enabled) {
+  if (!userId || !warehouseId) return false;
+  try {
+    const { data: profData, error: selErr } = await supabase
+      .from('profiles')
+      .select('role_permissions')
+      .eq('id', userId)
+      .maybeSingle();
+
+    if (selErr) return false;
+
+    const currentRp =
+      profData?.role_permissions && typeof profData.role_permissions === 'object'
+        ? { ...profData.role_permissions }
+        : {};
+
+    const nextMap = {
+      ...(currentRp.__warehouse_auto_send && typeof currentRp.__warehouse_auto_send === 'object'
+        ? currentRp.__warehouse_auto_send
+        : {}),
+      [warehouseId]: Boolean(enabled),
+    };
+
+    const nextRolePermissions = {
+      ...currentRp,
+      __warehouse_auto_send: nextMap,
+    };
+
+    const { error: updErr } = await supabase
+      .from('profiles')
+      .update({ role_permissions: nextRolePermissions })
+      .eq('id', userId);
+
+    return !updErr;
+  } catch (e) {
+    console.warn('Could not persist warehouse auto_send_order to profile:', e);
+    return false;
+  }
+}
+
+/**
  * Wraps a line (or prefixed label + text) to fit cleanly within thermal paper width.
  * Hard-breaks single tokens longer than the available width so text never clips at the edge.
  */
@@ -157,7 +234,8 @@ export async function createWarehousePrintJob({
   warehouseName,
   staffName,
   items,
-  userId
+  userId,
+  forceManual = false
 }) {
   if (!items || items.length === 0) {
     throw new Error('Heç bir məhsul seçilməyib');
@@ -165,6 +243,25 @@ export async function createWarehousePrintJob({
 
   if (isCentralWarehouseName(warehouseName)) {
     return { skipped: true, reason: 'central_warehouse' };
+  }
+
+  // Server-truth check so automatic print jobs cannot fire if disabled from another PC/browser
+  if (!forceManual && warehouseId) {
+    try {
+      const [whRes, profRes] = await Promise.all([
+        supabase.from('warehouses').select('*').eq('id', warehouseId).maybeSingle(),
+        userId
+          ? supabase.from('profiles').select('role_permissions').eq('id', userId).maybeSingle()
+          : Promise.resolve({ data: null }),
+      ]);
+      const whRow = whRes?.data || { id: warehouseId, name: warehouseName };
+      const rolePerms = profRes?.data?.role_permissions || null;
+      if (!resolveWarehouseAutoSend(whRow, rolePerms, warehouseId)) {
+        return { skipped: true, reason: 'auto_send_disabled' };
+      }
+    } catch (checkErr) {
+      console.warn('Auto-send pre-check warning:', checkErr);
+    }
   }
 
   const orderNumber = `ORD-${Date.now().toString().slice(-6)}`;

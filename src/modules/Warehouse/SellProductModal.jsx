@@ -12,7 +12,11 @@ import AnimatedNumber from '../../components/Common/AnimatedNumber';
 import CameraScannerModal from '../../components/Common/CameraScannerModal';
 import { formatCategoriesHierarchically } from './categoryUtils';
 import { printThermalReceipt57mm } from './thermalReceiptService';
-import { createWarehousePrintJob, isCentralWarehouseName } from '../../services/printJobService';
+import {
+  createWarehousePrintJob,
+  isCentralWarehouseName,
+  resolveWarehouseAutoSend,
+} from '../../services/printJobService';
 import { dedupeRowsById } from '../../services/warehouseLocalBackup';
 import { BANK_RATES, BANK_LIST, MARKUP_RATES } from './paymentCalculators';
 
@@ -114,28 +118,22 @@ const SellProductModal = ({
     if (!warehouseId) return;
     const fetchWh = async () => {
       try {
-        const { data } = await supabase.from('warehouses').select('*').eq('id', warehouseId).maybeSingle();
+        const [{ data }, profRes] = await Promise.all([
+          supabase.from('warehouses').select('*').eq('id', warehouseId).maybeSingle(),
+          profile?.id
+            ? supabase.from('profiles').select('role_permissions').eq('id', profile.id).maybeSingle()
+            : Promise.resolve({ data: null }),
+        ]);
         if (data?.name) setCurrentWarehouseName(data.name);
-        let autoSend = data?.auto_send_order;
-        if (autoSend === undefined || autoSend === null) {
-          try {
-            const cached = localStorage.getItem(`merkez_auto_send_order_${warehouseId}`);
-            if (cached !== null) autoSend = cached === 'true';
-            else autoSend = true;
-          } catch (e) {
-            autoSend = true;
-          }
-        }
-        if (isCentralWarehouseName(data?.name)) {
-          autoSend = false;
-        }
-        setWarehouseAutoSend(autoSend !== false);
+        const rolePerms = profRes?.data?.role_permissions || profile?.role_permissions || null;
+        const autoSend = resolveWarehouseAutoSend(data || { id: warehouseId }, rolePerms, warehouseId);
+        setWarehouseAutoSend(autoSend);
       } catch (e) {
         setWarehouseAutoSend(true);
       }
     };
     fetchWh();
-  }, [warehouseId]);
+  }, [warehouseId, profile?.id]);
 
   // Custom channels — stored in Supabase profiles.custom_channels + localStorage cache
   const STORAGE_KEY = 'crm_custom_sales_channels';

@@ -2,7 +2,7 @@ import { getActiveUserId, productService } from './productService';
 import { supabase } from '../config/supabase';
 import { POSCartItem } from '../types';
 import { movementService } from './movementService';
-import { createWarehousePrintJob, isCentralWarehouseName, WarehouseOrderItem } from './warehousePrintService';
+import { createWarehousePrintJob, isCentralWarehouseName, resolveWarehouseAutoSend, WarehouseOrderItem } from './warehousePrintService';
 
 export interface CreditSaleDetails {
   bank: string;
@@ -504,10 +504,20 @@ export const salesService = {
 
     // 5. Auto-send to warehouse print queue ONLY for store branches (never for direct Anbar Əhmədli warehouse sales)
     try {
-      const warehouses = await productService.getWarehouses();
+      const [warehouses, profRes] = await Promise.all([
+        productService.getWarehouses(),
+        userId
+          ? supabase.from('profiles').select('role_permissions').eq('id', userId).maybeSingle()
+          : Promise.resolve({ data: null }),
+      ]);
       const currentWh = (warehouses || []).find((w: any) => w.id === activeWarehouseId);
       const isCentralWh = isCentralWarehouseName((currentWh as any)?.name);
-      const isAutoSend = (currentWh as any)?.auto_send_order !== false;
+      const rolePerms = (profRes?.data as any)?.role_permissions || null;
+      const isAutoSend = resolveWarehouseAutoSend(
+        currentWh || { id: activeWarehouseId },
+        rolePerms,
+        activeWarehouseId
+      );
       if (isAutoSend && !isCentralWh && activeWarehouseId) {
         const orderItems: WarehouseOrderItem[] = items.map((item, idx) => {
           const alloc = perItemAlloc[idx];
