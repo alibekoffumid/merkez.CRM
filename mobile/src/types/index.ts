@@ -149,6 +149,7 @@ export interface WarehouseRepair {
   master_fee?: number;
   parts_cost?: number;
   created_at?: string;
+  updated_at?: string;
 }
 
 export interface WarehouseRental {

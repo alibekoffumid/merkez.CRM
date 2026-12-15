@@ -244,6 +244,7 @@ export const RepairsScreen: React.FC = () => {
 
     try {
       const newName = formatItemNameWithQty(cleanName, nextQty);
+      const nowIso = new Date().toISOString();
       await repairService.updateQuantity(
         repair.id,
         nextQty,
@@ -253,7 +254,7 @@ export const RepairsScreen: React.FC = () => {
       setRepairs((prev) =>
         prev.map((r) =>
           r.id === repair.id
-            ? { ...r, quantity: nextQty, item_name: newName, status: 'BEING_REPAIRED' }
+            ? { ...r, quantity: nextQty, item_name: newName, status: 'BEING_REPAIRED', updated_at: nowIso }
             : r
         )
       );
@@ -886,11 +887,28 @@ export const RepairsScreen: React.FC = () => {
                   <View style={styles.toolDateRow}>
                     <Clock size={12} color="#9CA3AF" />
                     <Text style={styles.toolDateText}>
+                      Əlavə tarixi:{' '}
                       {repair.created_at
-                        ? new Date(repair.created_at).toLocaleDateString()
+                        ? (() => {
+                            const d = new Date(repair.created_at);
+                            const p = (n: number) => String(n).padStart(2, '0');
+                            return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+                          })()
                         : '—'}
                     </Text>
                   </View>
+                  {repair.updated_at &&
+                    repair.created_at &&
+                    Math.abs(new Date(repair.updated_at).getTime() - new Date(repair.created_at).getTime()) > 60000 && (
+                      <Text style={[styles.toolDateText, { color: '#059669', fontWeight: '700', marginTop: -4, marginBottom: 8 }]}>
+                        Son yenilənmə:{' '}
+                        {(() => {
+                          const d = new Date(repair.updated_at);
+                          const p = (n: number) => String(n).padStart(2, '0');
+                          return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+                        })()}
+                      </Text>
+                    )}
 
                   {/* Quantity Controller: MINUS / COUNT / PLUS */}
                   <View style={styles.qtyControllerCard}>
@@ -920,7 +938,16 @@ export const RepairsScreen: React.FC = () => {
                       <TouchableOpacity
                         style={styles.counterBtnPlus}
                         activeOpacity={0.7}
-                        onPress={() => handleStepQuantity(repair, 1)}
+                        onPress={() => {
+                          Alert.alert(
+                            'Say artımını təsdiqlə',
+                            `«${cleanName}» üçün say ${totalQty} ədəd ➔ ${totalQty + 1} ədəd artırılacaq. Təsdiqləyirsiniz?`,
+                            [
+                              { text: 'Ləğv et', style: 'cancel' },
+                              { text: 'Təsdiqlə (+1)', onPress: () => handleStepQuantity(repair, 1) },
+                            ]
+                          );
+                        }}
                       >
                         <Plus size={18} color="#fff" />
                       </TouchableOpacity>

@@ -57,6 +57,7 @@ const WarehouseRepairs = ({ activeTab }) => {
   const [savingNewMaster, setSavingNewMaster] = useState(false);
 
   const [deleteConfirmId, setDeleteConfirmId] = useState(null);
+  const [plusConfirmRepair, setPlusConfirmRepair] = useState(null);
 
   // Direct quantity edit modal
   const [directEditRepair, setDirectEditRepair] = useState(null);
@@ -313,18 +314,21 @@ const WarehouseRepairs = ({ activeTab }) => {
     );
     try {
       const newName = formatItemNameWithQty(cleanName, nextQty);
+      const nowIso = new Date().toISOString();
       const updatePayload = {
         quantity: nextQty,
         item_name: newName,
         status: 'BEING_REPAIRED',
+        updated_at: nowIso,
       };
       let { error } = await supabase
         .from('warehouse_repairs')
         .update(updatePayload)
         .eq('id', repair.id);
 
-      if (error && (error.code === '42703' || error.message?.includes('quantity'))) {
+      if (error && (error.code === '42703' || error.message?.includes('quantity') || error.message?.includes('updated_at'))) {
         delete updatePayload.quantity;
+        delete updatePayload.updated_at;
         await supabase.from('warehouse_repairs').update(updatePayload).eq('id', repair.id);
       }
 
@@ -396,14 +400,16 @@ const WarehouseRepairs = ({ activeTab }) => {
         quantity: newQty,
         item_name: newName,
         status: 'BEING_REPAIRED',
+        updated_at: new Date().toISOString(),
       };
       let { error } = await supabase
         .from('warehouse_repairs')
         .update(updatePayload)
         .eq('id', directEditRepair.id);
 
-      if (error && (error.code === '42703' || error.message?.includes('quantity'))) {
+      if (error && (error.code === '42703' || error.message?.includes('quantity') || error.message?.includes('updated_at'))) {
         delete updatePayload.quantity;
+        delete updatePayload.updated_at;
         await supabase.from('warehouse_repairs').update(updatePayload).eq('id', directEditRepair.id);
       }
 
@@ -1045,13 +1051,32 @@ const WarehouseRepairs = ({ activeTab }) => {
                             </div>
                           )}
 
-                          <div className="text-[11px] text-gray-400 font-medium mb-3 flex items-center gap-1.5">
-                            <Clock className="w-3.5 h-3.5 text-gray-400" />
-                            <span>
-                              {repair.created_at
-                                ? new Date(repair.created_at).toLocaleDateString()
-                                : '—'}
+                          <div className="text-[11px] text-gray-500 font-medium mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <span className="inline-flex items-center gap-1.5">
+                              <Clock className="w-3.5 h-3.5 text-gray-400" />
+                              <span>
+                                {i18n.language === 'az' ? 'Əlavə tarixi:' : 'Дата добавления:'}{' '}
+                                {repair.created_at
+                                  ? (() => {
+                                      const d = new Date(repair.created_at);
+                                      const p = (n) => String(n).padStart(2, '0');
+                                      return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+                                    })()
+                                  : '—'}
+                              </span>
                             </span>
+                            {repair.updated_at &&
+                              repair.created_at &&
+                              Math.abs(new Date(repair.updated_at) - new Date(repair.created_at)) > 60000 && (
+                                <span className="text-emerald-700 font-semibold">
+                                  {i18n.language === 'az' ? 'Son yenilənmə:' : 'Обновлено:'}{' '}
+                                  {(() => {
+                                    const d = new Date(repair.updated_at);
+                                    const p = (n) => String(n).padStart(2, '0');
+                                    return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+                                  })()}
+                                </span>
+                              )}
                           </div>
                         </div>
 
@@ -1098,7 +1123,7 @@ const WarehouseRepairs = ({ activeTab }) => {
 
                             <button
                               type="button"
-                              onClick={() => handleStepQuantity(repair, 1)}
+                              onClick={() => setPlusConfirmRepair(repair)}
                               className="w-8 h-8 flex items-center justify-center rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm active:scale-90 transition-all cursor-pointer shadow-2xs"
                               title={
                                 i18n.language === 'az'
@@ -1313,6 +1338,62 @@ const WarehouseRepairs = ({ activeTab }) => {
           onConfirm={() => handleDeleteRepair(deleteConfirmId)}
           onClose={() => setDeleteConfirmId(null)}
         />
+      )}
+
+      {/* 6. Plus (+1) Confirmation Modal */}
+      {plusConfirmRepair && (
+        <ModalPortal>
+          <div className="fixed inset-0 z-[130] flex items-center justify-center bg-gray-950/60 backdrop-blur-sm p-4 animate-in fade-in duration-150">
+            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden border border-gray-100 p-5">
+              <div className="flex items-center gap-3 mb-3">
+                <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 shrink-0">
+                  <Plus className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-gray-900">
+                    {i18n.language === 'az' ? 'Say artımını təsdiqlə' : 'Подтвердить добавление'}
+                  </h3>
+                  <p className="text-xs text-gray-500 font-semibold">
+                    {getCleanItemName(plusConfirmRepair)}
+                  </p>
+                </div>
+              </div>
+
+              <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 mb-4 text-center">
+                <p className="text-xs font-bold text-gray-600 mb-1">
+                  {i18n.language === 'az'
+                    ? 'Ustadakı alət sayı 1 ədəd artırılacaq:'
+                    : 'Количество у мастера увеличится на 1:'}
+                </p>
+                <p className="text-base font-black text-emerald-800">
+                  {getRepairQuantity(plusConfirmRepair)} {i18n.language === 'az' ? 'ədəd' : 'шт.'} ➔{' '}
+                  {getRepairQuantity(plusConfirmRepair) + 1} {i18n.language === 'az' ? 'ədəd' : 'шт.'}
+                </p>
+              </div>
+
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPlusConfirmRepair(null)}
+                  className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-black transition-all cursor-pointer"
+                >
+                  {i18n.language === 'az' ? 'Ləğv et' : 'Отмена'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = plusConfirmRepair;
+                    setPlusConfirmRepair(null);
+                    handleStepQuantity(target, 1);
+                  }}
+                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black shadow-xs transition-all cursor-pointer"
+                >
+                  {i18n.language === 'az' ? 'Təsdiqlə (+1)' : 'Подтвердить (+1)'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </ModalPortal>
       )}
     </div>
   );
