@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import ModalPortal from '../Common/ModalPortal';
-import DatePicker from '../Common/DatePicker';
+import DateRangePicker from '../Common/DateRangePicker';
 import WebShimmerSkeleton from '../Common/WebShimmerSkeleton';
 import { 
   Printer, 
@@ -171,7 +171,12 @@ const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
     return `${year}-${month}-${day}`;
   };
 
-  const [selectedDate, setSelectedDate] = useState<string>(initialDate || getTodayStr());
+  const [dateRange, setDateRange] = useState<{ startDate: string; endDate: string }>({
+    startDate: initialDate || getTodayStr(),
+    endDate: initialDate || getTodayStr()
+  });
+  const selectedDate = dateRange.startDate;
+  const isSingleDay = dateRange.startDate === dateRange.endDate;
   const [loading, setLoading] = useState<boolean>(true);
   const [reportData, setReportData] = useState<any>(null);
   const [activeTab, setActiveTab] = useState<'summary' | 'products' | 'transactions' | 'cancelled' | 'preview'>('summary');
@@ -369,7 +374,7 @@ const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
     if (isOpen && profile?.id) {
       loadReport();
     }
-  }, [isOpen, selectedDate, profile?.id, warehouseId, activeWarehouse?.id]);
+  }, [isOpen, dateRange.startDate, dateRange.endDate, profile?.id, warehouseId, activeWarehouse?.id]);
 
   const loadReport = async () => {
     if (!profile?.id) return;
@@ -378,7 +383,7 @@ const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
       const targetWhId = warehouseId || activeWarehouse?.id || (() => {
         try { return localStorage.getItem('warehouse_active_id'); } catch (e) { return null; }
       })();
-      const data = await fetchDailySalesReportData(supabase, profile.id, selectedDate, false, currentStaff, targetWhId);
+      const data = await fetchDailySalesReportData(supabase, profile.id, dateRange, false, currentStaff, targetWhId);
       setReportData(data);
       setOpeningCashInput(data?.openingCashSet ? String(data.openingCash || 0) : '');
       setEditingOpeningCash(false);
@@ -531,9 +536,12 @@ const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
               <div className="flex items-center gap-2.5 self-end sm:self-center">
                 <div className="flex items-center bg-slate-800/80 p-1 rounded-2xl border border-slate-700/60 shadow-sm">
                   <button
-                    onClick={() => setSelectedDate(getTodayStr())}
+                    onClick={() => {
+                      const d = getTodayStr();
+                      setDateRange({ startDate: d, endDate: d });
+                    }}
                     className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                      selectedDate === getTodayStr()
+                      isSingleDay && dateRange.startDate === getTodayStr()
                         ? 'bg-blue-600 text-white shadow-md'
                         : 'text-slate-300 hover:text-white hover:bg-slate-700/50'
                     }`}
@@ -541,9 +549,12 @@ const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
                     Bugün
                   </button>
                   <button
-                    onClick={() => setSelectedDate(getYesterdayStr())}
+                    onClick={() => {
+                      const d = getYesterdayStr();
+                      setDateRange({ startDate: d, endDate: d });
+                    }}
                     className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                      selectedDate === getYesterdayStr()
+                      isSingleDay && dateRange.startDate === getYesterdayStr()
                         ? 'bg-blue-600 text-white shadow-md'
                         : 'text-slate-300 hover:text-white hover:bg-slate-700/50'
                     }`}
@@ -551,29 +562,42 @@ const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
                     Dünən
                   </button>
                   <div className="pl-1 pr-0.5">
-                    <DatePicker
-                      value={selectedDate}
-                      onChange={(newDate) => {
-                        if (newDate) setSelectedDate(newDate);
+                    <DateRangePicker
+                      startDate={dateRange.startDate}
+                      endDate={dateRange.endDate}
+                      variant="pill"
+                      onChange={(newStart, newEnd) => {
+                        const s = newStart || getTodayStr();
+                        const e = newEnd || s;
+                        setDateRange({ startDate: s, endDate: e });
                       }}
                       className="inline-block"
-                      customTrigger={({ isOpen, toggle, value }) => {
-                        const [y, m, d] = (value || '').split('-');
-                        const formattedDisplay = y && m && d ? `${d}.${m}.${y}` : value;
-                        const isCustom = value !== getTodayStr() && value !== getYesterdayStr();
+                      customTrigger={({ isOpen: pickerOpen, toggle, startDate: sVal, endDate: eVal }) => {
+                        const fmt = (str: string) => {
+                          const [y, m, d] = (str || '').split('-');
+                          return y && m && d ? `${d}.${m}.${y}` : str;
+                        };
+                        const formattedDisplay =
+                          sVal && eVal && sVal !== eVal
+                            ? `${fmt(sVal)} — ${fmt(eVal)}`
+                            : fmt(sVal);
+                        const isCustom = !(
+                          sVal === eVal &&
+                          (sVal === getTodayStr() || sVal === getYesterdayStr())
+                        );
 
                         return (
                           <button
                             type="button"
                             onClick={toggle}
                             className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition-all border ${
-                              isOpen || isCustom
+                              pickerOpen || isCustom
                                 ? 'bg-slate-900 text-white border-blue-500 shadow-md ring-2 ring-blue-500/20'
                                 : 'bg-slate-900/80 text-slate-200 border-slate-700/80 hover:text-white hover:border-slate-500'
                             }`}
-                            title="Təqvimdən tarix seçin"
+                            title="Təqvimdən gün və ya tarix aralığı seçin"
                           >
-                            <Calendar className={`w-3.5 h-3.5 transition-colors ${isOpen ? 'text-blue-400' : 'text-slate-400'}`} />
+                            <Calendar className={`w-3.5 h-3.5 transition-colors ${pickerOpen ? 'text-blue-400' : 'text-slate-400'}`} />
                             <span className="font-mono tracking-tight font-black">{formattedDisplay}</span>
                           </button>
                         );
@@ -886,7 +910,7 @@ const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
                     <div>
                       <div className="text-xs font-bold text-gray-400 uppercase tracking-widest leading-none mb-1">Hesabat Tarixi</div>
                       <div className="text-sm font-black text-gray-900 leading-none">
-                        {reportData.formattedDate} ({selectedDate})
+                        {reportData.isRange ? reportData.formattedDate : `${reportData.formattedDate} (${dateRange.startDate})`}
                       </div>
                     </div>
                   </div>

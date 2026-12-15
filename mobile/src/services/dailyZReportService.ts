@@ -238,13 +238,25 @@ function parseFullRentalDispatch(d: any): ZReportRentalRow | null {
 export async function fetchMobileDailyZReportData(params: {
   userId: string;
   dateStr: string;
+  endDateStr?: string;
   warehouseId?: string | null;
   canViewCostPrices: boolean;
 }): Promise<MobileDailyZReportData> {
-  const { userId, dateStr, warehouseId, canViewCostPrices } = params;
-  const [y, m, d] = dateStr.split('-').map(Number);
-  const startOfDay = new Date(y, (m || 1) - 1, d || 1, 0, 0, 0, 0);
-  const endOfDay = new Date(y, (m || 1) - 1, d || 1, 23, 59, 59, 999);
+  const { userId, warehouseId, canViewCostPrices } = params;
+  let startStr = params.dateStr;
+  let endStr = params.endDateStr || params.dateStr;
+  if (startStr > endStr) {
+    const tmp = startStr;
+    startStr = endStr;
+    endStr = tmp;
+  }
+  const isRange = startStr !== endStr;
+  const dateStr = isRange ? `${startStr}_${endStr}` : startStr;
+
+  const [sy, sm, sd] = startStr.split('-').map(Number);
+  const [ey, em, ed] = endStr.split('-').map(Number);
+  const startOfDay = new Date(sy, (sm || 1) - 1, sd || 1, 0, 0, 0, 0);
+  const endOfDay = new Date(ey, (em || 1) - 1, ed || 1, 23, 59, 59, 999);
 
   const productSelectFields = canViewCostPrices
     ? 'id, name, barcode, purchase_price, price, category_id, unit, warehouse_id'
@@ -316,18 +328,20 @@ export async function fetchMobileDailyZReportData(params: {
     return rows;
   })();
 
+  const expensesOrFilter = isRange
+    ? `and(expense_date.gte.${startStr},expense_date.lte.${endStr}),and(created_at.gte.${startIso},created_at.lte.${endIso})`
+    : `expense_date.eq.${startStr},and(created_at.gte.${startIso},created_at.lte.${endIso})`;
+
   const expensesPromise = supabase
     .from('business_expenses')
     .select('category, amount, description, expense_date, created_at')
     .eq('user_id', userId)
-    .or(
-      `expense_date.eq.${dateStr},and(created_at.gte.${startIso},created_at.lte.${endIso})`
-    )
+    .or(expensesOrFilter)
     .then((res) => res.data || [], () => []);
 
   const openingCashPromise =
-    warehouseId && warehouseId !== 'ALL'
-      ? openingCashService.getOpeningCash(warehouseId, dateStr).catch(() => null)
+    !isRange && warehouseId && warehouseId !== 'ALL'
+      ? openingCashService.getOpeningCash(warehouseId, startStr).catch(() => null)
       : Promise.resolve(null);
 
   const [whData, catsData, allDayDispatches, bExpData, ocData] = await Promise.all([
@@ -893,8 +907,12 @@ export async function fetchMobileDailyZReportData(params: {
 
   return {
     dateStr,
-    formattedDate: formatDateAz(startOfDay),
-    shortDate: formatShortDateAz(dateStr),
+    formattedDate: isRange
+      ? `${formatShortDateAz(startStr)} — ${formatShortDateAz(endStr)}`
+      : formatDateAz(startOfDay),
+    shortDate: isRange
+      ? `${formatShortDateAz(startStr)}_${formatShortDateAz(endStr)}`
+      : formatShortDateAz(startStr),
     generatedAt: formatDateTimeAz(new Date()),
     shiftStartTime,
     shiftEndTime,

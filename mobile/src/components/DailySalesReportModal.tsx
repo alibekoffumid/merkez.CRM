@@ -91,7 +91,12 @@ export const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
   const canSeeCostPrices = Boolean(permissions?.canViewCostPrices);
   const canEditOpeningCash = Boolean(permissions?.canAccessCashbox || permissions?.isOwnerOrAdmin);
 
-  const [selectedDate, setSelectedDate] = useState<string>(initialDate || getLocalDateStr());
+  const [dateRange, setDateRange] = useState<{ startDate: string; endDate: string }>({
+    startDate: initialDate || getLocalDateStr(),
+    endDate: initialDate || getLocalDateStr(),
+  });
+  const selectedDate = dateRange.startDate;
+  const isSingleDay = dateRange.startDate === dateRange.endDate;
   const [calendarVisible, setCalendarVisible] = useState(false);
   const [tabDropdownVisible, setTabDropdownVisible] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -200,7 +205,8 @@ export const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
       const targetWh = warehouseId && warehouseId !== 'ALL' ? warehouseId : null;
       const data = await fetchMobileDailyZReportData({
         userId,
-        dateStr: selectedDate,
+        dateStr: dateRange.startDate,
+        endDateStr: dateRange.endDate,
         warehouseId: targetWh,
         canViewCostPrices: canSeeCostPrices,
       });
@@ -210,7 +216,7 @@ export const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [visible, canViewDailyZReport, warehouseId, selectedDate, canSeeCostPrices]);
+  }, [visible, canViewDailyZReport, warehouseId, dateRange.startDate, dateRange.endDate, canSeeCostPrices]);
 
   useEffect(() => {
     if (visible && canViewDailyZReport) {
@@ -284,8 +290,13 @@ export const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
 
   const todayStr = getLocalDateStr();
   const yesterdayStr = getYesterdayStr();
-  const [yy, mm, dd] = selectedDate.split('-');
-  const displayDateStr = yy && mm && dd ? `${dd}.${mm}.${yy}` : selectedDate;
+  const fmtDot = (s: string) => {
+    const [yy, mm, dd] = (s || '').split('-');
+    return yy && mm && dd ? `${dd}.${mm}.${yy}` : s;
+  };
+  const displayDateStr = isSingleDay
+    ? fmtDot(dateRange.startDate)
+    : `${fmtDot(dateRange.startDate)} - ${fmtDot(dateRange.endDate)}`;
 
   const handleExportExcel = async () => {
     if (!reportData) return;
@@ -385,21 +396,21 @@ export const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
           {/* Date Selector Row */}
           <View style={styles.dateRow}>
             <TouchableOpacity
-              style={[styles.datePill, selectedDate === todayStr && styles.datePillActive]}
-              onPress={() => setSelectedDate(todayStr)}
+              style={[styles.datePill, isSingleDay && dateRange.startDate === todayStr && styles.datePillActive]}
+              onPress={() => setDateRange({ startDate: todayStr, endDate: todayStr })}
               activeOpacity={0.8}
             >
-              <Text style={[styles.datePillText, selectedDate === todayStr && styles.datePillTextActive]}>
+              <Text style={[styles.datePillText, isSingleDay && dateRange.startDate === todayStr && styles.datePillTextActive]}>
                 Bugün
               </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.datePill, selectedDate === yesterdayStr && styles.datePillActive]}
-              onPress={() => setSelectedDate(yesterdayStr)}
+              style={[styles.datePill, isSingleDay && dateRange.startDate === yesterdayStr && styles.datePillActive]}
+              onPress={() => setDateRange({ startDate: yesterdayStr, endDate: yesterdayStr })}
               activeOpacity={0.8}
             >
-              <Text style={[styles.datePillText, selectedDate === yesterdayStr && styles.datePillTextActive]}>
+              <Text style={[styles.datePillText, isSingleDay && dateRange.startDate === yesterdayStr && styles.datePillTextActive]}>
                 Dünən
               </Text>
             </TouchableOpacity>
@@ -408,13 +419,13 @@ export const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
               style={[
                 styles.datePill,
                 styles.calendarPill,
-                selectedDate !== todayStr && selectedDate !== yesterdayStr && styles.datePillActive,
+                !(isSingleDay && (dateRange.startDate === todayStr || dateRange.startDate === yesterdayStr)) && styles.datePillActive,
               ]}
               onPress={() => setCalendarVisible(true)}
               activeOpacity={0.8}
             >
               <Calendar size={14} color="#93C5FD" />
-              <Text style={styles.calendarPillText}>{displayDateStr}</Text>
+              <Text style={styles.calendarPillText} numberOfLines={1}>{displayDateStr}</Text>
             </TouchableOpacity>
           </View>
 
@@ -982,14 +993,16 @@ export const DailySalesReportModal: React.FC<DailySalesReportModalProps> = ({
           </View>
         </Modal>
 
-        {/* Calendar Single-Date Picker */}
+        {/* Calendar Date Range Picker */}
         <DateRangePickerModal
           visible={calendarVisible}
-          startDate={selectedDate}
-          endDate={selectedDate}
+          startDate={dateRange.startDate}
+          endDate={dateRange.endDate}
           onClose={() => setCalendarVisible(false)}
-          onApply={(s) => {
-            if (s) setSelectedDate(s);
+          onApply={(s, e) => {
+            if (s) {
+              setDateRange({ startDate: s, endDate: e || s });
+            }
             setCalendarVisible(false);
           }}
         />

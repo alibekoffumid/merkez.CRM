@@ -15,6 +15,12 @@ interface DateRangePickerProps {
   active?: boolean;
   onSelectAllTime?: () => void;
   allTimeLabel?: string;
+  customTrigger?: (opts: {
+    isOpen: boolean;
+    toggle: () => void;
+    startDate: string;
+    endDate: string;
+  }) => React.ReactNode;
 }
 
 const parseLocalDateStr = (dateStr: string): Date | null => {
@@ -35,7 +41,8 @@ const DateRangePicker: React.FC<DateRangePickerProps> = ({
   variant = 'default',
   active = false,
   onSelectAllTime,
-  allTimeLabel
+  allTimeLabel,
+  customTrigger
 }) => {
   const { t, i18n } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
@@ -170,7 +177,14 @@ const DateRangePicker: React.FC<DateRangePickerProps> = ({
         </label>
       )}
       <div className="relative group">
-        {variant === 'pill' ? (
+        {customTrigger ? (
+          customTrigger({
+            isOpen,
+            toggle: () => setIsOpen(!isOpen),
+            startDate,
+            endDate
+          })
+        ) : variant === 'pill' ? (
           <button
             type="button"
             onClick={() => setIsOpen(!isOpen)}

@@ -617,21 +617,40 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
   // RBAC Permission Check: Only Owner (!currentStaff) or Admin role can view cost prices & profits
   const isAdmin = !currentStaff || currentStaff?.role === 'Admin' || currentStaff?.role?.toLowerCase() === 'admin' || currentStaff?.role?.toLowerCase() === 'owner';
 
-  // Determine target date YYYY-MM-DD
-  let dateStr = '';
-  if (typeof selectedDateInput === 'string' && selectedDateInput.match(/^\d{4}-\d{2}-\d{2}$/)) {
-    dateStr = selectedDateInput;
-  } else {
-    const d = selectedDateInput ? new Date(selectedDateInput) : new Date();
+  // Determine target date(s) YYYY-MM-DD (supports single day string/Date OR { startDate, endDate })
+  const toYmd = (val) => {
+    if (typeof val === 'string' && val.match(/^\d{4}-\d{2}-\d{2}$/)) {
+      return val;
+    }
+    const d = val ? new Date(val) : new Date();
     const year = d.getFullYear();
     const month = String(d.getMonth() + 1).padStart(2, '0');
     const day = String(d.getDate()).padStart(2, '0');
-    dateStr = `${year}-${month}-${day}`;
+    return `${year}-${month}-${day}`;
+  };
+
+  let startDateStr = '';
+  let endDateStr = '';
+  if (selectedDateInput && typeof selectedDateInput === 'object' && !(selectedDateInput instanceof Date)) {
+    startDateStr = toYmd(selectedDateInput.startDate || selectedDateInput.endDate);
+    endDateStr = toYmd(selectedDateInput.endDate || selectedDateInput.startDate);
+  } else {
+    startDateStr = toYmd(selectedDateInput);
+    endDateStr = startDateStr;
   }
 
-  // Construct start and end of day in local time
-  const startOfDay = new Date(`${dateStr}T00:00:00.000`);
-  const endOfDay = new Date(`${dateStr}T23:59:59.999`);
+  if (startDateStr > endDateStr) {
+    const tmp = startDateStr;
+    startDateStr = endDateStr;
+    endDateStr = tmp;
+  }
+
+  const isRange = startDateStr !== endDateStr;
+  const dateStr = isRange ? `${startDateStr}_${endDateStr}` : startDateStr;
+
+  // Construct start and end of period in local time
+  const startOfDay = new Date(`${startDateStr}T00:00:00.000`);
+  const endOfDay = new Date(`${endDateStr}T23:59:59.999`);
   const startIso = startOfDay.toISOString();
   const endIso = endOfDay.toISOString();
 
@@ -767,21 +786,27 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
     return list;
   })();
 
+  const expensesOrFilter = isRange
+    ? `and(expense_date.gte.${startDateStr},expense_date.lte.${endDateStr}),and(created_at.gte.${startIso},created_at.lte.${endIso})`
+    : `expense_date.eq.${startDateStr},and(created_at.gte.${startIso},created_at.lte.${endIso})`;
+
   const expensesPromise = supabase
     .from('business_expenses')
     .select('*')
     .eq('user_id', userId)
-    .or(`expense_date.eq.${dateStr},and(created_at.gte.${startIso},created_at.lte.${endIso})`)
+    .or(expensesOrFilter)
     .then(res => res.data || [], bExpErr => {
       console.warn('Error fetching business_expenses for daily report:', bExpErr);
       return [];
     });
 
-  const openingCashPromise = getOpeningCash(supabase, userId, warehouseId, dateStr)
-    .catch(ocErr => {
-      console.warn('Error fetching opening cash for daily report:', ocErr);
-      return null;
-    });
+  const openingCashPromise = !isRange
+    ? getOpeningCash(supabase, userId, warehouseId, startDateStr)
+        .catch(ocErr => {
+          console.warn('Error fetching opening cash for daily report:', ocErr);
+          return null;
+        })
+    : Promise.resolve(null);
 
   const [whData, salesList, allCategories, allDayDispatches, bExpData, ocRes] = await Promise.all([
     warehousePromise,
@@ -1798,8 +1823,15 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
 
   return {
     dateStr,
-    formattedDate: formatDateAz(startOfDay),
-    shortDate: formatShortDateAz(startOfDay),
+    startDate: startDateStr,
+    endDate: endDateStr,
+    isRange,
+    formattedDate: isRange
+      ? `${formatShortDateAz(startOfDay)} — ${formatShortDateAz(endOfDay)}`
+      : formatDateAz(startOfDay),
+    shortDate: isRange
+      ? `${formatShortDateAz(startOfDay)}_${formatShortDateAz(endOfDay)}`
+      : formatShortDateAz(startOfDay),
     generatedAt: formatDateTimeAz(new Date()),
     shiftStartTime,
     shiftEndTime,
