@@ -922,7 +922,7 @@ const WarehouseRepairs = ({ activeTab }) => {
                   className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black shadow-xs transition-all active:scale-95 cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
-                  {i18n.language === 'az' ? '+ Bu Ustaya Alət Ver' : '+ Выдать инструмент'}
+                  {i18n.language === 'az' ? 'Bu Ustaya Alət Ver' : 'Выдать инструмент'}
                 </button>
               </div>
             </div>
