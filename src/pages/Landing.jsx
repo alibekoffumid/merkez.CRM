@@ -330,24 +330,30 @@ const Landing = () => {
                         {modules.map((module, idx) => (
                             <div
                                 key={`${module.id}-${i18n.language}`}
-                                className="group bg-[#FFFFFF] p-5 md:p-6 rounded-2xl border border-[#E5E5E5] hover:border-[#080D10] transition-all duration-300 flex flex-col justify-between animate-text-flip"
+                                className="relative group bg-[#FFFFFF] p-5 md:p-6 rounded-2xl border border-[#E5E5E5] hover:bg-[#080D10] hover:border-[#080D10] hover:-translate-y-1 hover:shadow-[0_20px_45px_-15px_rgba(8,13,16,0.25)] transition-all duration-300 flex flex-col justify-between overflow-hidden animate-text-flip"
                                 style={{ animationDelay: `${idx * 0.04}s` }}
                             >
-                                <div>
+                                <div className="absolute -right-10 -top-10 w-28 h-28 rounded-full bg-[#FF7A00] blur-[55px] opacity-0 group-hover:opacity-25 transition-opacity duration-500 pointer-events-none"></div>
+
+                                <div className="relative z-10">
                                     <div className="flex items-center justify-between mb-6">
                                         <div className="w-11 h-11 rounded-xl bg-[#F8F8F8] border border-[#E5E5E5] flex items-center justify-center text-[#080D10] group-hover:bg-[#FF7A00] group-hover:border-[#FF7A00] group-hover:text-white transition-all duration-300">
                                             <module.icon className="w-5 h-5" />
                                         </div>
-                                        <span className="text-[11px] font-bold text-[#94A3B8] group-hover:text-[#FF7A00] transition-colors">
+                                        <span className="phn-display text-sm font-bold text-[#94A3B8] group-hover:text-[#FF7A00] transition-colors">
                                             {String(idx + 1).padStart(2, '0')}
                                         </span>
                                     </div>
-                                    <h3 className="phn-display text-base md:text-lg font-bold text-[#080D10] mb-1.5 leading-snug">
+                                    <h3 className="phn-display text-base md:text-lg font-bold text-[#080D10] group-hover:text-white mb-1.5 leading-snug transition-colors">
                                         {t(`${module.id}.title`)}
                                     </h3>
-                                    <p className="text-xs md:text-sm text-[#525860] leading-relaxed line-clamp-2">
+                                    <p className="text-xs md:text-sm text-[#525860] group-hover:text-[#A1A8B0] leading-relaxed line-clamp-2 transition-colors">
                                         {t(`${module.id}.subtitle`)}
                                     </p>
+                                </div>
+
+                                <div className="relative z-10 mt-5 pt-3 border-t border-[#F0EFEF] group-hover:border-[#272727] transition-colors">
+                                    <div className="h-[2px] w-0 group-hover:w-full bg-[#FF7A00] transition-all duration-500 rounded-full"></div>
                                 </div>
                             </div>
                         ))}
