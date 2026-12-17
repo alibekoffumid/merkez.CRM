@@ -1,103 +1,108 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { 
-  Code2, Cloud, Briefcase, Smartphone, Cpu, Target, ArrowRight, Zap 
+import {
+    Code2, Cloud, Briefcase, Smartphone, Cpu, Target, ArrowUpRight, Zap
 } from 'lucide-react';
 
 const ServicesSection = () => {
-  const { t, i18n } = useTranslation();
+    const { t, i18n } = useTranslation();
 
-  const getIconForCategory = (id) => {
-    switch(id) {
-      case 'web': return <Code2 className="w-8 h-8 text-blue-500" />;
-      case 'cloud': return <Cloud className="w-8 h-8 text-sky-500" />;
-      case 'saas': return <Briefcase className="w-8 h-8 text-indigo-500" />;
-      case 'mobile': return <Smartphone className="w-8 h-8 text-violet-500" />;
-      case 'iot': return <Cpu className="w-8 h-8 text-emerald-500" />;
-      case 'seo': return <Target className="w-8 h-8 text-orange-500" />;
-      default: return <Zap className="w-8 h-8 text-yellow-500" />;
-    }
-  };
+    const getCategoryIcon = (id) => {
+        switch (id) {
+            case 'web': return <Code2 className="w-6 h-6" />;
+            case 'cloud': return <Cloud className="w-6 h-6" />;
+            case 'saas': return <Briefcase className="w-6 h-6" />;
+            case 'mobile': return <Smartphone className="w-6 h-6" />;
+            case 'iot': return <Cpu className="w-6 h-6" />;
+            case 'seo': return <Target className="w-6 h-6" />;
+            default: return <Zap className="w-6 h-6" />;
+        }
+    };
 
-  const categories = t('services.categories', { returnObjects: true }) || [];
+    const categories = t('services.categories', { returnObjects: true }) || [];
 
-  return (
-    <div id="services" className="bg-slate-50 font-sans text-slate-900">
-      {/* Header Section */}
-      <section className="pt-24 pb-16 px-6 relative overflow-hidden bg-white">
-        <div className="absolute top-0 right-0 -mr-20 -mt-20 w-[500px] h-[500px] bg-blue-50 rounded-full blur-3xl opacity-50 pointer-events-none"></div>
-        <div className="absolute bottom-0 left-0 -ml-20 -mb-20 w-[400px] h-[400px] bg-indigo-50 rounded-full blur-3xl opacity-50 pointer-events-none"></div>
-        
-        <div className="max-w-4xl mx-auto text-center relative z-10" key={i18n.language}>
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-blue-50 border border-blue-100 text-blue-600 text-sm font-bold mb-6 animate-text-flip">
-            <Zap className="w-4 h-4" />
-            digitall.llc
-          </div>
-          <h2 className="text-4xl md:text-5xl lg:text-6xl font-black text-slate-900 tracking-tight leading-tight mb-6 animate-text-flip" style={{ animationDelay: '0.1s' }}>
-            {t('services.title')}
-          </h2>
-          <p className="text-lg md:text-xl text-slate-500 font-medium max-w-2xl mx-auto leading-relaxed animate-text-flip" style={{ animationDelay: '0.2s' }}>
-            {t('services.subtitle')}
-          </p>
-        </div>
-      </section>
-
-      {/* Services List */}
-      <section className="py-16 lg:py-24 px-6">
-        <div className="max-w-7xl mx-auto">
-          <div key={i18n.language} className="space-y-16 lg:space-y-24">
-            {Array.isArray(categories) && categories.map((category, index) => (
-              <div key={index} className="flex flex-col gap-6 lg:gap-10">
-                {/* Category Header */}
-                <div className="flex items-center gap-6">
-                  <div className="w-16 h-16 rounded-lg bg-white shadow-xl shadow-slate-200/50 flex items-center justify-center shrink-0">
-                    {getIconForCategory(category.id)}
-                  </div>
-                  <h3 
-                    className="text-2xl lg:text-3xl font-black text-slate-900 leading-tight tracking-tight animate-text-flip"
-                    style={{ animationDelay: `${index * 0.15}s` }}
-                  >
-                    {category.title}
-                  </h3>
-                </div>
-
-                {/* Services Items */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {category.items && category.items.map((item, i) => (
-                    <div 
-                      key={i} 
-                      className="relative bg-white p-6 lg:p-8 rounded-xl shadow-sm border border-slate-100 hover:shadow-xl hover:shadow-blue-900/5 hover:-translate-y-1 transition-all duration-500 group flex flex-col overflow-hidden cursor-pointer animate-text-flip"
-                      style={{ animationDelay: `${(index * 3 + i) * 0.08}s` }}
-                    >
-                      {/* Decorative background blob */}
-                      <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-bl from-blue-50 to-transparent rounded-full -mr-12 -mt-12 opacity-50 group-hover:scale-150 transition-transform duration-700 ease-out"></div>
-                      
-                      {/* Accent line */}
-                      <div className="w-10 h-1 bg-blue-500 rounded-full mb-5 group-hover:w-16 group-hover:bg-blue-600 transition-all duration-500 relative z-10"></div>
-
-                      <div className="flex flex-col flex-1">
-                        <h4 className="text-xl font-bold text-slate-900 mb-3 group-hover:text-blue-600 transition-colors duration-300 relative z-10">
-                          {item.title}
-                        </h4>
-                        <p className="text-slate-500 leading-relaxed font-medium mb-6 flex-1 relative z-10">
-                          {item.desc}
-                        </p>
-                      </div>
-
-                      {/* Hover action link */}
-                      <div className="flex items-center text-sm font-bold text-blue-500 opacity-0 -translate-x-4 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-300 relative z-10 mt-auto">
-                        {t('services.learnMore', 'Подробнее')} <ArrowRight className="w-4 h-4 ml-1" />
-                      </div>
+    return (
+        <section id="services" className="bg-[#F8F8F8] text-[#080D10] py-24 lg:py-32 px-6 border-b border-[#E5E5E5]">
+            <div className="max-w-7xl mx-auto">
+                {/* Editorial Header */}
+                <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-16 pb-12 border-b border-[#E5E5E5]" key={i18n.language}>
+                    <div className="max-w-2xl">
+                        <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-[#080D10] mb-4 animate-text-flip">
+                            <span className="text-[#FF7A00]">03 /</span>
+                            <span>{t('services.title')}</span>
+                        </div>
+                        <h2
+                            className="phn-display text-4xl sm:text-5xl lg:text-6xl font-bold text-[#080D10] tracking-[-0.03em] leading-[1.06] animate-text-flip"
+                            style={{ animationDelay: '0.08s' }}
+                        >
+                            {t('services.title')}
+                        </h2>
                     </div>
-                  ))}
+                    <p
+                        className="text-base sm:text-lg text-[#525860] max-w-md leading-relaxed animate-text-flip"
+                        style={{ animationDelay: '0.16s' }}
+                    >
+                        {t('services.subtitle')}
+                    </p>
                 </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-    </div>
-  );
+
+                {/* Categories */}
+                <div className="flex flex-col gap-16 lg:gap-20">
+                    {Array.isArray(categories) && categories.map((category, index) => (
+                        <div key={index} className="flex flex-col gap-7">
+                            <div className="flex items-center justify-between gap-4">
+                                <div className="flex items-center gap-4">
+                                    <div className="w-12 h-12 rounded-xl bg-[#080D10] text-[#FF7A00] flex items-center justify-center shrink-0">
+                                        {getCategoryIcon(category.id)}
+                                    </div>
+                                    <h3
+                                        className="phn-display text-2xl sm:text-3xl font-bold text-[#080D10] tracking-[-0.02em] animate-text-flip"
+                                        style={{ animationDelay: `${index * 0.08}s` }}
+                                    >
+                                        {category.title}
+                                    </h3>
+                                </div>
+                                <span className="hidden sm:inline-block text-xs font-bold uppercase tracking-[0.14em] text-[#94A3B8]">
+                                    0{index + 1}
+                                </span>
+                            </div>
+
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                                {Array.isArray(category.items) && category.items.map((item, i) => (
+                                    <div
+                                        key={`${i}-${i18n.language}`}
+                                        className="group bg-[#FFFFFF] p-7 rounded-2xl border border-[#E5E5E5] hover:border-[#080D10] transition-all duration-300 flex flex-col justify-between cursor-pointer animate-text-flip"
+                                        style={{ animationDelay: `${(index * 3 + i) * 0.05}s` }}
+                                    >
+                                        <div>
+                                            <div className="flex items-start justify-between gap-4 mb-4">
+                                                <h4 className="phn-display text-xl font-bold text-[#080D10] group-hover:text-[#FF7A00] transition-colors leading-snug">
+                                                    {item.title}
+                                                </h4>
+                                                <span className="w-8 h-8 rounded-full border border-[#E5E5E5] flex items-center justify-center text-[#080D10] group-hover:bg-[#FF7A00] group-hover:border-[#FF7A00] group-hover:text-white transition-all shrink-0">
+                                                    <ArrowUpRight className="w-4 h-4" />
+                                                </span>
+                                            </div>
+                                            <p className="text-sm sm:text-base text-[#525860] leading-relaxed mb-6">
+                                                {item.desc}
+                                            </p>
+                                        </div>
+
+                                        <div className="pt-4 border-t border-[#F0EFEF] flex items-center justify-between text-xs font-bold uppercase tracking-[0.12em] text-[#080D10] group-hover:text-[#FF7A00] transition-colors">
+                                            <span>{t('services.learnMore', 'Подробнее')}</span>
+                                            <span className="text-[#94A3B8] group-hover:text-[#FF7A00]">
+                                                {String(i + 1).padStart(2, '0')}
+                                            </span>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            </div>
+        </section>
+    );
 };
 
 export default ServicesSection;
