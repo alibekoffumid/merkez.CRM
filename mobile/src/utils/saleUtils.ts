@@ -441,3 +441,206 @@ export const parseSaleNote = (note = '', product?: Partial<Product> | null, quan
 
   return info;
 };
+
+export const EDITABLE_PAYMENT_OPTIONS = [
+  { key: 'cash', label: 'Nağd' },
+  { key: 'terminal', label: 'POS Terminal' },
+  { key: 'card', label: 'Kartdan karta' },
+  { key: 'transfer', label: 'Köçürmə' },
+  { key: 'birmarket', label: 'Birmarket' },
+  { key: 'split', label: 'Qarışıq' },
+  { key: 'credit', label: 'Kredit' },
+] as const;
+
+export const DEFAULT_EDITABLE_CHANNELS = [
+  'Mağaza',
+  'Instagram',
+  'Web site',
+  'Birmarket',
+  'Tap.az',
+  'Lalafo',
+  'TikTok',
+];
+
+export const detectSalePaymentMeta = (saleInfo: ParsedSaleInfo, rawNote = '') => {
+  const pm = String(saleInfo?.paymentMethod || '').toLowerCase();
+  let paymentKey = '__keep__';
+  if (pm === 'nağd' || pm === 'cash') paymentKey = 'cash';
+  else if (pm.includes('terminal') || pm.includes('pos')) paymentKey = 'terminal';
+  else if (pm.includes('kartdan')) paymentKey = 'card';
+  else if (pm.includes('köçürmə') || pm.includes('transfer')) paymentKey = 'transfer';
+  else if (pm.includes('birmarket')) paymentKey = 'birmarket';
+  else if (pm.includes('qarışıq') || pm.includes('split')) paymentKey = 'split';
+  else if (pm.includes('kredit')) paymentKey = 'credit';
+
+  const splitCash = saleInfo?.splitDetails?.cash || 0;
+  const splitCard = saleInfo?.splitDetails?.cardTransfer || 0;
+  const splitTerminal = saleInfo?.splitDetails?.terminal || 0;
+  const splitCredit = saleInfo?.splitDetails?.credit || 0;
+  let splitCreditBank = 'Birkart';
+  let splitCreditMonths = 12;
+
+  const splitText = rawNote.match(/\[Qarışıq:\s*([^\]]+)\]/i)?.[1] || '';
+  if (splitText) {
+    const crMeta = splitText.match(/Kredit:\s*₼?[0-9.,]+\s*\(\s*([^-\)]+?)\s*-\s*(\d{1,2})\s*ay/i);
+    if (crMeta) {
+      splitCreditBank = crMeta[1].trim() || 'Birkart';
+      splitCreditMonths = parseInt(crMeta[2], 10) || 12;
+    }
+  }
+
+  let downpaymentMethod: 'cash' | 'terminal' | 'card' = 'cash';
+  if (saleInfo?.downpaymentBucket === 'terminal') downpaymentMethod = 'terminal';
+  else if (saleInfo?.downpaymentBucket === 'card') downpaymentMethod = 'card';
+
+  const birmarketCategory: 'Alətlər' | 'Aksesuarlar' = /aksesuar/i.test(saleInfo?.birmarketCategory || rawNote)
+    ? 'Aksesuarlar'
+    : 'Alətlər';
+  const birmarketNoCommission = /komissiyasız/i.test(saleInfo?.birmarketCategory || rawNote);
+
+  return {
+    paymentKey,
+    bank: saleInfo?.bank || 'Birkart',
+    months: saleInfo?.months ? Number(saleInfo.months) : 12,
+    downpaymentAmount: saleInfo?.downpaymentAmount > 0 ? String(saleInfo.downpaymentAmount) : '',
+    downpaymentMethod,
+    birmarketCategory,
+    birmarketNoCommission,
+    splitCash,
+    splitCard,
+    splitTerminal,
+    splitCredit,
+    splitCreditBank,
+    splitCreditMonths,
+  };
+};
+
+export interface RewriteSaleMetaOptions {
+  channel?: string;
+  paymentKey?: string;
+  bank?: string;
+  months?: number;
+  downpaymentAmount?: number;
+  downpaymentMethod?: 'cash' | 'terminal' | 'card';
+  creditContractTotal?: number;
+  creditMonthlyPayment?: number;
+  creditGrossAmount?: number;
+  creditPureProfit?: number;
+  creditNetAmount?: number;
+  birmarketCategory?: 'Alətlər' | 'Aksesuarlar';
+  birmarketNoCommission?: boolean;
+  birmarketGrossAmount?: number;
+  birmarketPureProfit?: number;
+  splitCash?: number;
+  splitCard?: number;
+  splitTerminal?: number;
+  splitCredit?: number;
+  splitCreditBank?: string;
+  splitCreditMonths?: number;
+  splitCreditContract?: number;
+}
+
+export const rewriteSaleNotePaymentAndChannel = (rawNote = '', opts: RewriteSaleMetaOptions = {}) => {
+  const {
+    channel = 'Mağaza',
+    paymentKey = '__keep__',
+    bank = 'Birkart',
+    months = 12,
+    downpaymentAmount = 0,
+    downpaymentMethod = 'cash',
+    creditContractTotal = 0,
+    creditMonthlyPayment = 0,
+    creditGrossAmount = 0,
+    creditPureProfit = 0,
+    creditNetAmount = 0,
+    birmarketCategory = 'Alətlər',
+    birmarketNoCommission = false,
+    birmarketGrossAmount = 0,
+    birmarketPureProfit = 0,
+    splitCash = 0,
+    splitCard = 0,
+    splitTerminal = 0,
+    splitCredit = 0,
+    splitCreditBank = 'Birkart',
+    splitCreditMonths = 12,
+    splitCreditContract = 0,
+  } = opts;
+
+  let note = String(rawNote || '');
+
+  const origExplicitBank = note.match(/\[Bank:\s*([^\]]+)\]/i)?.[1]?.trim() || '';
+  const origLegacyChanBank = note.match(/\[Kanal:\s*Kredit\s*-\s*([^\]]+)\]/i)?.[1]?.trim() || '';
+  const origParensBankMatch = note.match(/(?:Kredit Satışı|Kredit)\s*\(\s*([^-\)]+?)\s*-\s*\d{1,2}\s*ay\b/i);
+  const origParensBank =
+    origParensBankMatch && !/^\d+\s*ay/i.test(origParensBankMatch[1].trim())
+      ? origParensBankMatch[1].trim()
+      : '';
+  const preservedBank = origExplicitBank || origLegacyChanBank || origParensBank;
+
+  note = note.replace(/\[Kanal:[^\]]+\]/gi, '');
+
+  const cleanChannel = String(channel || 'Mağaza').trim() || 'Mağaza';
+  const cleanBank = String(bank || 'Birkart').trim() || 'Birkart';
+  const parsedMonths = parseInt(String(months), 10) || 12;
+
+  if (paymentKey && paymentKey !== '__keep__') {
+    note = note
+      .replace(/\[Bank:[^\]]+\]/gi, '')
+      .replace(/\[Qarışıq:[^\]]+\]/gi, '')
+      .replace(/\(Ödəniş:[^)]+\)/gi, '')
+      .replace(/\(Оплата:[^)]+\)/gi, '')
+      .replace(/Kredit\s+Satışı\s*\([^)]+\)\s*:?\s*(?:Müqavilə:[^,\[]*,?\s*)?(?:Aylıq:[^,\[]*,?\s*)?(?:Kassaya:[^,\[]*,?\s*)?(?:Mənfəət:[^,\[]*,?\s*)?/gi, '')
+      .replace(/Kredit\s*\([^)]+\)/gi, '')
+      .replace(/\[İlkin ödəniş:[^\]]+\]/gi, '')
+      .replace(/\[Kreditə qalan:[^\]]+\]/gi, '')
+      .replace(/Satış\s*\([^)]+\):\s*Kassaya\/Saytda:[^,\[]*,?\s*(?:Mənfəət:[^,\[]*,?\s*)?/gi, '');
+
+    const payOption = EDITABLE_PAYMENT_OPTIONS.find((o) => o.key === paymentKey);
+    const payLabel = payOption ? payOption.label : 'Nağd';
+
+    let paymentSnippet = `Məhsul Satışı (Ödəniş: ${payLabel})`;
+    if (paymentKey === 'split') {
+      const c = Math.max(0, Number(splitCash) || 0);
+      const k = Math.max(0, Number(splitCard) || 0);
+      const t = Math.max(0, Number(splitTerminal) || 0);
+      const cr = Math.max(0, Number(splitCredit) || 0);
+      let spText = `[Qarışıq: Nağd: ₼${c.toFixed(2)}, Kartdan karta: ₼${k.toFixed(2)}, POS Terminal: ₼${t.toFixed(2)}`;
+      if (cr > 0) {
+        spText += `, Kredit: ₼${cr.toFixed(2)} (${splitCreditBank} - ${splitCreditMonths} ay, Müqavilə: ₼${Number(splitCreditContract || cr).toFixed(2)})`;
+      }
+      spText += ']';
+      paymentSnippet = `Məhsul Satışı (Ödəniş: Qarışıq) ${spText}`;
+    } else if (paymentKey === 'credit') {
+      const numDown = Math.max(0, Number(downpaymentAmount) || 0);
+      const downLabel = downpaymentMethod === 'card' ? 'Kartdan karta' : downpaymentMethod === 'terminal' ? 'POS Terminal' : 'Nağd';
+      const isFerrum = cleanBank.toLowerCase().includes('ferrum');
+      let crNote = isFerrum
+        ? `Kredit Satışı (${cleanBank} - ${parsedMonths} ay): Müqavilə: ₼${Number(creditContractTotal || 0).toFixed(2)}, Aylıq: ₼${Number(creditMonthlyPayment || 0).toFixed(2)}, Kassaya: ₼${Number(creditGrossAmount || 0).toFixed(2)}, Mənfəət: ₼${Number(creditPureProfit || 0).toFixed(2)} (Ödəniş: Kredit)`
+        : `Kredit Satışı (${cleanBank} - ${parsedMonths} ay): Müqavilə: ₼${Number(creditContractTotal || 0).toFixed(2)}, Aylıq: ₼${Number(creditMonthlyPayment || 0).toFixed(2)}, Mənfəət: ₼${Number(creditPureProfit || 0).toFixed(2)} (Ödəniş: Kredit)`;
+      if (numDown > 0) {
+        crNote += ` [İlkin ödəniş: ₼${numDown.toFixed(2)} (${downLabel})] [Kreditə qalan: ₼${Number(creditNetAmount || 0).toFixed(2)}]`;
+      }
+      paymentSnippet = crNote;
+    } else if (paymentKey === 'birmarket') {
+      const catLabel = birmarketCategory + (birmarketNoCommission ? ' - Komissiyasız' : '');
+      paymentSnippet = `Satış (${catLabel}): Kassaya/Saytda: ₼${Number(birmarketGrossAmount || 0).toFixed(2)}, Mənfəət: ₼${Number(birmarketPureProfit || 0).toFixed(2)} (Ödəniş: Birmarket)`;
+    }
+
+    if (/^\s*Məhsul Satışı\b/i.test(note)) {
+      note = note.replace(/^\s*Məhsul Satışı\b\s*/i, `${paymentSnippet} `);
+    } else {
+      note = `${paymentSnippet} ${note}`;
+    }
+  }
+
+  note = note.replace(/\s{2,}/g, ' ').trim();
+  const hasBankTagAlready = /\[Bank:\s*[^\]]+\]/i.test(note);
+  const effectiveBankToKeep =
+    paymentKey === 'credit'
+      ? cleanBank
+      : paymentKey === '__keep__' && !hasBankTagAlready && preservedBank
+      ? preservedBank
+      : '';
+  const bankPrefix = effectiveBankToKeep ? `[Bank: ${effectiveBankToKeep}] ` : '';
+  return `[Kanal: ${cleanChannel}] ${bankPrefix}${note}`.trim();
+};

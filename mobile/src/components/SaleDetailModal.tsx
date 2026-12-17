@@ -36,7 +36,16 @@ import {
 } from 'lucide-react-native';
 import { StockSaleItem, StaffPermissions, Product } from '../types';
 import { productService } from '../services/productService';
-import { parseSaleNote, getChannelBadge } from '../utils/saleUtils';
+import { movementService } from '../services/movementService';
+import {
+  parseSaleNote,
+  getChannelBadge,
+  EDITABLE_PAYMENT_OPTIONS,
+  DEFAULT_EDITABLE_CHANNELS,
+  detectSalePaymentMeta,
+  rewriteSaleNotePaymentAndChannel,
+} from '../utils/saleUtils';
+import { BANK_RATES, CREDIT_BANKS, calculateCredit } from '../utils/creditCalculator';
 import { receiptService, SaleReceiptData } from '../services/receiptService';
 import { supabase } from '../config/supabase';
 
@@ -68,10 +77,30 @@ export const SaleDetailModal: React.FC<SaleDetailModalProps> = ({
   const [savingDiscount, setSavingDiscount] = useState(false);
   const [reprinting, setReprinting] = React.useState(false);
 
+  // Payment & Channel editor state
+  const [editingMetaMode, setEditingMetaMode] = useState<'channel' | 'payment' | null>(null);
+  const [editChannel, setEditChannel] = useState('Mağaza');
+  const [customChannelInput, setCustomChannelInput] = useState('');
+  const [editPaymentKey, setEditPaymentKey] = useState('cash');
+  const [editBank, setEditBank] = useState<string>('Birkart');
+  const [editMonths, setEditMonths] = useState<number>(12);
+  const [editDownpayment, setEditDownpayment] = useState('');
+  const [editDownpaymentMethod, setEditDownpaymentMethod] = useState<'cash' | 'terminal' | 'card'>('cash');
+  const [editBirmarketCategory, setEditBirmarketCategory] = useState<'Alətlər' | 'Aksesuarlar'>('Alətlər');
+  const [editBirmarketNoCommission, setEditBirmarketNoCommission] = useState(false);
+  const [editSplitCash, setEditSplitCash] = useState('');
+  const [editSplitCard, setEditSplitCard] = useState('');
+  const [editSplitTerminal, setEditSplitTerminal] = useState('');
+  const [editSplitCredit, setEditSplitCredit] = useState('');
+  const [editSplitCreditBank, setEditSplitCreditBank] = useState('Birkart');
+  const [editSplitCreditMonths, setEditSplitCreditMonths] = useState(12);
+  const [savingMeta, setSavingMeta] = useState(false);
+
   useEffect(() => {
     setCurrentSale(sale);
     setIsEditingDiscount(false);
     setDiscountInput('');
+    setEditingMetaMode(null);
   }, [sale]);
 
   const activeSale = currentSale || sale;
@@ -92,6 +121,171 @@ export const SaleDetailModal: React.FC<SaleDetailModalProps> = ({
   const canViewCost = permissions.canViewCostPrices;
   const canViewSupplier = permissions.canViewSupplier;
   const canViewStock = permissions.canViewStockStats;
+  const canEditSaleMeta = Boolean(permissions.canEditSalePaymentAndChannel || permissions.isOwnerOrAdmin);
+
+  const openMetaEditor = (mode: 'channel' | 'payment') => {
+    const ch = saleInfo.channel || 'Mağaza';
+    if (DEFAULT_EDITABLE_CHANNELS.includes(ch)) {
+      setEditChannel(ch);
+      setCustomChannelInput('');
+    } else {
+      setEditChannel('__custom__');
+      setCustomChannelInput(ch);
+    }
+
+    const detected = detectSalePaymentMeta(saleInfo, activeSale.notes || '');
+    setEditPaymentKey(detected.paymentKey === '__keep__' ? 'cash' : detected.paymentKey);
+    setEditBank(detected.bank || 'Birkart');
+    setEditMonths(detected.months || 12);
+    setEditDownpayment(detected.downpaymentAmount || '');
+    setEditDownpaymentMethod(detected.downpaymentMethod || 'cash');
+    setEditBirmarketCategory(detected.birmarketCategory);
+    setEditBirmarketNoCommission(detected.birmarketNoCommission);
+    setEditSplitCash(detected.splitCash > 0 ? String(detected.splitCash) : '');
+    setEditSplitCard(detected.splitCard > 0 ? String(detected.splitCard) : '');
+    setEditSplitTerminal(detected.splitTerminal > 0 ? String(detected.splitTerminal) : '');
+    setEditSplitCredit(detected.splitCredit > 0 ? String(detected.splitCredit) : '');
+    setEditSplitCreditBank(detected.splitCreditBank || 'Birkart');
+    setEditSplitCreditMonths(detected.splitCreditMonths || 12);
+    setEditingMetaMode(mode);
+  };
+
+  const handleSaveMeta = async () => {
+    if (!canEditSaleMeta || !editingMetaMode) return;
+
+    const effectiveChannel =
+      editingMetaMode === 'payment'
+        ? (saleInfo.channel || 'Mağaza')
+        : (editChannel === '__custom__' ? customChannelInput : editChannel).trim();
+
+    if (editingMetaMode === 'channel' && !effectiveChannel) {
+      Alert.alert('Xəta', 'Satış kanalını daxil edin');
+      return;
+    }
+
+    const effectivePaymentKey = editingMetaMode === 'channel' ? '__keep__' : editPaymentKey;
+    const sCash = Math.max(0, parseFloat(editSplitCash.replace(',', '.')) || 0);
+    const sCard = Math.max(0, parseFloat(editSplitCard.replace(',', '.')) || 0);
+    const sTerminal = Math.max(0, parseFloat(editSplitTerminal.replace(',', '.')) || 0);
+    const sCredit = Math.max(0, parseFloat(editSplitCredit.replace(',', '.')) || 0);
+    const expectedTotal = Number(saleInfo.totalAmount || 0);
+
+    if (effectivePaymentKey === 'split') {
+      const splitSum = Number((sCash + sCard + sTerminal + sCredit).toFixed(2));
+      if (splitSum <= 0) {
+        Alert.alert('Xəta', 'Qarışıq ödəniş məbləğlərini daxil edin');
+        return;
+      }
+      if (expectedTotal > 0 && Math.abs(splitSum - expectedTotal) > 0.05) {
+        Alert.alert(
+          'Xəta',
+          `Qarışıq ödənişlərin cəmi (₼${splitSum.toFixed(2)}) çek məbləğinə (₼${expectedTotal.toFixed(2)}) bərabər olmalıdır`
+        );
+        return;
+      }
+    }
+
+    const numDown = Math.max(0, parseFloat(editDownpayment.replace(',', '.')) || 0);
+    if (effectivePaymentKey === 'credit' && numDown > expectedTotal) {
+      Alert.alert('Xəta', 'İlkin ödəniş məhsul dəyərindən çox ola bilməz');
+      return;
+    }
+
+    setSavingMeta(true);
+    try {
+      const rawNotes = activeSale.notes || '';
+      const saleIdMatch = rawNotes.match(/\[SaleID:\s*([a-zA-Z0-9_-]+)\]/i);
+      const linkedSaleId = saleIdMatch ? saleIdMatch[1] : null;
+
+      const netPrincipal = Math.max(0, expectedTotal - numDown);
+      const creditCalc = calculateCredit(netPrincipal, editBank as any, editMonths);
+      const splitCreditCalc = calculateCredit(sCredit, editSplitCreditBank as any, editSplitCreditMonths);
+      const birmRate = editBirmarketNoCommission ? 0 : editBirmarketCategory === 'Aksesuarlar' ? 0.14 : 0.11;
+      const birmGross = Number((expectedTotal / (1 - birmRate)).toFixed(2));
+
+      const rewriteOpts = {
+        channel: effectiveChannel,
+        paymentKey: effectivePaymentKey,
+        bank: editBank,
+        months: editMonths,
+        downpaymentAmount: numDown,
+        downpaymentMethod: editDownpaymentMethod,
+        creditContractTotal: creditCalc.contractTotal,
+        creditMonthlyPayment: creditCalc.monthlyPayment,
+        creditGrossAmount: creditCalc.grossAmount,
+        creditPureProfit: netPrincipal,
+        creditNetAmount: netPrincipal,
+        birmarketCategory: editBirmarketCategory,
+        birmarketNoCommission: editBirmarketNoCommission,
+        birmarketGrossAmount: birmGross,
+        birmarketPureProfit: expectedTotal,
+        splitCash: sCash,
+        splitCard: sCard,
+        splitTerminal: sTerminal,
+        splitCredit: sCredit,
+        splitCreditBank: editSplitCreditBank,
+        splitCreditMonths: editSplitCreditMonths,
+        splitCreditContract: splitCreditCalc.contractTotal,
+      };
+
+      const ownerId = (activeSale as any).user_id;
+      let targetRows: Array<{ id: string; notes?: string }> = [activeSale];
+      if (linkedSaleId && ownerId) {
+        const { data: siblingRows, error: sibErr } = await supabase
+          .from('stock_dispatches')
+          .select('id, notes')
+          .eq('user_id', ownerId)
+          .ilike('notes', `%[SaleID: ${linkedSaleId}]%`);
+        if (!sibErr && Array.isArray(siblingRows) && siblingRows.length > 0) {
+          targetRows = siblingRows;
+        }
+      }
+
+      let refreshedActive: StockSaleItem | null = null;
+      for (const row of targetRows) {
+        const updatedNotes = rewriteSaleNotePaymentAndChannel(row.notes || '', rewriteOpts);
+        const { error: updErr } = await supabase
+          .from('stock_dispatches')
+          .update({ notes: updatedNotes })
+          .eq('id', row.id);
+        if (updErr) throw updErr;
+        if (row.id === activeSale.id) {
+          refreshedActive = { ...activeSale, notes: updatedNotes };
+        }
+      }
+
+      if (linkedSaleId && effectivePaymentKey && effectivePaymentKey !== '__keep__') {
+        try {
+          await supabase
+            .from('retail_sales')
+            .update({ payment_method: effectivePaymentKey })
+            .eq('id', linkedSaleId);
+        } catch (rErr) {
+          console.warn('Could not update linked retail_sales payment_method:', rErr);
+        }
+      }
+
+      const finalSaleObj = refreshedActive || {
+        ...activeSale,
+        notes: rewriteSaleNotePaymentAndChannel(rawNotes, rewriteOpts),
+      };
+
+      movementService.invalidateCache();
+      setCurrentSale(finalSaleObj);
+      setEditingMetaMode(null);
+      Alert.alert(
+        'Uğur',
+        editingMetaMode === 'channel'
+          ? 'Satış kanalı yeniləndi!'
+          : 'Ödəniş üsulu yeniləndi! Kassa və hesabatlar yeniləndi.'
+      );
+      onUpdateSale?.(finalSaleObj);
+    } catch (err: any) {
+      Alert.alert('Xəta', err?.message || 'Yeniləmə zamanı xəta baş verdi');
+    } finally {
+      setSavingMeta(false);
+    }
+  };
 
   // Format date and time matching web exactly
   const createdDate = activeSale.created_at ? new Date(activeSale.created_at) : null;
@@ -478,12 +672,76 @@ export const SaleDetailModal: React.FC<SaleDetailModalProps> = ({
                   <User size={15} color="#4F46E5" />
                   <Text style={styles.sectionTitle}>MÜŞTƏRİ MƏLUMATI</Text>
                 </View>
-                <View style={[styles.channelPill, { backgroundColor: channelBadge.bg, borderColor: channelBadge.border }]}>
-                  <Text style={[styles.channelPillText, { color: channelBadge.text }]}>
-                    {channelBadge.label}
-                  </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <View style={[styles.channelPill, { backgroundColor: channelBadge.bg, borderColor: channelBadge.border }]}>
+                    <Text style={[styles.channelPillText, { color: channelBadge.text }]}>
+                      {channelBadge.label}
+                    </Text>
+                  </View>
+                  {canEditSaleMeta && (
+                    <TouchableOpacity
+                      style={styles.metaPencilBtn}
+                      onPress={() => openMetaEditor('channel')}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    >
+                      <Edit2 size={13} color="#7C3AED" />
+                    </TouchableOpacity>
+                  )}
                 </View>
               </View>
+
+              {editingMetaMode === 'channel' && (
+                <View style={styles.metaEditBox}>
+                  <Text style={styles.metaEditTitle}>Satış Kanalını Dəyiş</Text>
+                  <View style={styles.metaChipsWrap}>
+                    {DEFAULT_EDITABLE_CHANNELS.map((ch) => {
+                      const active = editChannel === ch;
+                      return (
+                        <TouchableOpacity
+                          key={ch}
+                          style={[styles.metaChip, active && styles.metaChipActive]}
+                          onPress={() => setEditChannel(ch)}
+                        >
+                          <Text style={[styles.metaChipText, active && styles.metaChipTextActive]}>{ch}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                    <TouchableOpacity
+                      style={[styles.metaChip, editChannel === '__custom__' && styles.metaChipActive]}
+                      onPress={() => setEditChannel('__custom__')}
+                    >
+                      <Text style={[styles.metaChipText, editChannel === '__custom__' && styles.metaChipTextActive]}>
+                        Digər...
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                  {editChannel === '__custom__' && (
+                    <TextInput
+                      style={styles.metaInput}
+                      placeholder="Kanal adını yazın..."
+                      placeholderTextColor="#9CA3AF"
+                      value={customChannelInput}
+                      onChangeText={setCustomChannelInput}
+                    />
+                  )}
+                  <View style={styles.metaActionsRow}>
+                    <TouchableOpacity style={styles.metaCancelBtn} onPress={() => setEditingMetaMode(null)}>
+                      <Text style={styles.metaCancelBtnText}>Ləğv et</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.metaSaveBtn}
+                      onPress={handleSaveMeta}
+                      disabled={savingMeta}
+                    >
+                      {savingMeta ? (
+                        <ActivityIndicator size="small" color="#fff" />
+                      ) : (
+                        <Text style={styles.metaSaveBtnText}>Yadda saxla</Text>
+                      )}
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              )}
 
               {saleInfo.customerName ? (
                 <View style={styles.customerBox}>
@@ -514,10 +772,187 @@ export const SaleDetailModal: React.FC<SaleDetailModalProps> = ({
                   <CreditCard size={15} color="#9333EA" />
                   <Text style={styles.sectionTitle}>ÖDƏNİŞ VƏ QİYMƏT</Text>
                 </View>
-                <View style={styles.payMethodBadge}>
-                  <Text style={styles.payMethodText}>{saleInfo.paymentMethod}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <View style={styles.payMethodBadge}>
+                    <Text style={styles.payMethodText}>{saleInfo.paymentMethod}</Text>
+                  </View>
+                  {canEditSaleMeta && (
+                    <TouchableOpacity
+                      style={styles.metaPencilBtn}
+                      onPress={() => openMetaEditor('payment')}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    >
+                      <Edit2 size={13} color="#7C3AED" />
+                    </TouchableOpacity>
+                  )}
                 </View>
               </View>
+
+              {editingMetaMode === 'payment' && (
+                <View style={styles.metaEditBox}>
+                  <Text style={styles.metaEditTitle}>Ödəniş Üsulunu Dəyiş</Text>
+                  <View style={styles.metaChipsWrap}>
+                    {EDITABLE_PAYMENT_OPTIONS.map((opt) => {
+                      const active = editPaymentKey === opt.key;
+                      return (
+                        <TouchableOpacity
+                          key={opt.key}
+                          style={[styles.metaChip, active && styles.metaChipActive]}
+                          onPress={() => setEditPaymentKey(opt.key)}
+                        >
+                          <Text style={[styles.metaChipText, active && styles.metaChipTextActive]}>{opt.label}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+
+                  {editPaymentKey === 'credit' && (
+                    <View style={styles.metaSubBlock}>
+                      <Text style={styles.smallMetaLabel}>Bank</Text>
+                      <View style={styles.metaChipsWrap}>
+                        {CREDIT_BANKS.map((b) => (
+                          <TouchableOpacity
+                            key={b}
+                            style={[styles.metaChip, editBank === b && styles.metaChipActive]}
+                            onPress={() => {
+                              setEditBank(b);
+                              const mList = Object.keys(BANK_RATES[b] || {}).map(Number);
+                              if (mList.length > 0 && !mList.includes(editMonths)) {
+                                setEditMonths(mList[0]);
+                              }
+                            }}
+                          >
+                            <Text style={[styles.metaChipText, editBank === b && styles.metaChipTextActive]}>{b}</Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+
+                      <Text style={[styles.smallMetaLabel, { marginTop: 6 }]}>Müddət (Ay)</Text>
+                      <View style={styles.metaChipsWrap}>
+                        {Object.keys(BANK_RATES[editBank] || { 6: 0, 12: 0 }).map((mStr) => {
+                          const mNum = Number(mStr);
+                          return (
+                            <TouchableOpacity
+                              key={mStr}
+                              style={[styles.metaChip, editMonths === mNum && styles.metaChipActive]}
+                              onPress={() => setEditMonths(mNum)}
+                            >
+                              <Text style={[styles.metaChipText, editMonths === mNum && styles.metaChipTextActive]}>
+                                {mNum} ay
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+
+                      <Text style={[styles.smallMetaLabel, { marginTop: 6 }]}>İlkin ödəniş (₼, istəyə bağlı)</Text>
+                      <TextInput
+                        style={styles.metaInput}
+                        keyboardType="decimal-pad"
+                        placeholder="0.00"
+                        placeholderTextColor="#9CA3AF"
+                        value={editDownpayment}
+                        onChangeText={setEditDownpayment}
+                      />
+                    </View>
+                  )}
+
+                  {editPaymentKey === 'split' && (
+                    <View style={styles.metaSubBlock}>
+                      <Text style={styles.smallMetaLabel}>Qarışıq Ödəniş Bölgüsü (Cəmi: ₼{saleInfo.totalAmount.toFixed(2)})</Text>
+                      <View style={styles.splitInputsGrid}>
+                        <View style={styles.splitInputCell}>
+                          <Text style={styles.splitInputLabel}>Nağd (₼)</Text>
+                          <TextInput
+                            style={styles.metaInput}
+                            keyboardType="decimal-pad"
+                            placeholder="0"
+                            placeholderTextColor="#9CA3AF"
+                            value={editSplitCash}
+                            onChangeText={setEditSplitCash}
+                          />
+                        </View>
+                        <View style={styles.splitInputCell}>
+                          <Text style={styles.splitInputLabel}>Kartdan karta (₼)</Text>
+                          <TextInput
+                            style={styles.metaInput}
+                            keyboardType="decimal-pad"
+                            placeholder="0"
+                            placeholderTextColor="#9CA3AF"
+                            value={editSplitCard}
+                            onChangeText={setEditSplitCard}
+                          />
+                        </View>
+                        <View style={styles.splitInputCell}>
+                          <Text style={styles.splitInputLabel}>POS Terminal (₼)</Text>
+                          <TextInput
+                            style={styles.metaInput}
+                            keyboardType="decimal-pad"
+                            placeholder="0"
+                            placeholderTextColor="#9CA3AF"
+                            value={editSplitTerminal}
+                            onChangeText={setEditSplitTerminal}
+                          />
+                        </View>
+                        <View style={styles.splitInputCell}>
+                          <Text style={styles.splitInputLabel}>Kredit (₼)</Text>
+                          <TextInput
+                            style={styles.metaInput}
+                            keyboardType="decimal-pad"
+                            placeholder="0"
+                            placeholderTextColor="#9CA3AF"
+                            value={editSplitCredit}
+                            onChangeText={setEditSplitCredit}
+                          />
+                        </View>
+                      </View>
+                    </View>
+                  )}
+
+                  {editPaymentKey === 'birmarket' && (
+                    <View style={styles.metaSubBlock}>
+                      <View style={styles.metaChipsWrap}>
+                        {(['Alətlər', 'Aksesuarlar'] as const).map((cat) => (
+                          <TouchableOpacity
+                            key={cat}
+                            style={[styles.metaChip, editBirmarketCategory === cat && styles.metaChipActive]}
+                            onPress={() => setEditBirmarketCategory(cat)}
+                          >
+                            <Text style={[styles.metaChipText, editBirmarketCategory === cat && styles.metaChipTextActive]}>
+                              {cat}
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                        <TouchableOpacity
+                          style={[styles.metaChip, editBirmarketNoCommission && styles.metaChipActive]}
+                          onPress={() => setEditBirmarketNoCommission(!editBirmarketNoCommission)}
+                        >
+                          <Text style={[styles.metaChipText, editBirmarketNoCommission && styles.metaChipTextActive]}>
+                            Komissiyasız
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  )}
+
+                  <View style={styles.metaActionsRow}>
+                    <TouchableOpacity style={styles.metaCancelBtn} onPress={() => setEditingMetaMode(null)}>
+                      <Text style={styles.metaCancelBtnText}>Ləğv et</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.metaSaveBtn}
+                      onPress={handleSaveMeta}
+                      disabled={savingMeta}
+                    >
+                      {savingMeta ? (
+                        <ActivityIndicator size="small" color="#fff" />
+                      ) : (
+                        <Text style={styles.metaSaveBtnText}>Yadda saxla</Text>
+                      )}
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              )}
 
               <View style={styles.dataRows}>
                 <View style={styles.dataRow}>
@@ -716,7 +1151,7 @@ export const SaleDetailModal: React.FC<SaleDetailModalProps> = ({
             ) : null}
           </ScrollView>
 
-          {/* Footer */}
+          {/* Footer (clean 1-row action bar, no Bağla button) */}
           <View style={styles.footer}>
             {canDelete && permissions.canDeleteHistory && onDelete ? (
               <TouchableOpacity
@@ -732,7 +1167,7 @@ export const SaleDetailModal: React.FC<SaleDetailModalProps> = ({
               </TouchableOpacity>
             ) : null}
 
-            <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', flexWrap: 'wrap', flex: 1, justifyContent: 'flex-end' }}>
+            <View style={styles.footerRightGroup}>
               {onReturnOrExchange &&
                 !String(activeSale.notes || '').includes('[STATUS: REFUNDED]') &&
                 !String(activeSale.notes || '').includes('[STATUS: EXCHANGED]') && (
@@ -772,14 +1207,6 @@ export const SaleDetailModal: React.FC<SaleDetailModalProps> = ({
                     <Text style={styles.reprintBtnText}>Çap et</Text>
                   </>
                 )}
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.closeFooterBtn}
-                onPress={onClose}
-                activeOpacity={0.8}
-              >
-                <Text style={styles.closeFooterBtnText}>Bağla</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -1225,51 +1652,48 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderTopWidth: 1,
     borderTopColor: '#E5E7EB',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 6,
+  },
+  footerRightGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 6,
+    flex: 1,
   },
   deleteBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 4,
     backgroundColor: '#FEF2F2',
     borderWidth: 1,
     borderColor: '#FECACA',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 12,
+    paddingHorizontal: 10,
+    height: 38,
+    borderRadius: 11,
   },
   deleteBtnText: {
     color: '#DC2626',
     fontSize: 12,
     fontWeight: '800',
   },
-  closeFooterBtn: {
-    backgroundColor: '#111827',
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 12,
-  },
-  closeFooterBtnText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '800',
-  },
   reprintBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
     backgroundColor: '#10B981',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 12,
+    paddingHorizontal: 12,
+    height: 38,
+    borderRadius: 11,
   },
   reprintBtnText: {
     color: '#FFFFFF',
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '800',
   },
   editDiscountBtnMini: {
@@ -1291,13 +1715,13 @@ const styles = StyleSheet.create({
   editDiscountBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 4,
     backgroundColor: '#EFF6FF',
     borderWidth: 1,
     borderColor: '#BFDBFE',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 12,
+    paddingHorizontal: 10,
+    height: 38,
+    borderRadius: 11,
   },
   editDiscountBtnText: {
     fontSize: 12,
@@ -1307,18 +1731,124 @@ const styles = StyleSheet.create({
   returnActionBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 4,
     backgroundColor: '#FFFBEB',
     borderWidth: 1,
     borderColor: '#FDE68A',
-    paddingHorizontal: 11,
-    paddingVertical: 10,
-    borderRadius: 12,
+    paddingHorizontal: 10,
+    height: 38,
+    borderRadius: 11,
   },
   returnActionBtnText: {
     fontSize: 12,
     fontWeight: '800',
     color: '#D97706',
+  },
+  metaPencilBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    backgroundColor: '#F5F3FF',
+    borderWidth: 1,
+    borderColor: '#DDD6FE',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  metaEditBox: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 12,
+    marginBottom: 10,
+    gap: 8,
+  },
+  metaEditTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#4C1D95',
+  },
+  metaChipsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  metaChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 9,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  metaChipActive: {
+    backgroundColor: '#7C3AED',
+    borderColor: '#7C3AED',
+  },
+  metaChipText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#374151',
+  },
+  metaChipTextActive: {
+    color: '#FFFFFF',
+  },
+  metaSubBlock: {
+    gap: 6,
+    paddingTop: 4,
+  },
+  splitInputsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  splitInputCell: {
+    width: '48%',
+    gap: 3,
+  },
+  splitInputLabel: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#4B5563',
+  },
+  metaInput: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 9,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#111827',
+  },
+  metaActionsRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 8,
+    marginTop: 4,
+  },
+  metaCancelBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 8,
+    backgroundColor: '#E5E7EB',
+  },
+  metaCancelBtnText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#374151',
+  },
+  metaSaveBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 8,
+    backgroundColor: '#7C3AED',
+  },
+  metaSaveBtnText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#FFFFFF',
   },
   editDiscountCard: {
     backgroundColor: '#EFF6FF',
