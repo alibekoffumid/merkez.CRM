@@ -771,7 +771,7 @@ export const OperationsScreen: React.FC = () => {
                       onPress={() => setReturnTargetSale(sub.sale)}
                       hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                     >
-                      <RotateCcw size={13.5} color="#D97706" />
+                      <RotateCcw size={15} color="#D97706" />
                     </TouchableOpacity>
                   )}
                   <TouchableOpacity
@@ -779,7 +779,7 @@ export const OperationsScreen: React.FC = () => {
                     onPress={() => setSelectedSaleDetail(sub.sale)}
                     hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                   >
-                    <Eye size={13.5} color="#2563EB" />
+                    <Eye size={15} color="#2563EB" />
                   </TouchableOpacity>
                   {canDeleteHistory && (
                     <TouchableOpacity
@@ -787,7 +787,7 @@ export const OperationsScreen: React.FC = () => {
                       onPress={() => handleOpenDelete(sub.sale, 'sale')}
                       hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                     >
-                      <Trash2 size={14} color="#EF4444" />
+                      <Trash2 size={15} color="#EF4444" />
                     </TouchableOpacity>
                   )}
                 </TouchableOpacity>
@@ -823,7 +823,7 @@ export const OperationsScreen: React.FC = () => {
                 }}
                 hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
               >
-                <RotateCcw size={14} color="#D97706" />
+                <RotateCcw size={16} color="#D97706" />
               </TouchableOpacity>
             ) : null}
 
@@ -834,9 +834,9 @@ export const OperationsScreen: React.FC = () => {
               hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
             >
               {isPrinting ? (
-                <ActivityIndicator size={13} color="#374151" />
+                <ActivityIndicator size={15} color="#374151" />
               ) : (
-                <Printer size={14} color="#374151" />
+                <Printer size={16} color="#374151" />
               )}
             </TouchableOpacity>
 
@@ -845,7 +845,7 @@ export const OperationsScreen: React.FC = () => {
               onPress={() => setSelectedSaleDetail(item)}
               hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
             >
-              <Eye size={14} color="#2563EB" />
+              <Eye size={16} color="#2563EB" />
             </TouchableOpacity>
 
             {canDeleteHistory && !isMulti && (
@@ -854,7 +854,7 @@ export const OperationsScreen: React.FC = () => {
                 onPress={() => handleOpenDelete(item, 'sale')}
                 hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
               >
-                <Trash2 size={14} color="#EF4444" />
+                <Trash2 size={16} color="#EF4444" />
               </TouchableOpacity>
             )}
           </View>
@@ -1828,17 +1828,17 @@ const styles = StyleSheet.create({
     color: '#059669',
   },
   subDeleteBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 7,
+    width: 32,
+    height: 32,
+    borderRadius: 8,
     backgroundColor: '#FEF2F2',
     alignItems: 'center',
     justifyContent: 'center',
   },
   subReturnBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 7,
+    width: 32,
+    height: 32,
+    borderRadius: 8,
     backgroundColor: '#FFFBEB',
     borderWidth: 1,
     borderColor: '#FDE68A',
@@ -1846,9 +1846,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   subEyeBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 7,
+    width: 32,
+    height: 32,
+    borderRadius: 8,
     backgroundColor: '#EFF6FF',
     borderWidth: 1,
     borderColor: '#BFDBFE',
@@ -1891,9 +1891,9 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   footerReturnBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
+    width: 34,
+    height: 34,
+    borderRadius: 9,
     backgroundColor: '#FFFBEB',
     borderWidth: 1,
     borderColor: '#FDE68A',
@@ -1901,9 +1901,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   footerPrintBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
+    width: 34,
+    height: 34,
+    borderRadius: 9,
     backgroundColor: '#F3F4F6',
     borderWidth: 1,
     borderColor: '#E5E7EB',
@@ -1911,9 +1911,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   footerEyeBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
+    width: 34,
+    height: 34,
+    borderRadius: 9,
     backgroundColor: '#EFF6FF',
     borderWidth: 1,
     borderColor: '#BFDBFE',
@@ -1921,9 +1921,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   footerDeleteBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
+    width: 34,
+    height: 34,
+    borderRadius: 9,
     backgroundColor: '#FEF2F2',
     borderWidth: 1,
     borderColor: '#FECACA',
