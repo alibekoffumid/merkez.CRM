@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import {
     Code2, Cloud, Briefcase, Smartphone, Cpu, Target, ArrowUpRight, Zap
 } from 'lucide-react';
+import AnimatedHeading from './AnimatedHeading';
 
 const ServicesSection = () => {
     const { t, i18n } = useTranslation();
@@ -31,12 +32,12 @@ const ServicesSection = () => {
                             <span className="text-[#FF7A00]">03 /</span>
                             <span>{t('services.title')}</span>
                         </div>
-                        <h2
-                            className="phn-display text-4xl sm:text-5xl lg:text-6xl font-bold text-[#080D10] tracking-[-0.03em] leading-[1.06] animate-text-flip"
-                            style={{ animationDelay: '0.08s' }}
-                        >
-                            {t('services.title')}
-                        </h2>
+                        <AnimatedHeading
+                            as="h2"
+                            key={`services-h2-${i18n.language}`}
+                            text={t('services.title')}
+                            className="phn-display text-4xl sm:text-5xl lg:text-6xl font-bold text-[#080D10] tracking-[-0.03em] leading-[1.08]"
+                        />
                     </div>
                     <p
                         className="text-base sm:text-lg text-[#525860] max-w-md leading-relaxed animate-text-flip"
@@ -55,12 +56,13 @@ const ServicesSection = () => {
                                     <div className="w-12 h-12 rounded-xl bg-[#080D10] text-[#FF7A00] flex items-center justify-center shrink-0">
                                         {getCategoryIcon(category.id)}
                                     </div>
-                                    <h3
-                                        className="phn-display text-2xl sm:text-3xl font-bold text-[#080D10] tracking-[-0.02em] animate-text-flip"
-                                        style={{ animationDelay: `${index * 0.08}s` }}
-                                    >
-                                        {category.title}
-                                    </h3>
+                                    <AnimatedHeading
+                                        as="h3"
+                                        key={`cat-h3-${index}-${i18n.language}`}
+                                        text={category.title}
+                                        delayStep={0.05}
+                                        className="phn-display text-2xl sm:text-3xl font-bold text-[#080D10] tracking-[-0.02em]"
+                                    />
                                 </div>
                                 <span className="hidden sm:inline-block text-xs font-bold uppercase tracking-[0.14em] text-[#94A3B8]">
                                     0{index + 1}

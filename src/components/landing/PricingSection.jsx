@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, ArrowUpRight } from 'lucide-react';
+import AnimatedHeading from './AnimatedHeading';
 
 const PricingSection = ({ getAppUrl = (p) => p }) => {
     const { t, i18n } = useTranslation();
@@ -64,9 +65,12 @@ const PricingSection = ({ getAppUrl = (p) => p }) => {
                             <span className="text-[#FF7A00]">05 /</span>
                             <span>{t('landing.nav.pricing', 'Pricing')}</span>
                         </div>
-                        <h2 className="phn-display text-4xl sm:text-5xl font-bold tracking-[-0.03em] text-[#080D10] leading-[1.08] animate-text-flip">
-                            {t('landing.pricing.title', 'Простые и прозрачные цены')}
-                        </h2>
+                        <AnimatedHeading
+                            as="h2"
+                            key={`pricing-h2-${i18n.language}`}
+                            text={t('landing.pricing.title', 'Простые и прозрачные цены')}
+                            className="phn-display text-4xl sm:text-5xl font-bold tracking-[-0.03em] text-[#080D10] leading-[1.12]"
+                        />
                     </div>
                     <p className="text-base sm:text-lg text-[#525860] max-w-md leading-relaxed animate-text-flip" style={{ animationDelay: '0.08s' }}>
                         {t('landing.pricing.subtitle', 'Выберите план, который идеально подходит для вашего бизнеса. Все планы включают 14 дней бесплатного периода.')}

@@ -12,6 +12,7 @@ import HeroDashboardMockup from '../components/landing/HeroDashboardMockup';
 import ModulesShowcaseMockup from '../components/landing/ModulesShowcaseMockup';
 import PricingSection from '../components/landing/PricingSection';
 import ServicesSection from '../components/landing/ServicesSection';
+import AnimatedHeading from '../components/landing/AnimatedHeading';
 
 const Landing = () => {
     const { t, i18n } = useTranslation();
@@ -244,15 +245,14 @@ const Landing = () => {
                                 <span>{t('landing.hero.badge')}</span>
                             </div>
 
-                            <h1
-                                className="phn-display text-5xl sm:text-6xl lg:text-[68px] font-bold tracking-[-0.035em] leading-[1.02] text-[#080D10] animate-text-flip"
-                                style={{ animationDelay: '0.08s' }}
-                            >
-                                {t('landing.hero.title')} <br />
-                                <span className="text-[#FF7A00]">
-                                    {t('landing.hero.highlight')}
-                                </span>
-                            </h1>
+                            <AnimatedHeading
+                                as="h1"
+                                immediate
+                                key={`hero-h1-${i18n.language}`}
+                                text={t('landing.hero.title')}
+                                highlight={t('landing.hero.highlight')}
+                                className="phn-display text-5xl sm:text-6xl lg:text-[68px] font-bold tracking-[-0.035em] leading-[1.06] text-[#080D10]"
+                            />
 
                             <p
                                 className="text-lg sm:text-xl text-[#525860] font-normal max-w-xl leading-relaxed animate-text-flip"
@@ -314,9 +314,12 @@ const Landing = () => {
                                 <span className="text-[#FF7A00]">01 /</span>
                                 <span>{t('landing.nav.modules')}</span>
                             </div>
-                            <h2 className="phn-display text-4xl sm:text-5xl font-bold tracking-[-0.03em] text-[#080D10] leading-[1.08] animate-text-flip" style={{ animationDelay: '0.08s' }}>
-                                {t('landing.features.title')}
-                            </h2>
+                            <AnimatedHeading
+                                as="h2"
+                                key={`features-h2-${i18n.language}`}
+                                text={t('landing.features.title')}
+                                className="phn-display text-4xl sm:text-5xl font-bold tracking-[-0.03em] text-[#080D10] leading-[1.12]"
+                            />
                         </div>
                         <p className="text-base sm:text-lg text-[#525860] max-w-md leading-relaxed animate-text-flip" style={{ animationDelay: '0.16s' }}>
                             {t('landing.features.subtitle')}
@@ -368,9 +371,12 @@ const Landing = () => {
                                     <span className="text-[#FF7A00]">02 /</span>
                                     <span>MERKEZ PLATFORM</span>
                                 </div>
-                                <h2 className="phn-display text-4xl sm:text-5xl font-bold tracking-[-0.03em] text-[#080D10] leading-[1.08] mb-5 animate-text-flip">
-                                    {t('landing.why.title')}
-                                </h2>
+                                <AnimatedHeading
+                                    as="h2"
+                                    key={`why-h2-${i18n.language}`}
+                                    text={t('landing.why.title')}
+                                    className="phn-display text-4xl sm:text-5xl font-bold tracking-[-0.03em] text-[#080D10] leading-[1.12] mb-5"
+                                />
                                 <p className="text-lg text-[#525860] leading-relaxed animate-text-flip" style={{ animationDelay: '0.08s' }}>
                                     {t('landing.why.subtitle')}
                                 </p>
@@ -425,9 +431,12 @@ const Landing = () => {
                                 <span className="text-[#FF7A00]">04 /</span>
                                 <span>{t('landing.nav.howItWorks')}</span>
                             </div>
-                            <h2 className="phn-display text-4xl sm:text-5xl font-bold tracking-[-0.03em] text-white animate-text-flip">
-                                {t('landing.how.title')}
-                            </h2>
+                            <AnimatedHeading
+                                as="h2"
+                                key={`how-h2-${i18n.language}`}
+                                text={t('landing.how.title')}
+                                className="phn-display text-4xl sm:text-5xl font-bold tracking-[-0.03em] text-white leading-[1.12]"
+                            />
                         </div>
                     </div>
 
@@ -471,9 +480,12 @@ const Landing = () => {
 
                         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-10">
                             <div className="max-w-2xl">
-                                <h2 className="phn-display text-4xl sm:text-5xl lg:text-6xl font-bold tracking-[-0.03em] leading-[1.05] mb-5 animate-text-flip">
-                                    {t('landing.cta.title')}
-                                </h2>
+                                <AnimatedHeading
+                                    as="h2"
+                                    key={`cta-h2-${i18n.language}`}
+                                    text={t('landing.cta.title')}
+                                    className="phn-display text-4xl sm:text-5xl lg:text-6xl font-bold tracking-[-0.03em] leading-[1.08] mb-5"
+                                />
                                 <p className="text-[#A1A8B0] text-lg sm:text-xl leading-relaxed animate-text-flip" style={{ animationDelay: '0.08s' }}>
                                     {t('landing.cta.subtitle')}
                                 </p>
@@ -547,6 +559,23 @@ const Landing = () => {
             <style>{`
                 .phn-display {
                     font-family: 'Bricolage Grotesque', sans-serif;
+                }
+                .phn-word {
+                    display: inline-block;
+                    overflow: hidden;
+                    vertical-align: bottom;
+                    padding-bottom: 0.06em;
+                    margin-bottom: -0.06em;
+                }
+                .phn-word > span {
+                    display: inline-block;
+                    transform: translateY(105%);
+                    opacity: 0;
+                    transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+                }
+                .phn-reveal.visible .phn-word > span {
+                    transform: translateY(0);
+                    opacity: 1;
                 }
                 @keyframes float {
                     0%, 100% { transform: translateY(0px); }
