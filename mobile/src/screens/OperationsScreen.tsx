@@ -32,6 +32,7 @@ import {
   Store,
   ChevronDown,
   Printer,
+  Eye,
 } from 'lucide-react-native';
 import {
   StockReceiptItem,
@@ -773,6 +774,13 @@ export const OperationsScreen: React.FC = () => {
                       <RotateCcw size={13.5} color="#D97706" />
                     </TouchableOpacity>
                   )}
+                  <TouchableOpacity
+                    style={styles.subEyeBtn}
+                    onPress={() => setSelectedSaleDetail(sub.sale)}
+                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                  >
+                    <Eye size={13.5} color="#2563EB" />
+                  </TouchableOpacity>
                   {canDeleteHistory && (
                     <TouchableOpacity
                       style={styles.subDeleteBtn}
@@ -830,6 +838,14 @@ export const OperationsScreen: React.FC = () => {
               ) : (
                 <Printer size={14} color="#374151" />
               )}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.footerEyeBtn}
+              onPress={() => setSelectedSaleDetail(item)}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+            >
+              <Eye size={14} color="#2563EB" />
             </TouchableOpacity>
 
             {canDeleteHistory && !isMulti && (
@@ -1829,6 +1845,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  subEyeBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 7,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   refundedBadge: {
     backgroundColor: '#FEF3C7',
     paddingHorizontal: 6,
@@ -1879,6 +1905,16 @@ const styles = StyleSheet.create({
     backgroundColor: '#F3F4F6',
     borderWidth: 1,
     borderColor: '#E5E7EB',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  footerEyeBtn: {
+    width: 30,
+    height: 28,
+    borderRadius: 8,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
     alignItems: 'center',
     justifyContent: 'center',
   },
