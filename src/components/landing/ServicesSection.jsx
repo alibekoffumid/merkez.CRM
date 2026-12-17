@@ -4,6 +4,7 @@ import {
     Code2, Cloud, Briefcase, Smartphone, Cpu, Target, ArrowUpRight, Zap
 } from 'lucide-react';
 import AnimatedHeading from './AnimatedHeading';
+import ScrollReveal from './ScrollReveal';
 
 const ServicesSection = () => {
     const { t, i18n } = useTranslation();
@@ -96,17 +97,21 @@ const ServicesSection = () => {
                                         const isFeaturedLight = !isDarkBand && i === 0;
 
                                         return (
-                                            <div
+                                            <ScrollReveal
                                                 key={`${i}-${i18n.language}`}
-                                                className={`relative p-8 rounded-3xl border transition-all duration-500 group flex flex-col justify-between overflow-hidden cursor-pointer animate-text-flip ${
-                                                    isDarkBand
-                                                        ? 'bg-[#121A1F] border-[#272727] hover:border-[#FF7A00] hover:-translate-y-1.5 hover:shadow-[0_24px_60px_-15px_rgba(255,122,0,0.22)]'
-                                                        : isFeaturedLight
-                                                            ? 'bg-[#080D10] text-white border-[#080D10] hover:border-[#FF7A00] hover:-translate-y-1.5 shadow-[0_24px_50px_-15px_rgba(8,13,16,0.28)]'
-                                                            : 'bg-[#FFFFFF] border-[#E5E5E5] hover:bg-[#080D10] hover:border-[#080D10] hover:-translate-y-1.5 hover:shadow-[0_24px_50px_-15px_rgba(8,13,16,0.22)]'
-                                                }`}
-                                                style={{ animationDelay: `${(index * 3 + i) * 0.05}s` }}
+                                                variant="up"
+                                                delay={(i % 3) * 0.1}
+                                                className="flex"
                                             >
+                                                <div
+                                                    className={`w-full relative p-8 rounded-3xl border transition-all duration-500 group flex flex-col justify-between overflow-hidden cursor-pointer ${
+                                                        isDarkBand
+                                                            ? 'bg-[#121A1F] border-[#272727] hover:border-[#FF7A00] hover:-translate-y-1.5 hover:shadow-[0_24px_60px_-15px_rgba(255,122,0,0.22)]'
+                                                            : isFeaturedLight
+                                                                ? 'bg-[#080D10] text-white border-[#080D10] hover:border-[#FF7A00] hover:-translate-y-1.5 shadow-[0_24px_50px_-15px_rgba(8,13,16,0.28)]'
+                                                                : 'bg-[#FFFFFF] border-[#E5E5E5] hover:bg-[#080D10] hover:border-[#080D10] hover:-translate-y-1.5 hover:shadow-[0_24px_50px_-15px_rgba(8,13,16,0.22)]'
+                                                    }`}
+                                                >
                                                 {/* Ambient Corner Glow */}
                                                 <div className="absolute -right-14 -top-14 w-44 h-44 rounded-full bg-[#FF7A00] blur-[70px] opacity-0 group-hover:opacity-25 transition-opacity duration-500 pointer-events-none"></div>
 
@@ -185,7 +190,8 @@ const ServicesSection = () => {
                                                         </span>
                                                     </div>
                                                 </div>
-                                            </div>
+                                                </div>
+                                            </ScrollReveal>
                                         );
                                     })}
                                 </div>

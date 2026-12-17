@@ -13,12 +13,15 @@ import ModulesShowcaseMockup from '../components/landing/ModulesShowcaseMockup';
 import PricingSection from '../components/landing/PricingSection';
 import ServicesSection from '../components/landing/ServicesSection';
 import AnimatedHeading from '../components/landing/AnimatedHeading';
+import ScrollReveal from '../components/landing/ScrollReveal';
 
 const Landing = () => {
     const { t, i18n } = useTranslation();
     const { profile, loading, modulesLoading, needsOnboarding } = useUser();
     const [isMenuOpen, setIsMenuOpen] = useState(false);
     const [scrolled, setScrolled] = useState(false);
+    const [scrollY, setScrollY] = useState(0);
+    const [scrollProgress, setScrollProgress] = useState(0);
     const [activeWidget, setActiveWidget] = useState({
         icon: Zap,
         value: '12+',
@@ -34,8 +37,23 @@ const Landing = () => {
     };
 
     useEffect(() => {
-        const handleScroll = () => setScrolled(window.scrollY > 20);
-        window.addEventListener('scroll', handleScroll);
+        let ticking = false;
+        const updateScroll = () => {
+            const y = window.scrollY;
+            const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+            setScrolled(y > 20);
+            setScrollY(y);
+            setScrollProgress(docHeight > 0 ? Math.min(y / docHeight, 1) : 0);
+            ticking = false;
+        };
+        const handleScroll = () => {
+            if (!ticking) {
+                requestAnimationFrame(updateScroll);
+                ticking = true;
+            }
+        };
+        updateScroll();
+        window.addEventListener('scroll', handleScroll, { passive: true });
         return () => window.removeEventListener('scroll', handleScroll);
     }, []);
 
@@ -69,6 +87,12 @@ const Landing = () => {
             className="min-h-screen bg-[#FFFEFD] text-[#080D10] overflow-x-hidden selection:bg-[#FF7A00] selection:text-white"
             style={{ fontFamily: "'Albert Sans', sans-serif" }}
         >
+            {/* Scroll Progress Bar */}
+            <div
+                className="fixed top-0 left-0 right-0 h-[3px] z-[60] pointer-events-none origin-left bg-gradient-to-r from-[#FF7A00] via-[#FF9E44] to-[#FF3D2E]"
+                style={{ transform: `scaleX(${scrollProgress})` }}
+            />
+
             {/* Navbar */}
             <nav className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
                 scrolled || isMenuOpen
@@ -281,7 +305,12 @@ const Landing = () => {
                         </div>
 
                         <div className="lg:col-span-6 relative">
-                            <div className="relative rounded-2xl border border-[#E5E5E5] bg-[#FFFFFF] p-2 shadow-[0_24px_60px_-15px_rgba(8,13,16,0.12)]">
+                            <div
+                                className="relative rounded-2xl border border-[#E5E5E5] bg-[#FFFFFF] p-2 shadow-[0_24px_60px_-15px_rgba(8,13,16,0.12)] transition-transform duration-150 ease-out will-change-transform"
+                                style={{
+                                    transform: `perspective(1200px) translateY(${Math.min(scrollY * 0.06, 28)}px) rotateX(${Math.min(scrollY * 0.012, 4)}deg)`
+                                }}
+                            >
                                 <HeroDashboardMockup onHoverItem={(data) => setActiveWidget(data || {
                                     icon: Zap,
                                     value: '12+',
@@ -291,7 +320,12 @@ const Landing = () => {
                             </div>
 
                             {/* Floating Stat Card */}
-                            <div className="hidden sm:flex absolute -bottom-6 -left-6 bg-[#080D10] text-white p-4 pr-6 rounded-2xl border border-[#272727] shadow-2xl items-center gap-4 animate-float z-20">
+                            <div
+                                className="hidden sm:flex absolute -bottom-6 -left-6 bg-[#080D10] text-white p-4 pr-6 rounded-2xl border border-[#272727] shadow-2xl items-center gap-4 animate-float z-20 will-change-transform"
+                                style={{
+                                    marginBottom: `${Math.min(scrollY * 0.04, 24)}px`
+                                }}
+                            >
                                 <div className="w-12 h-12 rounded-xl bg-[#FF7A00] flex items-center justify-center text-white shrink-0">
                                     <activeWidget.icon className={`w-6 h-6 ${activeWidget.icon === Zap ? 'fill-white' : ''}`} />
                                 </div>
@@ -328,34 +362,37 @@ const Landing = () => {
 
                     <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 md:gap-5">
                         {modules.map((module, idx) => (
-                            <div
+                            <ScrollReveal
                                 key={`${module.id}-${i18n.language}`}
-                                className="relative group bg-[#FFFFFF] p-5 md:p-6 rounded-2xl border border-[#E5E5E5] hover:bg-[#080D10] hover:border-[#080D10] hover:-translate-y-1 hover:shadow-[0_20px_45px_-15px_rgba(8,13,16,0.25)] transition-all duration-300 flex flex-col justify-between overflow-hidden animate-text-flip"
-                                style={{ animationDelay: `${idx * 0.04}s` }}
+                                variant="up"
+                                delay={(idx % 5) * 0.07}
+                                className="flex"
                             >
-                                <div className="absolute -right-10 -top-10 w-28 h-28 rounded-full bg-[#FF7A00] blur-[55px] opacity-0 group-hover:opacity-25 transition-opacity duration-500 pointer-events-none"></div>
+                                <div className="w-full relative group bg-[#FFFFFF] p-5 md:p-6 rounded-2xl border border-[#E5E5E5] hover:bg-[#080D10] hover:border-[#080D10] hover:-translate-y-1.5 hover:shadow-[0_20px_45px_-15px_rgba(8,13,16,0.25)] transition-all duration-300 flex flex-col justify-between overflow-hidden">
+                                    <div className="absolute -right-10 -top-10 w-28 h-28 rounded-full bg-[#FF7A00] blur-[55px] opacity-0 group-hover:opacity-25 transition-opacity duration-500 pointer-events-none"></div>
 
-                                <div className="relative z-10">
-                                    <div className="flex items-center justify-between mb-6">
-                                        <div className="w-11 h-11 rounded-xl bg-[#F8F8F8] border border-[#E5E5E5] flex items-center justify-center text-[#080D10] group-hover:bg-[#FF7A00] group-hover:border-[#FF7A00] group-hover:text-white transition-all duration-300">
-                                            <module.icon className="w-5 h-5" />
+                                    <div className="relative z-10">
+                                        <div className="flex items-center justify-between mb-6">
+                                            <div className="w-11 h-11 rounded-xl bg-[#F8F8F8] border border-[#E5E5E5] flex items-center justify-center text-[#080D10] group-hover:bg-[#FF7A00] group-hover:border-[#FF7A00] group-hover:text-white transition-all duration-300">
+                                                <module.icon className="w-5 h-5" />
+                                            </div>
+                                            <span className="phn-display text-sm font-bold text-[#94A3B8] group-hover:text-[#FF7A00] transition-colors">
+                                                {String(idx + 1).padStart(2, '0')}
+                                            </span>
                                         </div>
-                                        <span className="phn-display text-sm font-bold text-[#94A3B8] group-hover:text-[#FF7A00] transition-colors">
-                                            {String(idx + 1).padStart(2, '0')}
-                                        </span>
+                                        <h3 className="phn-display text-base md:text-lg font-bold text-[#080D10] group-hover:text-white mb-1.5 leading-snug transition-colors">
+                                            {t(`${module.id}.title`)}
+                                        </h3>
+                                        <p className="text-xs md:text-sm text-[#525860] group-hover:text-[#A1A8B0] leading-relaxed line-clamp-2 transition-colors">
+                                            {t(`${module.id}.subtitle`)}
+                                        </p>
                                     </div>
-                                    <h3 className="phn-display text-base md:text-lg font-bold text-[#080D10] group-hover:text-white mb-1.5 leading-snug transition-colors">
-                                        {t(`${module.id}.title`)}
-                                    </h3>
-                                    <p className="text-xs md:text-sm text-[#525860] group-hover:text-[#A1A8B0] leading-relaxed line-clamp-2 transition-colors">
-                                        {t(`${module.id}.subtitle`)}
-                                    </p>
-                                </div>
 
-                                <div className="relative z-10 mt-5 pt-3 border-t border-[#F0EFEF] group-hover:border-[#272727] transition-colors">
-                                    <div className="h-[2px] w-0 group-hover:w-full bg-[#FF7A00] transition-all duration-500 rounded-full"></div>
+                                    <div className="relative z-10 mt-5 pt-3 border-t border-[#F0EFEF] group-hover:border-[#272727] transition-colors">
+                                        <div className="h-[2px] w-0 group-hover:w-full bg-[#FF7A00] transition-all duration-500 rounded-full"></div>
+                                    </div>
                                 </div>
-                            </div>
+                            </ScrollReveal>
                         ))}
                     </div>
                 </div>
@@ -366,9 +403,11 @@ const Landing = () => {
                 <div className="max-w-7xl mx-auto">
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-14 lg:gap-16 items-center">
                         <div className="lg:col-span-6 relative">
-                            <div className="rounded-2xl border border-[#E5E5E5] bg-[#F8F8F8] p-3">
-                                <ModulesShowcaseMockup />
-                            </div>
+                            <ScrollReveal variant="left">
+                                <div className="rounded-2xl border border-[#E5E5E5] bg-[#F8F8F8] p-3">
+                                    <ModulesShowcaseMockup />
+                                </div>
+                            </ScrollReveal>
                         </div>
 
                         <div className="lg:col-span-6 space-y-10" key={i18n.language}>
@@ -390,26 +429,28 @@ const Landing = () => {
 
                             <div className="divide-y divide-[#E5E5E5] border-t border-b border-[#E5E5E5]">
                                 {whyItems.map((item, idx) => (
-                                    <div
+                                    <ScrollReveal
                                         key={`${item.id}-${i18n.language}`}
-                                        className="py-6 flex gap-5 group animate-text-flip"
-                                        style={{ animationDelay: `${0.16 + idx * 0.08}s` }}
+                                        variant="right"
+                                        delay={idx * 0.1}
                                     >
-                                        <div className="w-12 h-12 rounded-xl bg-[#F8F8F8] border border-[#E5E5E5] flex items-center justify-center shrink-0 text-[#080D10] group-hover:bg-[#080D10] group-hover:text-[#FF7A00] transition-colors">
-                                            <item.icon className="w-5 h-5" />
-                                        </div>
-                                        <div className="flex-1">
-                                            <div className="flex items-center justify-between mb-1">
-                                                <h4 className="phn-display text-xl font-bold text-[#080D10]">
-                                                    {t(`landing.why.${item.id}.title`)}
-                                                </h4>
-                                                <span className="text-xs font-bold text-[#FF7A00]">{item.num}</span>
+                                        <div className="py-6 flex gap-5 group">
+                                            <div className="w-12 h-12 rounded-xl bg-[#F8F8F8] border border-[#E5E5E5] flex items-center justify-center shrink-0 text-[#080D10] group-hover:bg-[#080D10] group-hover:text-[#FF7A00] transition-colors">
+                                                <item.icon className="w-5 h-5" />
                                             </div>
-                                            <p className="text-sm sm:text-base text-[#525860] leading-relaxed">
-                                                {t(`landing.why.${item.id}.desc`)}
-                                            </p>
+                                            <div className="flex-1">
+                                                <div className="flex items-center justify-between mb-1">
+                                                    <h4 className="phn-display text-xl font-bold text-[#080D10]">
+                                                        {t(`landing.why.${item.id}.title`)}
+                                                    </h4>
+                                                    <span className="text-xs font-bold text-[#FF7A00]">{item.num}</span>
+                                                </div>
+                                                <p className="text-sm sm:text-base text-[#525860] leading-relaxed">
+                                                    {t(`landing.why.${item.id}.desc`)}
+                                                </p>
+                                            </div>
                                         </div>
-                                    </div>
+                                    </ScrollReveal>
                                 ))}
                             </div>
                         </div>
@@ -448,28 +489,31 @@ const Landing = () => {
 
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                         {steps.map((step, idx) => (
-                            <div
+                            <ScrollReveal
                                 key={`${step.num}-${i18n.language}`}
-                                className="bg-[#121A1F] border border-[#272727] hover:border-[#FF7A00]/60 p-8 rounded-2xl transition-all duration-300 group flex flex-col justify-between animate-text-flip"
-                                style={{ animationDelay: `${idx * 0.08}s` }}
+                                variant="scale"
+                                delay={idx * 0.12}
+                                className="flex"
                             >
-                                <div>
-                                    <div className="flex items-center justify-between mb-10">
-                                        <div className="w-12 h-12 rounded-xl bg-[#1F2122] border border-[#272727] flex items-center justify-center text-[#FF7A00] group-hover:bg-[#FF7A00] group-hover:text-white transition-all">
-                                            <step.icon className="w-5 h-5" />
+                                <div className="w-full bg-[#121A1F] border border-[#272727] hover:border-[#FF7A00]/60 p-8 rounded-2xl transition-all duration-300 group flex flex-col justify-between">
+                                    <div>
+                                        <div className="flex items-center justify-between mb-10">
+                                            <div className="w-12 h-12 rounded-xl bg-[#1F2122] border border-[#272727] flex items-center justify-center text-[#FF7A00] group-hover:bg-[#FF7A00] group-hover:text-white transition-all">
+                                                <step.icon className="w-5 h-5" />
+                                            </div>
+                                            <span className="phn-display text-4xl font-bold text-[#272727] group-hover:text-[#FF7A00] transition-colors">
+                                                {step.num}
+                                            </span>
                                         </div>
-                                        <span className="phn-display text-4xl font-bold text-[#272727] group-hover:text-[#FF7A00] transition-colors">
-                                            {step.num}
-                                        </span>
+                                        <h3 className="phn-display text-2xl font-bold text-white mb-3">
+                                            {t(`landing.how.step${step.id}.title`)}
+                                        </h3>
+                                        <p className="text-[#A1A8B0] leading-relaxed text-sm sm:text-base">
+                                            {t(`landing.how.step${step.id}.desc`)}
+                                        </p>
                                     </div>
-                                    <h3 className="phn-display text-2xl font-bold text-white mb-3">
-                                        {t(`landing.how.step${step.id}.title`)}
-                                    </h3>
-                                    <p className="text-[#A1A8B0] leading-relaxed text-sm sm:text-base">
-                                        {t(`landing.how.step${step.id}.desc`)}
-                                    </p>
                                 </div>
-                            </div>
+                            </ScrollReveal>
                         ))}
                     </div>
                 </div>
@@ -481,35 +525,37 @@ const Landing = () => {
             {/* CTA Section */}
             <section className="py-20 px-6 bg-[#FFFEFD]">
                 <div className="max-w-7xl mx-auto">
-                    <div className="bg-[#080D10] rounded-3xl p-10 md:p-16 lg:p-20 text-white relative overflow-hidden border border-[#272727]" key={i18n.language}>
-                        <div className="absolute -right-24 -top-24 w-96 h-96 bg-[#FF7A00] rounded-full blur-[140px] opacity-20 pointer-events-none"></div>
+                    <ScrollReveal variant="scale">
+                        <div className="bg-[#080D10] rounded-3xl p-10 md:p-16 lg:p-20 text-white relative overflow-hidden border border-[#272727]" key={i18n.language}>
+                            <div className="absolute -right-24 -top-24 w-96 h-96 bg-[#FF7A00] rounded-full blur-[140px] opacity-20 pointer-events-none"></div>
 
-                        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-10">
-                            <div className="max-w-2xl">
-                                <AnimatedHeading
-                                    as="h2"
-                                    key={`cta-h2-${i18n.language}`}
-                                    text={t('landing.cta.title')}
-                                    className="phn-display text-4xl sm:text-5xl lg:text-6xl font-bold tracking-[-0.03em] leading-[1.08] mb-5"
-                                />
-                                <p className="text-[#A1A8B0] text-lg sm:text-xl leading-relaxed animate-text-flip" style={{ animationDelay: '0.08s' }}>
-                                    {t('landing.cta.subtitle')}
-                                </p>
-                            </div>
+                            <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-10">
+                                <div className="max-w-2xl">
+                                    <AnimatedHeading
+                                        as="h2"
+                                        key={`cta-h2-${i18n.language}`}
+                                        text={t('landing.cta.title')}
+                                        className="phn-display text-4xl sm:text-5xl lg:text-6xl font-bold tracking-[-0.03em] leading-[1.08] mb-5"
+                                    />
+                                    <p className="text-[#A1A8B0] text-lg sm:text-xl leading-relaxed">
+                                        {t('landing.cta.subtitle')}
+                                    </p>
+                                </div>
 
-                            <div className="shrink-0 animate-text-flip" style={{ animationDelay: '0.16s' }}>
-                                <a
-                                    href={getAppUrl(profile ? (needsOnboarding ? '/modules' : '/dashboard') : '/auth')}
-                                    className="group inline-flex items-center gap-4 bg-[#FF7A00] text-white pl-8 pr-3 py-3 rounded-full font-bold text-lg hover:bg-[#E86F00] transition-all shadow-lg shadow-[#FF7A00]/20"
-                                >
-                                    <span>{profile ? (t('landing.nav.dashboard') || 'Dashboard') : t('landing.hero.cta.start')}</span>
-                                    <span className="w-11 h-11 rounded-full bg-[#080D10] flex items-center justify-center transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5">
-                                        <ArrowUpRight className="w-5 h-5 text-white" />
-                                    </span>
-                                </a>
+                                <div className="shrink-0">
+                                    <a
+                                        href={getAppUrl(profile ? (needsOnboarding ? '/modules' : '/dashboard') : '/auth')}
+                                        className="group inline-flex items-center gap-4 bg-[#FF7A00] text-white pl-8 pr-3 py-3 rounded-full font-bold text-lg hover:bg-[#E86F00] transition-all shadow-lg shadow-[#FF7A00]/20"
+                                    >
+                                        <span>{profile ? (t('landing.nav.dashboard') || 'Dashboard') : t('landing.hero.cta.start')}</span>
+                                        <span className="w-11 h-11 rounded-full bg-[#080D10] flex items-center justify-center transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5">
+                                            <ArrowUpRight className="w-5 h-5 text-white" />
+                                        </span>
+                                    </a>
+                                </div>
                             </div>
                         </div>
-                    </div>
+                    </ScrollReveal>
                 </div>
             </section>
 
@@ -582,6 +628,23 @@ const Landing = () => {
                 .phn-reveal.visible .phn-word > span {
                     transform: translateY(0);
                     opacity: 1;
+                }
+                .phn-sr {
+                    opacity: 0;
+                    filter: blur(6px);
+                    transition: opacity 0.75s cubic-bezier(0.16, 1, 0.3, 1),
+                                transform 0.75s cubic-bezier(0.16, 1, 0.3, 1),
+                                filter 0.75s cubic-bezier(0.16, 1, 0.3, 1);
+                    will-change: opacity, transform, filter;
+                }
+                .phn-sr-up { transform: translateY(36px); }
+                .phn-sr-scale { transform: translateY(28px) scale(0.95); }
+                .phn-sr-left { transform: translateX(-36px); }
+                .phn-sr-right { transform: translateX(36px); }
+                .phn-sr.visible {
+                    opacity: 1;
+                    filter: blur(0);
+                    transform: translate3d(0, 0, 0) scale(1);
                 }
                 @keyframes float {
                     0%, 100% { transform: translateY(0px); }

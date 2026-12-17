@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, ArrowUpRight } from 'lucide-react';
 import AnimatedHeading from './AnimatedHeading';
+import ScrollReveal from './ScrollReveal';
 
 const PricingSection = ({ getAppUrl = (p) => p }) => {
     const { t, i18n } = useTranslation();
@@ -79,15 +80,19 @@ const PricingSection = ({ getAppUrl = (p) => p }) => {
 
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
                     {plans.map((plan, idx) => (
-                        <div
+                        <ScrollReveal
                             key={`${plan.id}-${i18n.language}`}
-                            className={`rounded-3xl p-8 md:p-10 transition-all duration-300 flex flex-col justify-between animate-text-flip ${
-                                plan.popular
-                                    ? 'bg-[#080D10] text-white border border-[#080D10] shadow-2xl'
-                                    : 'bg-[#FFFFFF] text-[#080D10] border border-[#E5E5E5] hover:border-[#080D10]'
-                            }`}
-                            style={{ animationDelay: `${idx * 0.08}s` }}
+                            variant="scale"
+                            delay={idx * 0.1}
+                            className="flex"
                         >
+                            <div
+                                className={`w-full rounded-3xl p-8 md:p-10 transition-all duration-300 flex flex-col justify-between ${
+                                    plan.popular
+                                        ? 'bg-[#080D10] text-white border border-[#080D10] shadow-2xl'
+                                        : 'bg-[#FFFFFF] text-[#080D10] border border-[#E5E5E5] hover:border-[#080D10]'
+                                }`}
+                            >
                             <div>
                                 <div className="flex items-center justify-between gap-3 mb-4">
                                     <h3 className={`phn-display text-2xl font-bold ${plan.popular ? 'text-white' : 'text-[#080D10]'}`}>
@@ -147,7 +152,8 @@ const PricingSection = ({ getAppUrl = (p) => p }) => {
                                     <ArrowUpRight className="w-4 h-4" />
                                 </span>
                             </a>
-                        </div>
+                            </div>
+                        </ScrollReveal>
                     ))}
                 </div>
             </div>
