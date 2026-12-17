@@ -10,7 +10,9 @@ import {
   Alert,
   ActivityIndicator,
   Switch,
+  Platform,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   X,
   RotateCcw,
@@ -85,6 +87,7 @@ export const ProductReturnModal: React.FC<ProductReturnModalProps> = ({
   onClose,
   onSuccess,
 }) => {
+  const insets = useSafeAreaInsets();
   const { currentStaff, user } = useAuth();
 
   const [operationType, setOperationType] = useState<'refund' | 'exchange'>('refund');
@@ -1292,7 +1295,12 @@ export const ProductReturnModal: React.FC<ProductReturnModalProps> = ({
           </ScrollView>
 
           {/* Footer */}
-          <View style={styles.footer}>
+          <View
+            style={[
+              styles.footer,
+              { paddingBottom: Math.max(insets.bottom + 10, Platform.OS === 'android' ? 48 : 16) },
+            ]}
+          >
             <TouchableOpacity style={styles.cancelBtn} onPress={onClose} disabled={submitting}>
               <Text style={styles.cancelBtnText}>Ləğv et</Text>
             </TouchableOpacity>

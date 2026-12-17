@@ -12,6 +12,7 @@ import {
   ActivityIndicator,
   TextInput,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   X,
   Receipt,
@@ -70,6 +71,7 @@ export const SaleDetailModal: React.FC<SaleDetailModalProps> = ({
   onUpdateSale,
   onReturnOrExchange,
 }) => {
+  const insets = useSafeAreaInsets();
   const [currentSale, setCurrentSale] = useState<StockSaleItem | null>(sale);
   const [isEditingDiscount, setIsEditingDiscount] = useState(false);
   const [discountType, setDiscountType] = useState<'amount' | 'percent'>('amount');
@@ -1152,7 +1154,12 @@ export const SaleDetailModal: React.FC<SaleDetailModalProps> = ({
           </ScrollView>
 
           {/* Footer (clean 1-row action bar, no Bağla button) */}
-          <View style={styles.footer}>
+          <View
+            style={[
+              styles.footer,
+              { paddingBottom: Math.max(insets.bottom + 10, Platform.OS === 'android' ? 48 : 16) },
+            ]}
+          >
             {canDelete && permissions.canDeleteHistory && onDelete ? (
               <TouchableOpacity
                 style={styles.deleteBtn}
