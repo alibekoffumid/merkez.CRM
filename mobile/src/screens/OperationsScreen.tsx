@@ -1881,15 +1881,17 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: '#6B7280',
     fontWeight: '600',
-    maxWidth: 115,
+    flexShrink: 1,
+    minWidth: 0,
   },
   saleFooterActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
+    flexShrink: 0,
   },
   footerReturnBtn: {
-    width: 30,
+    width: 28,
     height: 28,
     borderRadius: 8,
     backgroundColor: '#FFFBEB',
@@ -1899,7 +1901,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   footerPrintBtn: {
-    width: 30,
+    width: 28,
     height: 28,
     borderRadius: 8,
     backgroundColor: '#F3F4F6',
@@ -1909,7 +1911,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   footerEyeBtn: {
-    width: 30,
+    width: 28,
     height: 28,
     borderRadius: 8,
     backgroundColor: '#EFF6FF',
@@ -1919,7 +1921,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   footerDeleteBtn: {
-    width: 30,
+    width: 28,
     height: 28,
     borderRadius: 8,
     backgroundColor: '#FEF2F2',
@@ -1939,14 +1941,17 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   dateRow: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
   },
   dateText: {
-    fontSize: 11,
+    fontSize: 10.5,
     color: '#9CA3AF',
     fontWeight: '500',
+    flexShrink: 0,
   },
   notesText: {
     flex: 1,
