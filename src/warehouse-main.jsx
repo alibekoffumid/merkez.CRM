@@ -449,7 +449,9 @@ const WarehouseAppContent = () => {
       { id: 'clients', icon: User, label: i18n.language === 'az' ? 'Müştərilər' : i18n.language === 'ru' ? 'Клиенты' : 'Clients' }
     ] : []),
     ...(permissions.canManageSettingsAndStaff ? [
-      { id: 'staff', icon: Users, label: i18n.language === 'az' ? 'Heyət' : i18n.language === 'ru' ? 'Персонал' : 'Staff' },
+      { id: 'staff', icon: Users, label: i18n.language === 'az' ? 'Heyət' : i18n.language === 'ru' ? 'Персонал' : 'Staff' }
+    ] : []),
+    ...(permissions.canManageSettings ? [
       { id: 'settings', icon: Settings, label: t('common.settings') || 'Настройки' }
     ] : [])
   ];
