@@ -7,7 +7,7 @@ import PinGuard from './components/PinGuard';
 import LocalConnectionModal from './components/Warehouse/LocalConnectionModal';
 import { supabase } from './supabaseClient';
 import { Toaster, toast } from 'react-hot-toast';
-import { Lock, Mail, Server, Database, LogOut, Package, RefreshCw, FolderTree, Truck, Search, Settings, ClipboardList, TrendingUp, BookOpen, Users, User, Percent, ChevronDown, Menu, Hammer, Maximize, Minimize, Folder, KeyRound } from 'lucide-react';
+import { Lock, Mail, Server, Database, LogOut, Package, RefreshCw, FolderTree, Truck, Search, Settings, ClipboardList, TrendingUp, BookOpen, Users, User, Percent, ChevronDown, Menu, Hammer, Maximize, Minimize, Folder, KeyRound, FileText } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import './index.css';
 import './i18n'; // Initialize translations
@@ -453,6 +453,9 @@ const WarehouseAppContent = () => {
     ] : []),
     ...(permissions.canManageSettings ? [
       { id: 'settings', icon: Settings, label: t('common.settings') || 'Настройки' }
+    ] : []),
+    ...((!currentStaff || currentStaff === 'owner' || ['owner', 'admin'].includes(String(currentStaff?.role || '').toLowerCase())) ? [
+      { id: 'expense_notes', icon: FileText, label: i18n.language === 'az' ? 'Xərclər' : i18n.language === 'ru' ? 'Расходы' : 'Expenses' }
     ] : [])
   ];
 

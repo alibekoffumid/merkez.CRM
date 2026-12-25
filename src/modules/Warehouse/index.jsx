@@ -23,6 +23,7 @@ import ProductImportModal from './ProductImportModal';
 import DateRangePicker from '../../components/Common/DateRangePicker';
 import Dropdown from '../../components/Common/Dropdown';
 import WarehouseSettings from './WarehouseSettings';
+import AdminExpenseNotes from './AdminExpenseNotes';
 import DispatchStockModal from './DispatchStockModal';
 import TransferStockModal from './TransferStockModal';
 import WarehouseTour from './WarehouseTour';
@@ -144,6 +145,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
   const canViewRepairsAndRentals = permissions.canViewRepairsAndRentals;
   const canManageSettingsAndStaff = permissions.canManageSettingsAndStaff;
   const canManageSettings = permissions.canManageSettings;
+  const isPureAdmin = !currentStaff || currentStaff === 'owner' || ['owner', 'admin'].includes(String(currentStaff?.role || '').toLowerCase());
   const isRestaurantActive = activeModules.includes('restaurant');
   const [showDailySalesReportModal, setShowDailySalesReportModal] = useState(false);
   const [localActiveTab, localSetActiveTab] = useState('finished');
@@ -2845,7 +2847,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
       />
 
       {/* Header & Tabs */}
-      {activeTab !== 'files' && activeTab !== 'settings' && activeTab !== 'clients' && activeTab !== 'staff' && activeTab !== 'debts' && activeTab !== 'repairs' && (
+      {activeTab !== 'files' && activeTab !== 'settings' && activeTab !== 'clients' && activeTab !== 'staff' && activeTab !== 'debts' && activeTab !== 'repairs' && activeTab !== 'expense_notes' && (
         <div className="bg-white rounded-lg shadow-sm border border-gray-100 flex flex-col shrink-0 overflow-hidden">
           {/* Top Row: Title & Navigation */}
           <div className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 flex-nowrap overflow-x-auto no-scrollbar w-full">
@@ -2973,6 +2975,19 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                     >
                       <Settings className="w-3.5 h-3.5" />
                       {t('common.settings') || 'Parametrlər'}
+                    </button>
+                  )}
+
+                  {isPureAdmin && (
+                    <button
+                      onClick={() => setActiveTab('expense_notes')}
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${activeTab === 'expense_notes'
+                          ? 'bg-white text-merkez-blue shadow-sm'
+                          : 'text-gray-500 hover:text-gray-850'
+                        }`}
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      {i18n.language === 'az' ? 'Xərclər' : i18n.language === 'ru' ? 'Расходы' : 'Expenses'}
                     </button>
                   )}
                 </div>
@@ -3437,6 +3452,8 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
           />
         ) : activeTab === 'settings' && canManageSettings ? (
           <WarehouseSettings onOpenImport={() => setShowImport(true)} />
+        ) : activeTab === 'expense_notes' && isPureAdmin ? (
+          <AdminExpenseNotes />
         ) : activeTab === 'history' ? (
           <div className="flex-1 min-h-0 bg-white rounded-lg shadow-[0_2px_10px_-4px_rgba(0,0,0,0.1)] border border-gray-50 flex flex-col overflow-hidden">
             <div className="flex-1 min-h-0 overflow-y-auto overflow-x-auto">
