@@ -16,6 +16,7 @@ import {
 import { toast } from 'react-hot-toast';
 import { supabase } from '../../supabaseClient';
 import { useUser } from '../../core/UserContext';
+import DatePicker from '../../components/Common/DatePicker';
 
 const isMissingTableError = (err) => {
   if (!err) return false;
@@ -70,11 +71,11 @@ const AdminExpenseNotes = () => {
     if (!ownerId) return [];
     const { data, error } = await supabase
       .from('profiles')
-      .select('settings')
+      .select('role_permissions')
       .eq('id', ownerId)
       .maybeSingle();
     if (error) throw error;
-    const list = data?.settings?.admin_expense_notes;
+    const list = data?.role_permissions?.__admin_expense_notes;
     return Array.isArray(list) ? list : [];
   };
 
@@ -82,22 +83,22 @@ const AdminExpenseNotes = () => {
     if (!ownerId) return;
     const { data: currentRow, error: readErr } = await supabase
       .from('profiles')
-      .select('settings')
+      .select('role_permissions')
       .eq('id', ownerId)
       .maybeSingle();
     if (readErr) throw readErr;
 
-    const currentSettings = (currentRow?.settings && typeof currentRow.settings === 'object')
-      ? currentRow.settings
+    const currentPerms = (currentRow?.role_permissions && typeof currentRow.role_permissions === 'object')
+      ? currentRow.role_permissions
       : {};
-    const nextSettings = {
-      ...currentSettings,
-      admin_expense_notes: nextList,
+    const nextPerms = {
+      ...currentPerms,
+      __admin_expense_notes: nextList,
     };
 
     const { error: updErr } = await supabase
       .from('profiles')
-      .update({ settings: nextSettings })
+      .update({ role_permissions: nextPerms })
       .eq('id', ownerId);
     if (updErr) throw updErr;
     if (typeof refreshProfile === 'function') refreshProfile();
@@ -411,11 +412,10 @@ const AdminExpenseNotes = () => {
                 <label className="block text-[11px] font-bold text-gray-500 mb-1">
                   {isAz ? 'Tarix' : 'Дата'}
                 </label>
-                <input
-                  type="date"
+                <DatePicker
                   value={expenseDate}
-                  onChange={(e) => setExpenseDate(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm font-bold outline-none focus:ring-2 focus:ring-gray-900"
+                  onChange={(val) => setExpenseDate(val)}
+                  buttonClassName="w-full px-3 py-2 rounded-lg border border-gray-200 bg-white text-sm font-bold"
                 />
               </div>
             </div>
@@ -532,11 +532,10 @@ const AdminExpenseNotes = () => {
                         onChange={(e) => setEditDraft({ ...editDraft, amount: e.target.value })}
                         className="px-3 py-1.5 rounded-lg border border-gray-200 bg-white text-xs font-bold"
                       />
-                      <input
-                        type="date"
+                      <DatePicker
                         value={editDraft.expense_date}
-                        onChange={(e) => setEditDraft({ ...editDraft, expense_date: e.target.value })}
-                        className="px-3 py-1.5 rounded-lg border border-gray-200 bg-white text-xs font-bold"
+                        onChange={(val) => setEditDraft({ ...editDraft, expense_date: val })}
+                        buttonClassName="w-full px-3 py-1.5 rounded-lg border border-gray-200 bg-white text-xs font-bold"
                       />
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
