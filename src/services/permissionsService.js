@@ -110,9 +110,16 @@ export const PERMISSION_DEFINITIONS = [
   {
     key: 'canManageSettingsAndStaff',
     group: 'admin',
-    az: 'Heyət və Parametrləri idarə etmək',
-    ru: 'Управление персоналом и настройками',
-    en: 'Manage staff & settings'
+    az: 'Heyət və rolları idarə etmək',
+    ru: 'Управление персоналом и ролями',
+    en: 'Manage staff & roles'
+  },
+  {
+    key: 'canManageSettings',
+    group: 'admin',
+    az: 'Parametrlər bölməsinə giriş',
+    ru: 'Доступ к разделу Настройки (Parametrlər)',
+    en: 'Access Settings page'
   }
 ];
 

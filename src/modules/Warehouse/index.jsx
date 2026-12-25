@@ -143,6 +143,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
   const canManageStocktake = permissions.canManageStocktake;
   const canViewRepairsAndRentals = permissions.canViewRepairsAndRentals;
   const canManageSettingsAndStaff = permissions.canManageSettingsAndStaff;
+  const canManageSettings = permissions.canManageSettings;
   const isRestaurantActive = activeModules.includes('restaurant');
   const [showDailySalesReportModal, setShowDailySalesReportModal] = useState(false);
   const [localActiveTab, localSetActiveTab] = useState('finished');
@@ -2962,7 +2963,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                     </button>
                   )}
 
-                  {canManageSettingsAndStaff && (
+                  {canManageSettings && (
                     <button
                       onClick={() => setActiveTab('settings')}
                       className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${activeTab === 'settings'
@@ -3434,7 +3435,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
               setActiveTab('history');
             }}
           />
-        ) : activeTab === 'settings' ? (
+        ) : activeTab === 'settings' && canManageSettings ? (
           <WarehouseSettings onOpenImport={() => setShowImport(true)} />
         ) : activeTab === 'history' ? (
           <div className="flex-1 min-h-0 bg-white rounded-lg shadow-[0_2px_10px_-4px_rgba(0,0,0,0.1)] border border-gray-50 flex flex-col overflow-hidden">

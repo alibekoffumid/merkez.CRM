@@ -18,6 +18,7 @@ export type PermissionKey =
   | 'canViewCostPrices'
   | 'canManageClientsAndDebts'
   | 'canManageSettingsAndStaff'
+  | 'canManageSettings'
   | 'canEditSalePaymentAndChannel';
 
 export const PERMISSION_KEYS: PermissionKey[] = [
@@ -35,6 +36,7 @@ export const PERMISSION_KEYS: PermissionKey[] = [
   'canViewCostPrices',
   'canManageClientsAndDebts',
   'canManageSettingsAndStaff',
+  'canManageSettings',
   'canEditSalePaymentAndChannel',
 ];
 
@@ -55,6 +57,7 @@ const ALL_TRUE: Record<PermissionKey, boolean> = {
   canViewCostPrices: true,
   canManageClientsAndDebts: true,
   canManageSettingsAndStaff: true,
+  canManageSettings: true,
   canEditSalePaymentAndChannel: true,
 };
 
@@ -73,6 +76,7 @@ const ALL_FALSE: Record<PermissionKey, boolean> = {
   canViewCostPrices: false,
   canManageClientsAndDebts: false,
   canManageSettingsAndStaff: false,
+  canManageSettings: false,
   canEditSalePaymentAndChannel: false,
 };
 
