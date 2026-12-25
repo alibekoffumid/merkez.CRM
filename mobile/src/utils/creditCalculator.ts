@@ -28,7 +28,15 @@ export const CREDIT_BANKS = [
   'Ferrum DTI',
 ] as const;
 
-export type CreditBank = typeof CREDIT_BANKS[number];
+export type CreditBank = string;
+
+export interface BankTariffSetting {
+  bank_name: string;
+  months: number;
+  bank_percent: number;
+  tax_percent?: number;
+  store_percent?: number;
+}
 
 export interface CreditCalculationResult {
   baseAmount: number;
@@ -42,17 +50,66 @@ export interface CreditCalculationResult {
   alverAmount: number;
 }
 
+export function getMergedCreditBanks(bankSettings: BankTariffSetting[] = []): string[] {
+  const seen = new Set(CREDIT_BANKS.map((b) => b.toLowerCase()));
+  const merged: string[] = [...CREDIT_BANKS];
+  for (const row of Array.isArray(bankSettings) ? bankSettings : []) {
+    const name = String(row?.bank_name || '').trim();
+    if (name && !seen.has(name.toLowerCase())) {
+      seen.add(name.toLowerCase());
+      merged.push(name);
+    }
+  }
+  return merged;
+}
+
 export function calculateCredit(
   amount: number,
   bank: CreditBank,
   months: number,
-  isZeroInterest: boolean = false
+  isZeroInterest: boolean = false,
+  bankSettings: BankTariffSetting[] = []
 ): CreditCalculationResult {
   const base = Math.max(0, amount);
-  const exactMarkup = isZeroInterest ? 0 : (MARKUP_RATES[bank]?.[months] ?? 0);
-  const contractTotal = isZeroInterest ? Number(base.toFixed(2)) : Number((base * (1 + exactMarkup)).toFixed(2));
+  const bankLower = String(bank || '').toLowerCase();
+  const tariff = Array.isArray(bankSettings)
+    ? bankSettings.find((s) => String(s?.bank_name || '').toLowerCase() === bankLower && Number(s.months) === Number(months))
+    : undefined;
+
+  const exactMarkup = isZeroInterest ? 0 : MARKUP_RATES[bank]?.[months];
+
+  let bankPercent = 0;
+  let taxPercent = 4.0;
+  let storePercent = bankLower.includes('ferrum') ? 1.65 : 1.5;
+
+  if (!isZeroInterest) {
+    bankPercent = tariff && tariff.bank_percent != null
+      ? Number(tariff.bank_percent)
+      : ((BANK_RATES[bank]?.[months] || 0) * 100);
+    taxPercent = tariff && tariff.tax_percent != null ? Number(tariff.tax_percent) : 4.0;
+    storePercent = tariff && tariff.store_percent != null ? Number(tariff.store_percent) : storePercent;
+  }
+
+  const dBank = isZeroInterest ? 0 : bankPercent / 100;
+  const dTax = isZeroInterest ? 0 : taxPercent / 100;
+  const dStore = isZeroInterest ? 0 : storePercent / 100;
+  const isFeeDeductedFromGross = !isZeroInterest && (bankLower.includes('ferrum') || bankLower.includes('abb'));
+  const denominator = isFeeDeductedFromGross
+    ? (1 - dBank) * (1 - dTax - dStore)
+    : (1 - dBank - dTax - dStore);
+  const rawGross = isZeroInterest ? base : (denominator > 0 ? base / denominator : base);
+
+  const contractTotal = isZeroInterest
+    ? Number(base.toFixed(2))
+    : (exactMarkup !== undefined
+        ? Number((base * (1 + exactMarkup)).toFixed(2))
+        : Math.ceil(rawGross));
+
   const interestAmount = isZeroInterest ? 0 : Number((contractTotal - base).toFixed(2));
-  const markupPercent = exactMarkup * 100;
+  const markupRate = isZeroInterest
+    ? 0
+    : (exactMarkup !== undefined ? exactMarkup : (base > 0 ? (contractTotal - base) / base : 0));
+  const markupPercent = markupRate * 100;
   const monthlyPayment = months > 0
     ? (isZeroInterest ? Number((base / months).toFixed(2)) : Number((Math.ceil(contractTotal) / months).toFixed(2)))
     : contractTotal;
@@ -62,19 +119,18 @@ export function calculateCredit(
         ? Math.ceil(base * 1.0575)
         : Math.ceil(contractTotal));
 
-  const dBank = isZeroInterest ? 0 : (BANK_RATES[bank]?.[months] || 0);
   const grossAmount = isZeroInterest
     ? contractTotal
     : (bank === 'Kapital Kredit 35'
         ? bankSentAmount
-        : (bank.toLowerCase() === 'birkart' || bank.toLowerCase() === 'tamkart'
+        : (bankLower === 'birkart' || bankLower === 'tamkart'
             ? Math.ceil(contractTotal)
             : Math.ceil(contractTotal) * (1 - dBank)));
   const alverAmount = base;
 
   return {
     baseAmount: base,
-    markupRate: exactMarkup,
+    markupRate,
     markupPercent,
     interestAmount,
     contractTotal,
@@ -85,7 +141,14 @@ export function calculateCredit(
   };
 }
 
-export function getAvailableMonths(bank: CreditBank): number[] {
+export function getAvailableMonths(bank: CreditBank, bankSettings: BankTariffSetting[] = []): number[] {
+  const bankLower = String(bank || '').toLowerCase();
+  const matching = (Array.isArray(bankSettings) ? bankSettings : []).filter(
+    (s) => String(s?.bank_name || '').toLowerCase() === bankLower && Number(s?.months) > 0
+  );
+  if (matching.length > 0) {
+    return Array.from(new Set(matching.map((s) => Number(s.months)))).sort((a, b) => a - b);
+  }
   const rates = MARKUP_RATES[bank];
   if (!rates) return [3, 6, 12];
   return Object.keys(rates)

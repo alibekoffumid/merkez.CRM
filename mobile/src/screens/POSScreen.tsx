@@ -54,15 +54,17 @@ import { RentProductModal } from '../components/RentProductModal';
 import { openingCashService, getLocalDateStr } from '../services/openingCashService';
 import { OpeningCashModal } from '../components/OpeningCashModal';
 import {
-  CREDIT_BANKS,
+  BankTariffSetting,
   CreditBank,
   calculateCredit,
   getAvailableMonths,
+  getMergedCreditBanks,
 } from '../utils/creditCalculator';
 import { PrinterSettingsModal } from '../components/PrinterSettingsModal';
 import { SaleSuccessModal } from '../components/SaleSuccessModal';
 import { receiptService, SaleReceiptData } from '../services/receiptService';
 import { useAuth } from '../context/AuthContext';
+import { supabase } from '../config/supabase';
 
 interface POSScreenProps {
   cart: POSCartItem[];
@@ -93,6 +95,18 @@ export const POSScreen: React.FC<POSScreenProps> = ({
   const [selectedBank, setSelectedBank] = useState<CreditBank>('ABB Kredit');
   const [installmentMonths, setInstallmentMonths] = useState<number>(12);
   const [zeroInterestBanks, setZeroInterestBanks] = useState<Record<string, boolean>>({});
+  const [bankTariffs, setBankTariffs] = useState<BankTariffSetting[]>([]);
+
+  useEffect(() => {
+    supabase
+      .from('bank_credit_tariffs')
+      .select('bank_name, months, bank_percent, tax_percent, store_percent')
+      .then(({ data }) => {
+        if (Array.isArray(data)) setBankTariffs(data as BankTariffSetting[]);
+      });
+  }, []);
+
+  const creditBankList = useMemo(() => getMergedCreditBanks(bankTariffs), [bankTariffs]);
   const [currentWarehouseName, setCurrentWarehouseName] = useState<string>('DÜKKAN - ƏHMƏDLİ');
 
   useEffect(() => {
@@ -434,7 +448,7 @@ export const POSScreen: React.FC<POSScreenProps> = ({
 
   const discountedBase = Math.max(0, subtotal - discountAmount);
 
-  const availableMonths = useMemo(() => getAvailableMonths(selectedBank), [selectedBank]);
+  const availableMonths = useMemo(() => getAvailableMonths(selectedBank, bankTariffs), [selectedBank, bankTariffs]);
 
   useEffect(() => {
     if (!availableMonths.includes(installmentMonths)) {
@@ -444,8 +458,8 @@ export const POSScreen: React.FC<POSScreenProps> = ({
 
   // Credit calculator takes into account the discounted product value
   const creditResult = useMemo(() => {
-    return calculateCredit(discountedBase, selectedBank, installmentMonths, isZeroInterest);
-  }, [discountedBase, selectedBank, installmentMonths, isZeroInterest]);
+    return calculateCredit(discountedBase, selectedBank, installmentMonths, isZeroInterest, bankTariffs);
+  }, [discountedBase, selectedBank, installmentMonths, isZeroInterest, bankTariffs]);
 
   // Split calculations
   const numSplitCash = parseFloat(splitCash) || 0;
@@ -455,7 +469,7 @@ export const POSScreen: React.FC<POSScreenProps> = ({
   const currentSplitSum = Number((numSplitCash + numSplitCard + numSplitTerminal + numSplitCredit).toFixed(2));
   const remainingSplit = Number((discountedBase - currentSplitSum).toFixed(2));
 
-  const splitAvailableMonths = useMemo(() => getAvailableMonths(splitCreditBank), [splitCreditBank]);
+  const splitAvailableMonths = useMemo(() => getAvailableMonths(splitCreditBank, bankTariffs), [splitCreditBank, bankTariffs]);
 
   useEffect(() => {
     if (!splitAvailableMonths.includes(splitCreditMonths)) {
@@ -464,8 +478,8 @@ export const POSScreen: React.FC<POSScreenProps> = ({
   }, [splitCreditBank, splitAvailableMonths]);
 
   const splitCreditResult = useMemo(() => {
-    return calculateCredit(numSplitCredit, splitCreditBank, splitCreditMonths, isSplitZeroInterest);
-  }, [numSplitCredit, splitCreditBank, splitCreditMonths, isSplitZeroInterest]);
+    return calculateCredit(numSplitCredit, splitCreditBank, splitCreditMonths, isSplitZeroInterest, bankTariffs);
+  }, [numSplitCredit, splitCreditBank, splitCreditMonths, isSplitZeroInterest, bankTariffs]);
 
   const fillRemainingSplit = (type: 'cash' | 'card' | 'terminal' | 'credit') => {
     const otherSum = (type !== 'cash' ? numSplitCash : 0) +
@@ -1159,7 +1173,7 @@ export const POSScreen: React.FC<POSScreenProps> = ({
                   contentContainerStyle={styles.chipsRow}
                   nestedScrollEnabled={true}
                 >
-                  {CREDIT_BANKS.map((b) => {
+                  {creditBankList.map((b) => {
                     const isZero = Boolean(zeroInterestBanks[b]);
                     const isSel = selectedBank === b;
                     return (
@@ -1193,7 +1207,7 @@ export const POSScreen: React.FC<POSScreenProps> = ({
                   nestedScrollEnabled={true}
                 >
                   {availableMonths.map((m) => {
-                    const mRes = calculateCredit(discountedBase, selectedBank, m, isZeroInterest);
+                    const mRes = calculateCredit(discountedBase, selectedBank, m, isZeroInterest, bankTariffs);
                     const isSelected = installmentMonths === m;
                     return (
                       <TouchableOpacity
@@ -1477,7 +1491,7 @@ export const POSScreen: React.FC<POSScreenProps> = ({
                       contentContainerStyle={styles.chipsRow}
                       nestedScrollEnabled={true}
                     >
-                      {CREDIT_BANKS.map((b) => {
+                      {creditBankList.map((b) => {
                         const isZero = Boolean(zeroInterestBanks[b]);
                         const isSel = splitCreditBank === b;
                         return (
@@ -1511,7 +1525,7 @@ export const POSScreen: React.FC<POSScreenProps> = ({
                     >
                       {splitAvailableMonths.map((m) => {
                         const isSel = splitCreditMonths === m;
-                        const mRes = calculateCredit(numSplitCredit, splitCreditBank, m, isSplitZeroInterest);
+                        const mRes = calculateCredit(numSplitCredit, splitCreditBank, m, isSplitZeroInterest, bankTariffs);
                         return (
                           <TouchableOpacity
                             key={m}

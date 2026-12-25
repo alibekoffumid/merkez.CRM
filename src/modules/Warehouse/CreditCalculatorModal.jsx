@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { X, Calculator, Percent, Sparkles, CheckCircle2, DollarSign, ArrowRight, ShieldCheck, ChevronRight } from 'lucide-react';
 import ModalPortal from '../../components/Common/ModalPortal';
 import { supabase } from '../../supabaseClient';
+import { getMergedBankList } from './paymentCalculators';
 
 export const BANK_RATES = {
   'ABB Kredit': { 1: 0.0, 2: 0.02, 3: 0.03, 6: 0.055, 9: 0.08, 12: 0.10, 18: 0.17, 24: 0.23 },
@@ -320,7 +321,7 @@ const CreditCalculatorModal = ({ isOpen, onClose, initialPrice = 500 }) => {
 
               {/* Bank Chips */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {BANK_LIST.map(bank => {
+                {getMergedBankList(bankTariffs).map(bank => {
                   const isSelected = selectedBank === bank;
                   return (
                     <button

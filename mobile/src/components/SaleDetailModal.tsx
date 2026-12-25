@@ -46,7 +46,12 @@ import {
   detectSalePaymentMeta,
   rewriteSaleNotePaymentAndChannel,
 } from '../utils/saleUtils';
-import { BANK_RATES, CREDIT_BANKS, calculateCredit } from '../utils/creditCalculator';
+import {
+  BankTariffSetting,
+  calculateCredit,
+  getAvailableMonths,
+  getMergedCreditBanks,
+} from '../utils/creditCalculator';
 import { receiptService, SaleReceiptData } from '../services/receiptService';
 import { supabase } from '../config/supabase';
 
@@ -97,6 +102,19 @@ export const SaleDetailModal: React.FC<SaleDetailModalProps> = ({
   const [editSplitCreditBank, setEditSplitCreditBank] = useState('Birkart');
   const [editSplitCreditMonths, setEditSplitCreditMonths] = useState(12);
   const [savingMeta, setSavingMeta] = useState(false);
+  const [bankTariffs, setBankTariffs] = useState<BankTariffSetting[]>([]);
+
+  useEffect(() => {
+    if (!visible) return;
+    supabase
+      .from('bank_credit_tariffs')
+      .select('bank_name, months, bank_percent, tax_percent, store_percent')
+      .then(({ data }) => {
+        if (Array.isArray(data)) setBankTariffs(data as BankTariffSetting[]);
+      });
+  }, [visible]);
+
+  const bankList = React.useMemo(() => getMergedCreditBanks(bankTariffs), [bankTariffs]);
 
   useEffect(() => {
     setCurrentSale(sale);
@@ -200,8 +218,8 @@ export const SaleDetailModal: React.FC<SaleDetailModalProps> = ({
       const linkedSaleId = saleIdMatch ? saleIdMatch[1] : null;
 
       const netPrincipal = Math.max(0, expectedTotal - numDown);
-      const creditCalc = calculateCredit(netPrincipal, editBank as any, editMonths);
-      const splitCreditCalc = calculateCredit(sCredit, editSplitCreditBank as any, editSplitCreditMonths);
+      const creditCalc = calculateCredit(netPrincipal, editBank as any, editMonths, false, bankTariffs);
+      const splitCreditCalc = calculateCredit(sCredit, editSplitCreditBank as any, editSplitCreditMonths, false, bankTariffs);
       const birmRate = editBirmarketNoCommission ? 0 : editBirmarketCategory === 'Aksesuarlar' ? 0.14 : 0.11;
       const birmGross = Number((expectedTotal / (1 - birmRate)).toFixed(2));
 
@@ -812,13 +830,13 @@ export const SaleDetailModal: React.FC<SaleDetailModalProps> = ({
                     <View style={styles.metaSubBlock}>
                       <Text style={styles.smallMetaLabel}>Bank</Text>
                       <View style={styles.metaChipsWrap}>
-                        {CREDIT_BANKS.map((b) => (
+                        {bankList.map((b) => (
                           <TouchableOpacity
                             key={b}
                             style={[styles.metaChip, editBank === b && styles.metaChipActive]}
                             onPress={() => {
                               setEditBank(b);
-                              const mList = Object.keys(BANK_RATES[b] || {}).map(Number);
+                              const mList = getAvailableMonths(b, bankTariffs);
                               if (mList.length > 0 && !mList.includes(editMonths)) {
                                 setEditMonths(mList[0]);
                               }
@@ -831,11 +849,10 @@ export const SaleDetailModal: React.FC<SaleDetailModalProps> = ({
 
                       <Text style={[styles.smallMetaLabel, { marginTop: 6 }]}>Müddət (Ay)</Text>
                       <View style={styles.metaChipsWrap}>
-                        {Object.keys(BANK_RATES[editBank] || { 6: 0, 12: 0 }).map((mStr) => {
-                          const mNum = Number(mStr);
+                        {getAvailableMonths(editBank, bankTariffs).map((mNum) => {
                           return (
                             <TouchableOpacity
-                              key={mStr}
+                              key={mNum}
                               style={[styles.metaChip, editMonths === mNum && styles.metaChipActive]}
                               onPress={() => setEditMonths(mNum)}
                             >

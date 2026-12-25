@@ -19,11 +19,13 @@ import {
   Calendar,
 } from 'lucide-react-native';
 import {
-  CREDIT_BANKS,
+  BankTariffSetting,
   CreditBank,
   calculateCredit,
   getAvailableMonths,
+  getMergedCreditBanks,
 } from '../utils/creditCalculator';
+import { supabase } from '../config/supabase';
 
 interface CreditCalculatorModalProps {
   visible: boolean;
@@ -41,6 +43,19 @@ export const CreditCalculatorModal: React.FC<CreditCalculatorModalProps> = ({
   const [selectedBank, setSelectedBank] = useState<CreditBank>('Birkart');
   const [selectedMonths, setSelectedMonths] = useState<number>(12);
   const [isZeroInterest, setIsZeroInterest] = useState<boolean>(false);
+  const [bankTariffs, setBankTariffs] = useState<BankTariffSetting[]>([]);
+
+  useEffect(() => {
+    if (!visible) return;
+    supabase
+      .from('bank_credit_tariffs')
+      .select('bank_name, months, bank_percent, tax_percent, store_percent')
+      .then(({ data }) => {
+        if (Array.isArray(data)) setBankTariffs(data as BankTariffSetting[]);
+      });
+  }, [visible]);
+
+  const bankList = useMemo(() => getMergedCreditBanks(bankTariffs), [bankTariffs]);
 
   useEffect(() => {
     if (initialPrice && Number(initialPrice) > 0) {
@@ -49,8 +64,8 @@ export const CreditCalculatorModal: React.FC<CreditCalculatorModalProps> = ({
   }, [initialPrice]);
 
   const availableMonths = useMemo(() => {
-    return getAvailableMonths(selectedBank);
-  }, [selectedBank]);
+    return getAvailableMonths(selectedBank, bankTariffs);
+  }, [selectedBank, bankTariffs]);
 
   useEffect(() => {
     if (!availableMonths.includes(selectedMonths)) {
@@ -67,19 +82,19 @@ export const CreditCalculatorModal: React.FC<CreditCalculatorModalProps> = ({
   const netAmount = Math.max(0, numPrice - numDownpayment);
 
   const currentResult = useMemo(() => {
-    return calculateCredit(netAmount, selectedBank, selectedMonths, isZeroInterest);
-  }, [netAmount, selectedBank, selectedMonths, isZeroInterest]);
+    return calculateCredit(netAmount, selectedBank, selectedMonths, isZeroInterest, bankTariffs);
+  }, [netAmount, selectedBank, selectedMonths, isZeroInterest, bankTariffs]);
 
   // Comparison for all supported months of selected bank
   const allMonthsComparison = useMemo(() => {
     return availableMonths.map((m) => {
-      const res = calculateCredit(netAmount, selectedBank, m, isZeroInterest);
+      const res = calculateCredit(netAmount, selectedBank, m, isZeroInterest, bankTariffs);
       return {
         months: m,
         ...res,
       };
     });
-  }, [availableMonths, netAmount, selectedBank, isZeroInterest]);
+  }, [availableMonths, netAmount, selectedBank, isZeroInterest, bankTariffs]);
 
   if (!visible) return null;
 
@@ -160,7 +175,7 @@ export const CreditCalculatorModal: React.FC<CreditCalculatorModalProps> = ({
               </View>
 
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.bankScroll}>
-                {CREDIT_BANKS.map((b) => {
+                {bankList.map((b) => {
                   const isSel = selectedBank === b;
                   return (
                     <TouchableOpacity

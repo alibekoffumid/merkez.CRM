@@ -28,6 +28,19 @@ export const MARKUP_RATES = {
   'Ferrum DTI': { 3: 0.151, 6: 0.204, 9: 0.261, 12: 0.308 }
 };
 
+export function getMergedBankList(bankSettings = []) {
+  const seen = new Set(BANK_LIST.map((b) => b.toLowerCase()));
+  const merged = [...BANK_LIST];
+  for (const row of Array.isArray(bankSettings) ? bankSettings : []) {
+    const name = String(row?.bank_name || '').trim();
+    if (name && !seen.has(name.toLowerCase())) {
+      seen.add(name.toLowerCase());
+      merged.push(name);
+    }
+  }
+  return merged;
+}
+
 export function getAvailableBankMonths(bankName, bankSettings = []) {
   const target = String(bankName || '').toLowerCase();
   const matching = (Array.isArray(bankSettings) ? bankSettings : []).filter(

@@ -18,7 +18,7 @@ import {
   resolveWarehouseAutoSend,
 } from '../../services/printJobService';
 import { dedupeRowsById } from '../../services/warehouseLocalBackup';
-import { BANK_RATES, BANK_LIST, MARKUP_RATES } from './paymentCalculators';
+import { BANK_RATES, BANK_LIST, MARKUP_RATES, getMergedBankList } from './paymentCalculators';
 
 const getTodayLocalDate = () => {
   const now = new Date();
@@ -491,7 +491,7 @@ const SellProductModal = ({
   const fetchBankSettings = async () => {
     const { data } = await supabase
       .from('bank_credit_tariffs')
-      .select('bank_name, months, bank_percent');
+      .select('bank_name, months, bank_percent, tax_percent, store_percent');
     if (data) setBankSettings(data);
   };
 
@@ -1738,7 +1738,7 @@ const SellProductModal = ({
                                   onChange={(val) => setSplitCreditBank(val)}
                                   menuWidth={170}
                                   buttonClassName="w-full rounded-lg px-2.5 py-1.5 text-xs font-bold text-gray-700 bg-gray-50 border border-gray-100 shadow-sm"
-                                  options={BANK_LIST.map(b => ({
+                                  options={getMergedBankList(bankSettings).map(b => ({
                                     value: b,
                                     label: `${b}${zeroInterestBanks[b] ? ' (0%)' : ''}`
                                   }))}
@@ -1927,7 +1927,7 @@ const SellProductModal = ({
                           value={selectedBank}
                           onChange={(val) => setSelectedBank(val)}
                           buttonClassName="w-full rounded-xl px-4 py-2.5 text-xs font-bold text-gray-700 bg-white border border-gray-100 hover:border-merkez-blue shadow-sm"
-                          options={BANK_LIST.map(b => ({
+                          options={getMergedBankList(bankSettings).map(b => ({
                             value: b,
                             label: `${b}${zeroInterestBanks[b] ? ' (0% Faizsiz)' : ''}`
                           }))}

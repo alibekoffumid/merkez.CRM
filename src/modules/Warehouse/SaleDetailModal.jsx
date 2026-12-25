@@ -40,6 +40,7 @@ import { printThermalReceipt57mm } from './thermalReceiptService';
 import Dropdown from '../../components/Common/Dropdown';
 import {
   BANK_LIST,
+  getMergedBankList,
   getAvailableBankMonths,
   getBankPercentForMonth,
   calculateCreditMetrics,
@@ -2047,7 +2048,7 @@ const SaleDetailModal = ({
                             value={editBank}
                             onChange={(val) => setEditBank(val)}
                             buttonClassName="w-full rounded-xl px-3 py-2 text-xs font-bold text-gray-800 bg-purple-50/40 border border-purple-200 hover:border-purple-500 shadow-2xs"
-                            options={Array.from(new Set([...BANK_LIST, ...(saleInfo.bank ? [saleInfo.bank] : [])])).map((b) => ({
+                            options={Array.from(new Set([...getMergedBankList(bankSettings), ...(saleInfo.bank ? [saleInfo.bank] : [])])).map((b) => ({
                               value: b,
                               label: `${b}${zeroInterestBanks[b] ? ' (0% Faizsiz)' : ''}`
                             }))}
@@ -2286,7 +2287,7 @@ const SaleDetailModal = ({
                                 onChange={(val) => setEditSplitCreditBank(val)}
                                 menuWidth={210}
                                 buttonClassName="w-full rounded-xl px-3 py-2 text-xs font-bold text-gray-800 bg-white border border-indigo-200 hover:border-indigo-500 shadow-2xs"
-                                options={BANK_LIST.map((b) => ({
+                                options={getMergedBankList(bankSettings).map((b) => ({
                                   value: b,
                                   label: `${b}${zeroInterestBanks[b] ? ' (0%)' : ''}`
                                 }))}

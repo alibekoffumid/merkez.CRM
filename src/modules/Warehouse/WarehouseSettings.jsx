@@ -16,6 +16,7 @@ import {
   syncAllTablesToLocalBackup,
   exportFullBackupFile
 } from '../../services/warehouseLocalBackup';
+import CreditBanksManager from './CreditBanksManager';
 
 const WarehouseSettings = ({ onOpenImport }) => {
   const { t, i18n } = useTranslation();
@@ -1254,6 +1255,9 @@ const WarehouseSettings = ({ onOpenImport }) => {
           </div>
         </div>
       </div>
+
+      {/* Credit Banks & Tariffs Manager */}
+      <CreditBanksManager />
     </div>
   );
 };
