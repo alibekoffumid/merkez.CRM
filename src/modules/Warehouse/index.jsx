@@ -3238,7 +3238,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
 
 
 
-            <div className="grid grid-cols-2 lg:flex lg:flex-nowrap lg:items-center gap-2 w-full lg:w-auto ml-auto shrink-0">
+            <div className={useDarkPortal ? 'flex items-center gap-2 shrink-0' : 'grid grid-cols-2 lg:flex lg:flex-nowrap lg:items-center gap-2 w-full lg:w-auto ml-auto shrink-0'}>
               {/* Main Warehouse Actions */}
               {activeTab === 'finished' && canManageProducts && (
                 <button
