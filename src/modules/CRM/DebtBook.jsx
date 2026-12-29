@@ -21,11 +21,22 @@ const DebtBook = () => {
   const [lastPayment, setLastPayment] = useState(null);
   const [portalTarget, setPortalTarget] = useState(null);
   const [actionTarget, setActionTarget] = useState(null);
+  const [isDesktopHeader, setIsDesktopHeader] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : false
+  );
+  const [headerPortalEl, setHeaderPortalEl] = useState(null);
 
   useEffect(() => {
-    // We check for the portal target in the DOM after initial render
     setPortalTarget(document.getElementById('warehouse-top-bar-portal-target'));
     setActionTarget(document.getElementById('warehouse-actions-portal-target'));
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const sync = () => {
+      setIsDesktopHeader(mq.matches);
+      setHeaderPortalEl(document.getElementById('warehouse-header-actions-portal'));
+    };
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
   }, []);
   
   // Search & Filter
@@ -282,19 +293,25 @@ const DebtBook = () => {
     return matchesSearch && matchesDebtors;
   });
 
-  const renderDebtTypeTabs = () => (
-    <div className="inline-flex items-center bg-gray-100 p-1 rounded-lg border border-gray-200/80 h-[38px] shrink-0">
+  const useDarkPortal = isDesktopHeader && Boolean(headerPortalEl);
+
+  const renderDebtTypeTabs = (dark = false) => (
+    <div className={`inline-flex items-center p-1 rounded-lg border h-[38px] shrink-0 ${
+      dark ? 'bg-white/10 border-white/15' : 'bg-gray-100 border-gray-200/80'
+    }`}>
       <button
         onClick={() => setDebtTab('nisye')}
         className={`px-3 h-full rounded-md text-xs font-black uppercase tracking-wider transition-all flex items-center gap-1.5 whitespace-nowrap ${
           debtTab === 'nisye'
-            ? 'bg-white text-rose-700 shadow-sm'
-            : 'text-gray-500 hover:text-gray-900'
+            ? (dark ? 'bg-rose-600 text-white shadow-sm' : 'bg-white text-rose-700 shadow-sm')
+            : (dark ? 'text-gray-300 hover:text-white' : 'text-gray-500 hover:text-gray-900')
         }`}
       >
         <span>Nisyə</span>
         <span className={`px-1.5 py-0.5 rounded text-[10px] font-black ${
-          debtTab === 'nisye' ? 'bg-rose-50 text-rose-700' : 'bg-gray-200/70 text-gray-600'
+          debtTab === 'nisye'
+            ? (dark ? 'bg-white/20 text-white' : 'bg-rose-50 text-rose-700')
+            : (dark ? 'bg-white/10 text-gray-300' : 'bg-gray-200/70 text-gray-600')
         }`}>
           {nisyeCount}
         </span>
@@ -303,13 +320,15 @@ const DebtBook = () => {
         onClick={() => setDebtTab('kredit')}
         className={`px-3 h-full rounded-md text-xs font-black uppercase tracking-wider transition-all flex items-center gap-1.5 whitespace-nowrap ${
           debtTab === 'kredit'
-            ? 'bg-white text-indigo-700 shadow-sm'
-            : 'text-gray-500 hover:text-gray-900'
+            ? (dark ? 'bg-indigo-600 text-white shadow-sm' : 'bg-white text-indigo-700 shadow-sm')
+            : (dark ? 'text-gray-300 hover:text-white' : 'text-gray-500 hover:text-gray-900')
         }`}
       >
         <span>Kredit</span>
         <span className={`px-1.5 py-0.5 rounded text-[10px] font-black ${
-          debtTab === 'kredit' ? 'bg-indigo-50 text-indigo-700' : 'bg-gray-200/70 text-gray-600'
+          debtTab === 'kredit'
+            ? (dark ? 'bg-white/20 text-white' : 'bg-indigo-50 text-indigo-700')
+            : (dark ? 'bg-white/10 text-gray-300' : 'bg-gray-200/70 text-gray-600')
         }`}>
           {kreditCount}
         </span>
@@ -320,7 +339,54 @@ const DebtBook = () => {
   return (
     <div className="space-y-6">
       {/* Filter and Search Bar */}
-      {portalTarget ? (
+      {useDarkPortal ? createPortal(
+        <div className="flex items-center justify-between gap-3 w-full min-w-0">
+          <div className="flex items-center gap-2 min-w-0 flex-1 max-w-sm">
+            <div className="relative flex-1 min-w-[160px]">
+              <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder={t('crm.searchDebtors') || 'Borclularda axtar...'}
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full h-[38px] pl-9 pr-3 bg-white/10 border border-white/15 rounded-lg text-xs font-medium text-white placeholder-gray-400 focus:outline-none focus:bg-white/15 focus:border-white/30 transition-all"
+              />
+            </div>
+            <button
+              onClick={fetchData}
+              className="w-[38px] h-[38px] flex items-center justify-center bg-white/10 hover:bg-white/15 text-gray-200 border border-white/15 rounded-lg transition-all shrink-0"
+              title="Yenilə"
+            >
+              <RefreshCw className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {renderDebtTypeTabs(true)}
+
+            <button
+              onClick={() => setOnlyDebtors(!onlyDebtors)}
+              className={`px-3.5 py-2 h-[38px] rounded-lg text-xs font-bold uppercase tracking-wider transition-all border flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                onlyDebtors
+                  ? 'bg-rose-600 hover:bg-rose-700 border-rose-400/30 text-white'
+                  : 'bg-white/10 hover:bg-white/15 border-white/15 text-gray-300'
+              }`}
+            >
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>{t('crm.onlyActiveDebts') || 'Yalnız borcu olanlar'}</span>
+            </button>
+
+            <button
+              onClick={() => setShowAddCustomer(true)}
+              className="px-3.5 py-2 h-[38px] rounded-lg text-xs font-black uppercase tracking-wider btn-gradient-primary flex items-center justify-center gap-1.5 shrink-0 active:scale-95 whitespace-nowrap"
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              <span>{i18n.language === 'az' ? 'Müştəri əlavə et' : i18n.language === 'ru' ? 'Добавить клиента' : 'Add Client'}</span>
+            </button>
+          </div>
+        </div>,
+        headerPortalEl
+      ) : portalTarget ? (
         <>
           {createPortal(
             <div className="flex items-center gap-3 w-full lg:flex-1 lg:max-w-md">
