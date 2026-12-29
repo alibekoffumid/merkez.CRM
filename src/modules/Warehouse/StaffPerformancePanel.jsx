@@ -23,6 +23,7 @@ import { useUser } from '../../core/UserContext';
 import DatePicker from '../../components/Common/DatePicker';
 import DateRangePicker from '../../components/Common/DateRangePicker';
 import Dropdown from '../../components/Common/Dropdown';
+import { fetchDailySalesReportData } from '../../services/dailySalesReportService';
 
 const isMissingTableError = (err) => {
   if (!err) return false;
@@ -91,7 +92,8 @@ const StaffPerformancePanel = ({ staffList = [], onRefreshStaff }) => {
   const [customStart, setCustomStart] = useState(toLocalISODate());
   const [customEnd, setCustomEnd] = useState(toLocalISODate());
 
-  const [dispatches, setDispatches] = useState([]);
+  const [reportTransactions, setReportTransactions] = useState([]);
+  const [reportCancelled, setReportCancelled] = useState([]);
   const [loadingSales, setLoadingSales] = useState(false);
 
   const [tasks, setTasks] = useState([]);
@@ -221,19 +223,19 @@ const StaffPerformancePanel = ({ staffList = [], onRefreshStaff }) => {
     if (!ownerId) return;
     setLoadingSales(true);
     try {
-      const startIso = `${rangeStart}T00:00:00`;
-      const endIso = `${rangeEnd}T23:59:59.999`;
-      const { data, error } = await supabase
-        .from('stock_dispatches')
-        .select('id, quantity, issued_at, created_at, notes, reason, total_amount')
-        .eq('user_id', ownerId)
-        .or(`and(created_at.gte.${startIso},created_at.lte.${endIso}),and(issued_at.gte.${startIso},issued_at.lte.${endIso})`)
-        .limit(5000);
-
-      if (error) throw error;
-      setDispatches(Array.isArray(data) ? data : []);
+      const report = await fetchDailySalesReportData(
+        supabase,
+        ownerId,
+        { startDate: rangeStart, endDate: rangeEnd },
+        false,
+        null,
+        null
+      );
+      setReportTransactions(Array.isArray(report?.transactions) ? report.transactions : []);
+      setReportCancelled(Array.isArray(report?.cancelledTransactions) ? report.cancelledTransactions : []);
     } catch (err) {
       console.error('Error loading staff sales:', err);
+      toast.error(isAz ? 'Satış statistikası yüklənmədi' : 'Не удалось загрузить статистику продаж');
     } finally {
       setLoadingSales(false);
     }
@@ -281,48 +283,34 @@ const StaffPerformancePanel = ({ staffList = [], onRefreshStaff }) => {
       };
     }
 
-    // 1. Sales attribution
-    for (const d of dispatches) {
-      const note = String(d.notes || '');
-      const reason = String(d.reason || '').toLowerCase();
-      const isReturn = /qaytar|return|geri/i.test(note) || reason.includes('return');
-      const isSale =
-        reason === 'sale' ||
-        /POS Satış|\[Kanal:|Kredit Satışı|#SALE-/i.test(note);
-
-      if (!isSale && !isReturn) continue;
-
-      const sellerMatch =
-        note.match(/\[Satıcı:\s*([^\]]+)\]/i) ||
-        note.match(/\[Kassir:\s*([^\]]+)\]/i) ||
-        note.match(/\[Satan:\s*([^\]]+)\]/i);
-      const sellerName = sellerMatch ? sellerMatch[1].trim().toLowerCase() : '';
-      const staffObj = sellerName ? staffMapByName.get(sellerName) : null;
-      if (!staffObj || !stats[staffObj.id]) continue;
-
-      const st = stats[staffObj.id];
-      if (isReturn) {
-        st.returnsCount += 1;
-        continue;
-      }
-
-      const amt = Number(d.total_amount) || 0;
-      st.salesTotal += amt;
-      const saleIdMatch = note.match(/#SALE-[A-Za-z0-9-]+/i);
-      if (saleIdMatch) {
-        if (!st.saleIds.has(saleIdMatch[0])) {
-          st.saleIds.add(saleIdMatch[0]);
-          st.salesCount += 1;
+    // 1. Sales attribution from fetchDailySalesReportData
+    const resolveStaffForSeller = (rawSeller) => {
+      const sNorm = String(rawSeller || '').trim().toLowerCase();
+      if (!sNorm) return null;
+      if (staffMapByName.has(sNorm)) return staffMapByName.get(sNorm);
+      for (const s of staffList) {
+        const nameNorm = String(s?.name || '').trim().toLowerCase();
+        if (nameNorm && (nameNorm.startsWith(sNorm) || sNorm.startsWith(nameNorm))) {
+          return s;
         }
-      } else {
-        st.salesCount += 1;
       }
+      return null;
+    };
 
-      const channelMatch = note.match(/\[Kanal:\s*([^\]]+)\]/i);
-      if (channelMatch) {
-        const ch = channelMatch[1].trim();
-        st.channels[ch] = (st.channels[ch] || 0) + 1;
-      }
+    for (const tx of reportTransactions) {
+      const staffObj = resolveStaffForSeller(tx.sellerName);
+      if (!staffObj || !stats[staffObj.id]) continue;
+      const st = stats[staffObj.id];
+      st.salesTotal += Number(tx.total) || 0;
+      st.salesCount += 1;
+      const ch = String(tx.channel || 'Mağaza').trim();
+      if (ch) st.channels[ch] = (st.channels[ch] || 0) + 1;
+    }
+
+    for (const cx of reportCancelled) {
+      const staffObj = resolveStaffForSeller(cx.sellerName);
+      if (!staffObj || !stats[staffObj.id]) continue;
+      stats[staffObj.id].returnsCount += 1;
     }
 
     // 2. Tasks & ratings
@@ -368,7 +356,7 @@ const StaffPerformancePanel = ({ staffList = [], onRefreshStaff }) => {
         };
       })
       .sort((a, b) => b.salesTotal - a.salesTotal || (b.avgTaskScore ?? -1) - (a.avgTaskScore ?? -1));
-  }, [staffList, dispatches, tasks, pbList, staffMapByName, rangeStart, rangeEnd]);
+  }, [staffList, reportTransactions, reportCancelled, tasks, pbList, staffMapByName, rangeStart, rangeEnd]);
 
   const globalTotals = useMemo(() => {
     return staffStats.reduce(
