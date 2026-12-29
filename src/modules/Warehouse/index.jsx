@@ -3156,51 +3156,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                   </div>
                 )}
 
-                {historyTab === 'sales' && (
-                  <>
-                    <div className="w-full md:w-48 flex flex-col gap-1.5 shrink-0">
-                      <Dropdown
-                        value={salesChannelFilter}
-                        onChange={(val) => setSalesChannelFilter(val)}
-                        options={[
-                          { value: '', label: i18n.language === 'az' ? 'Bütün kanallar' : 'Все каналы' },
-                          { value: 'Mağaza', label: i18n.language === 'az' ? 'Mağaza' : 'Магазин' },
-                          { value: 'Instagram', label: 'Instagram' },
-                          { value: 'Web site', label: 'Web site' },
-                          { value: 'Birmarket', label: 'Birmarket' },
-                          { value: 'Tap.az', label: 'Tap.az' },
-                          { value: 'Lalafo', label: 'Lalafo' },
-                          { value: 'TikTok', label: 'TikTok' },
-                          { value: 'Kredit', label: i18n.language === 'az' ? 'Kredit (Bütün Banklar)' : 'Кредит (Все банки)' },
-                          { value: 'Kredit - ABB Kredit', label: 'Kredit - ABB Kredit' },
-                          { value: 'Kredit - Birkart', label: 'Kredit - Birkart' },
-                          { value: 'Kredit - Tamkart', label: 'Kredit - Tamkart' },
-                          { value: 'Kredit - Kapital Kredit 35', label: 'Kredit - Kapital Kredit 35' },
-                          { value: 'Kredit - Ferrum Standart', label: 'Kredit - Ferrum Standart' },
-                          { value: 'Kredit - Ferrum Fast', label: 'Kredit - Ferrum Fast' },
-                          { value: 'Kredit - Ferrum DTI', label: 'Kredit - Ferrum DTI' }
-                        ]}
-                        className="w-full"
-                        buttonClassName="rounded-lg px-4 py-2 text-xs h-[38px]"
-                      />
-                    </div>
-
-                    <div className="w-full md:w-48 flex flex-col gap-1.5 shrink-0">
-                      <Dropdown
-                        value={categoryFilter}
-                        onChange={(val) => setCategoryFilter(val)}
-                        searchable
-                        options={[
-                          { value: '', label: t('common.all') || 'Все' },
-                          ...hierarchicalCategoryOptions
-                        ]}
-                        className="w-full"
-                        buttonClassName="rounded-lg px-4 py-2 text-xs h-[38px]"
-                      />
-                    </div>
-                  </>
-                )}
-                <div className="w-full md:w-56 flex flex-col gap-1.5 shrink-0">
+                <div className="w-full md:w-44 flex flex-col gap-1.5 shrink-0">
                   <div className="relative">
                     <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
@@ -3208,7 +3164,11 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                       placeholder={t('warehouse.searchPlaceholder') || 'Поиск по названию или штрихкоду...'}
                       value={historySearchTerm}
                       onChange={(e) => setHistorySearchTerm(e.target.value)}
-                      className="w-full pl-9 pr-4 py-2 bg-white border border-gray-100 rounded-lg text-xs focus:outline-none focus:border-merkez-blue focus:ring-1 focus:ring-merkez-blue transition-colors h-[38px]"
+                      className={`w-full pl-9 pr-3 py-2 rounded-lg text-xs focus:outline-none transition-colors h-[38px] ${
+                        useDarkPortal
+                          ? 'bg-white/10 border border-white/15 text-white placeholder-gray-400 focus:bg-white/15 focus:border-white/30'
+                          : 'bg-white border border-gray-100 focus:border-merkez-blue focus:ring-1 focus:ring-merkez-blue'
+                      }`}
                     />
                   </div>
                 </div>
