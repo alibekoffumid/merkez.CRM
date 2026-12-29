@@ -190,8 +190,8 @@ const DateRangePicker: React.FC<DateRangePickerProps> = ({
             onClick={() => setIsOpen(!isOpen)}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap flex items-center gap-1.5 ${
               active
-                ? 'bg-white text-gray-900 shadow-sm font-black'
-                : 'text-gray-500 hover:text-gray-900 hover:bg-white/50'
+                ? 'bg-merkez-blue text-white shadow-sm font-black'
+                : 'text-gray-500 hover:text-gray-900 hover:bg-gray-100/70'
             } ${className || ''}`}
           >
             <CalendarIcon className={`w-3.5 h-3.5 ${active ? 'text-blue-600' : 'text-gray-400'}`} />

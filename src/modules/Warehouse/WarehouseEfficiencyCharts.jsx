@@ -84,7 +84,7 @@ export const ReportPeriodSelector = ({
   const { i18n } = useTranslation();
 
   return (
-    <div className="flex items-center gap-1.5 p-1 bg-gray-100/80 rounded-xl overflow-x-auto max-w-full">
+    <div className="flex items-center gap-1.5 p-1 bg-white border border-gray-200/80 shadow-sm rounded-xl overflow-x-auto max-w-full">
       {PERIODS.map(p => {
         const isSelected = selectedPeriod === p.id;
         const label = i18n.language === 'az' ? p.labelAz : i18n.language === 'ru' ? p.labelRu : p.labelEn;
@@ -95,8 +95,8 @@ export const ReportPeriodSelector = ({
             onClick={() => onSelectPeriod(p.id)}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
               isSelected
-                ? 'bg-white text-gray-900 shadow-sm font-black'
-                : 'text-gray-500 hover:text-gray-900 hover:bg-white/50'
+                ? 'bg-merkez-blue text-white shadow-sm font-black'
+                : 'text-gray-500 hover:text-gray-900 hover:bg-gray-100/70'
             }`}
           >
             {label}
