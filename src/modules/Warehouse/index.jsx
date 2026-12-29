@@ -2866,7 +2866,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
       {activeTab !== 'files' && activeTab !== 'settings' && activeTab !== 'clients' && activeTab !== 'staff' && activeTab !== 'debts' && activeTab !== 'repairs' && activeTab !== 'expense_notes' && (() => {
         const useDarkPortal = isDesktopHeader && Boolean(headerPortalEl);
         const barContent = (
-          <div className={useDarkPortal ? 'flex items-center justify-between gap-3 w-full min-w-0' : 'p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 flex-nowrap overflow-x-auto no-scrollbar w-full'}>
+          <div className={useDarkPortal ? 'flex items-center justify-end gap-2.5 w-full min-w-0' : 'p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 flex-nowrap overflow-x-auto no-scrollbar w-full'}>
             <div className="flex items-center gap-4 flex-nowrap shrink-0">
               <div className="flex items-center shrink-0">
                 <div id="tour-warehouse-selector">
@@ -3100,7 +3100,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
             {/* Moved Search Bar (relocated to filter bar) */}
 
             {(activeTab === 'debts' || activeTab === 'clients' || activeTab === 'staff' || activeTab === 'repairs' || activeTab === 'stocktake' || activeTab === 'suppliers') && (
-              <div id="warehouse-top-bar-portal-target" className="relative w-full lg:flex-1 lg:max-w-3xl flex items-center gap-4 justify-between shrink-0" />
+              <div id="warehouse-top-bar-portal-target" className="relative w-full lg:w-auto flex items-center gap-2.5 justify-end shrink-0" />
             )}
 
             {activeTab === 'reports' && (

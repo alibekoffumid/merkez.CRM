@@ -880,7 +880,7 @@ const WarehouseFiles = () => {
   }, [showSearchResults]);
 
   const headerActions = (
-    <div className={`flex flex-col sm:flex-row items-center gap-2 ${useDarkPortal ? 'w-full justify-between' : 'ml-auto w-full sm:w-auto sm:justify-end'}`}>
+    <div className={`flex flex-col sm:flex-row items-center gap-2 ${useDarkPortal ? 'w-full justify-end' : 'ml-auto w-full sm:w-auto sm:justify-end'}`}>
       {/* Search Bar */}
       <div className="relative z-50" ref={searchContainerRef}>
         <div className={`flex items-center px-3 h-[38px] rounded-lg transition-all w-full sm:w-64 shadow-sm ${

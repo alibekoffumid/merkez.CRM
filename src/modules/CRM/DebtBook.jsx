@@ -340,8 +340,8 @@ const DebtBook = () => {
     <div className="space-y-6">
       {/* Filter and Search Bar */}
       {useDarkPortal ? createPortal(
-        <div className="flex items-center justify-between gap-3 w-full min-w-0">
-          <div className="flex items-center gap-2 min-w-0 flex-1 max-w-sm">
+        <div className="flex items-center justify-end gap-2.5 w-full min-w-0">
+          <div className="flex items-center gap-2 min-w-0 w-56">
             <div className="relative flex-1 min-w-[160px]">
               <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
