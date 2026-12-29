@@ -3324,7 +3324,9 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
               )}
               <div id="warehouse-actions-portal-target" className="contents"></div>
               {activeTab === 'history' && (
-                <div className="flex p-1 bg-gray-50 rounded-lg border border-gray-100 overflow-x-auto no-scrollbar flex-nowrap max-w-full w-full sm:w-auto items-center h-[38px]">
+                <div className={`flex p-1 rounded-lg border overflow-x-auto no-scrollbar flex-nowrap max-w-full w-full sm:w-auto items-center h-[38px] ${
+                  useDarkPortal ? 'bg-white/10 border-white/15' : 'bg-gray-50 border-gray-100'
+                }`}>
                   <button
                     onClick={() => {
                       setHistoryTab('receipts');
@@ -3333,7 +3335,11 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                       setEndDate('');
                       fetchReceipts();
                     }}
-                    className={`flex-1 sm:flex-none h-full flex items-center justify-center px-4 rounded-md text-[10px] font-black uppercase tracking-widest transition-all whitespace-nowrap ${historyTab === 'receipts' ? 'bg-white text-merkez-blue shadow-sm' : 'text-gray-400 hover:text-gray-600'}`}
+                    className={`flex-1 sm:flex-none h-full flex items-center justify-center px-3.5 rounded-md text-[10px] font-black uppercase tracking-widest transition-all whitespace-nowrap ${
+                      historyTab === 'receipts'
+                        ? 'bg-merkez-blue text-white shadow-sm'
+                        : (useDarkPortal ? 'text-gray-300 hover:text-white' : 'text-gray-400 hover:text-gray-600')
+                    }`}
                   >
                     {t('warehouse.receipts') || 'Приёмки'}
                   </button>
@@ -3348,7 +3354,11 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                       }
                       fetchDispatches();
                     }}
-                    className={`flex-1 sm:flex-none h-full flex items-center justify-center px-4 rounded-md text-[10px] font-black uppercase tracking-widest transition-all whitespace-nowrap ${historyTab === 'sales' ? 'bg-white text-merkez-green shadow-sm' : 'text-gray-400 hover:text-gray-600'}`}
+                    className={`flex-1 sm:flex-none h-full flex items-center justify-center px-3.5 rounded-md text-[10px] font-black uppercase tracking-widest transition-all whitespace-nowrap ${
+                      historyTab === 'sales'
+                        ? 'bg-merkez-blue text-white shadow-sm'
+                        : (useDarkPortal ? 'text-gray-300 hover:text-white' : 'text-gray-400 hover:text-gray-600')
+                    }`}
                   >
                     {t('warehouse.salesHistory') || 'Satış tarixçəsi'}
                   </button>
@@ -3360,7 +3370,11 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                       setEndDate('');
                       fetchDispatches();
                     }}
-                    className={`flex-1 sm:flex-none h-full flex items-center justify-center px-4 rounded-md text-[10px] font-black uppercase tracking-widest transition-all whitespace-nowrap ${historyTab === 'dispatches' ? 'bg-white text-merkez-red shadow-sm' : 'text-gray-400 hover:text-gray-600'}`}
+                    className={`flex-1 sm:flex-none h-full flex items-center justify-center px-3.5 rounded-md text-[10px] font-black uppercase tracking-widest transition-all whitespace-nowrap ${
+                      historyTab === 'dispatches'
+                        ? 'bg-merkez-blue text-white shadow-sm'
+                        : (useDarkPortal ? 'text-gray-300 hover:text-white' : 'text-gray-400 hover:text-gray-600')
+                    }`}
                   >
                     {t('warehouse.dispatches') || 'Списания'}
                   </button>
@@ -3372,7 +3386,11 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                       setEndDate('');
                       fetchTransfers();
                     }}
-                    className={`flex-1 sm:flex-none h-full flex items-center justify-center px-4 rounded-md text-[10px] font-black uppercase tracking-widest transition-all whitespace-nowrap ${historyTab === 'transfers' ? 'bg-white text-merkez-blue shadow-sm' : 'text-gray-400 hover:text-gray-600'}`}
+                    className={`flex-1 sm:flex-none h-full flex items-center justify-center px-3.5 rounded-md text-[10px] font-black uppercase tracking-widest transition-all whitespace-nowrap ${
+                      historyTab === 'transfers'
+                        ? 'bg-merkez-blue text-white shadow-sm'
+                        : (useDarkPortal ? 'text-gray-300 hover:text-white' : 'text-gray-400 hover:text-gray-600')
+                    }`}
                   >
                     {t('warehouse.transfers') || 'Перемещения'}
                   </button>
