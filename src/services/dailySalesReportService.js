@@ -1872,7 +1872,7 @@ export const fetchDailySalesReportData = async (supabase, userId, selectedDateIn
     isAdmin,
     totalCostPrice: isAdmin ? Number(totalCostPrice.toFixed(2)) : null,
     grossProfit: isAdmin ? Number(grossProfit.toFixed(2)) : null,
-    marginPercent: isAdmin ? Number(marginPercent.toFixed(1)) : null,
+    marginPercent: isAdmin ? (marginPercent !== null ? Number(marginPercent.toFixed(1)) : 0) : null,
     averageTicket: Number(averageTicket.toFixed(2)),
     products: aggregatedProducts,
     categories: aggregatedCategories,
