@@ -7,13 +7,14 @@ import {
   Users, Plus, Trash2, Edit3, Search, 
   Loader2, CheckCircle, AlertCircle, Save, X,
   LayoutGrid, List, Phone, Lock, Wrench, Shield,
-  Wallet, UserCheck, Briefcase
+  Wallet, UserCheck, Briefcase, TrendingUp
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import ModalPortal from '../../components/Common/ModalPortal';
 import Dropdown from '../../components/Common/Dropdown';
 import StaffSalaryModal from './StaffSalaryModal';
 import RolePermissionsPanel from './RolePermissionsPanel';
+import StaffPerformancePanel from './StaffPerformancePanel';
 import StaffPermissionsOverrideModal from './StaffPermissionsOverrideModal';
 import WebShimmerSkeleton from '../../components/Common/WebShimmerSkeleton';
 import { useHeaderPortal } from '../../hooks/useHeaderPortal';
@@ -391,9 +392,20 @@ const WarehouseStaffManager = () => {
             <Shield className="w-3.5 h-3.5" />
             {i18n.language === 'az' ? 'Rol İcazələri' : 'Права ролей'}
           </button>
+          <button 
+            onClick={() => setActiveSubTab('performance')}
+            className={`px-3.5 h-full rounded-md text-xs font-bold transition-all flex items-center gap-1.5 ${
+              activeSubTab === 'performance'
+                ? (useDarkPortal ? 'bg-emerald-600 text-white shadow-sm' : 'bg-white shadow-sm text-emerald-700')
+                : (useDarkPortal ? 'text-gray-300 hover:text-white' : 'text-gray-500 hover:text-gray-700')
+            }`}
+          >
+            <TrendingUp className="w-3.5 h-3.5" />
+            {i18n.language === 'az' ? 'Analiz / KPI' : 'Анализ / KPI'}
+          </button>
         </div>
       )}
-      {activeSubTab !== 'permissions' && (
+      {activeSubTab !== 'permissions' && activeSubTab !== 'performance' && (
         <>
           <div className="relative flex-1 w-full max-w-xs">
             <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -440,7 +452,7 @@ const WarehouseStaffManager = () => {
     </div>
   );
 
-  const actionContent = activeSubTab === 'permissions' ? null : (
+  const actionContent = (activeSubTab === 'permissions' || activeSubTab === 'performance') ? null : (
     <button
       onClick={handleOpenAdd}
       className="btn-gradient-primary px-4 py-2 h-[38px] rounded-lg text-xs font-bold flex items-center justify-center whitespace-nowrap shrink-0 uppercase active:scale-95"
@@ -488,6 +500,8 @@ const WarehouseStaffManager = () => {
               if (refreshProfile) refreshProfile();
             }}
           />
+        ) : activeSubTab === 'performance' && isAdmin ? (
+          <StaffPerformancePanel staffList={staffList} onRefreshStaff={fetchStaff} />
         ) : loading ? (
           <div className="flex-1 overflow-y-auto p-4 sm:p-5 bg-gray-50/30">
             <WebShimmerSkeleton variant="grid" rows={8} />
