@@ -712,7 +712,7 @@ const StaffPerformancePanel = ({ staffList = [], onRefreshStaff }) => {
                   <th className="py-3 px-4 font-bold">{isAz ? 'İşçi' : 'Сотрудник'}</th>
                   <th className="py-3 px-4 font-bold">{isAz ? 'Satış (₼)' : 'Продажи (₼)'}</th>
                   <th className="py-3 px-4 font-bold">{isAz ? 'Çek / Orta' : 'Чеки / Средн.'}</th>
-                  <th className="py-3 px-4 font-bold">{isAz ? 'Kanallar / Qaytarma' : 'Каналы / Возвраты'}</th>
+                  <th className="py-3 px-4 font-bold">{isAz ? 'Qaytarma' : 'Возвраты'}</th>
                   <th className="py-3 px-4 font-bold">{isAz ? 'Tapşırıq Qiymətləri' : 'Оценки задач'}</th>
                   <th className="py-3 px-4 font-bold">{isAz ? 'Bonus / Cərimə' : 'Бонус / Штраф'}</th>
                   <th className="py-3 px-4 text-right font-bold">{isAz ? 'Əməliyyat' : 'Действия'}</th>
@@ -739,17 +739,13 @@ const StaffPerformancePanel = ({ staffList = [], onRefreshStaff }) => {
                     </td>
                     <td className="py-3.5 px-4">
                       <div className="flex flex-wrap gap-1">
-                        {Object.entries(st.channels).slice(0, 3).map(([ch, cnt]) => (
-                          <span key={ch} className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px] font-bold">
-                            {ch}: {cnt}
-                          </span>
-                        ))}
-                        {st.returnsCount > 0 && (
+                        {st.returnsCount > 0 ? (
                           <span className="px-2 py-0.5 rounded bg-rose-50 text-rose-700 text-[10px] font-bold">
                             {isAz ? 'Qaytarma' : 'Возврат'}: {st.returnsCount}
                           </span>
+                        ) : (
+                          <span className="text-gray-300">—</span>
                         )}
-                        {Object.keys(st.channels).length === 0 && st.returnsCount === 0 && <span className="text-gray-300">—</span>}
                       </div>
                     </td>
                     <td className="py-3.5 px-4">
