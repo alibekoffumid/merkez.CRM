@@ -467,7 +467,7 @@ const WarehouseAppContent = () => {
     <div className="fixed inset-0 bg-gray-50 flex flex-col overflow-hidden">
       {/* Header bar for standalone terminal */}
       <header className="bg-[#07071a] text-white px-4 md:px-6 py-2.5 md:py-3 flex items-center justify-between border-b border-white/5 shrink-0 gap-3">
-        <div className="flex items-center justify-between w-full md:w-auto gap-3">
+        <div className="flex items-center justify-between w-full md:flex-1 md:min-w-0 gap-3">
           <div className="flex items-center gap-3 md:gap-4">
             {/* Sidebar Drawer Trigger (Burger Menu - All Screens) */}
             <div className="relative shrink-0" ref={mobileTabsRef}>
