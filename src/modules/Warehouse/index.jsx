@@ -3260,6 +3260,16 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
 
             <div className="grid grid-cols-2 lg:flex lg:flex-nowrap lg:items-center gap-2 w-full lg:w-auto ml-auto shrink-0">
               {/* Main Warehouse Actions */}
+              {activeTab === 'finished' && canManageProducts && (
+                <button
+                  id="tour-add-product-btn"
+                  onClick={() => setShowAddProduct(true)}
+                  className="btn-gradient-primary px-3.5 py-2 h-[38px] rounded-lg text-xs font-bold flex items-center justify-center whitespace-nowrap uppercase active:scale-95"
+                >
+                  <Plus className="w-3.5 h-3.5 mr-1.5 shrink-0" /> {t('warehouse.addProduct')}
+                </button>
+              )}
+
               {canAccessCashbox && activeTab === 'finished' && (
                 <>
                   <button
@@ -4622,12 +4632,6 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                         <span className="hidden sm:inline">{i18n.language === 'az' ? 'Kamera' : 'Камера'}</span>
                       </button>
                     </form>
-                  )}
-
-                  {activeTab === 'finished' && canManageProducts && (
-                    <button id="tour-add-product-btn" onClick={() => setShowAddProduct(true)} className="btn-gradient-primary px-4 py-2 rounded-lg text-sm font-bold flex items-center justify-center shrink-0 uppercase active:scale-95">
-                      <Plus className="w-4 h-4 mr-1.5 shrink-0" /> {t('warehouse.addProduct')}
-                    </button>
                   )}
 
                   {activeTab === 'raw' && isRestaurantActive && canManageProducts && (
