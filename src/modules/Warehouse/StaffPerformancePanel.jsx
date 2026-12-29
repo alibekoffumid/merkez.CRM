@@ -223,19 +223,50 @@ const StaffPerformancePanel = ({ staffList = [], onRefreshStaff }) => {
     if (!ownerId) return;
     setLoadingSales(true);
     try {
-      const report = await fetchDailySalesReportData(
-        supabase,
-        ownerId,
-        { startDate: rangeStart, endDate: rangeEnd },
-        false,
-        null,
-        null
+      const { data: whRows } = await supabase
+        .from('warehouses')
+        .select('id')
+        .eq('user_id', ownerId);
+
+      const whIds = (Array.isArray(whRows) ? whRows : []).map((w) => w.id).filter(Boolean);
+      if (whIds.length === 0) {
+        try {
+          const activeWh = localStorage.getItem('warehouse_active_id');
+          if (activeWh) whIds.push(activeWh);
+        } catch {}
+      }
+
+      if (whIds.length === 0) {
+        setReportTransactions([]);
+        setReportCancelled([]);
+        return;
+      }
+
+      const reports = await Promise.all(
+        whIds.map((whId) =>
+          fetchDailySalesReportData(
+            supabase,
+            ownerId,
+            { startDate: rangeStart, endDate: rangeEnd },
+            false,
+            null,
+            whId
+          )
+        )
       );
-      setReportTransactions(Array.isArray(report?.transactions) ? report.transactions : []);
-      setReportCancelled(Array.isArray(report?.cancelledTransactions) ? report.cancelledTransactions : []);
+
+      const allTx = [];
+      const allCancelled = [];
+      for (const r of reports) {
+        if (Array.isArray(r?.transactions)) allTx.push(...r.transactions);
+        if (Array.isArray(r?.cancelledTransactions)) allCancelled.push(...r.cancelledTransactions);
+      }
+
+      setReportTransactions(allTx);
+      setReportCancelled(allCancelled);
     } catch (err) {
       console.error('Error loading staff sales:', err);
-      toast.error(isAz ? 'Satış statistikası yüklənmədi' : 'Не удалось загрузить статистику продаж');
+      toast.error((isAz ? 'Satış statistikası yüklənmədi: ' : 'Ошибка загрузки продаж: ') + (err?.message || ''));
     } finally {
       setLoadingSales(false);
     }
