@@ -7,7 +7,7 @@ import PinGuard from './components/PinGuard';
 import LocalConnectionModal from './components/Warehouse/LocalConnectionModal';
 import { supabase } from './supabaseClient';
 import { Toaster, toast } from 'react-hot-toast';
-import { Lock, Mail, Server, Database, LogOut, Package, RefreshCw, FolderTree, Truck, Search, Settings, ClipboardList, TrendingUp, BookOpen, Users, User, Percent, ChevronDown, Menu, Hammer, Maximize, Minimize, Folder, KeyRound, FileText } from 'lucide-react';
+import { Lock, Mail, Server, Database, LogOut, Package, RefreshCw, FolderTree, Truck, Search, Settings, ClipboardList, TrendingUp, BookOpen, Users, User, Percent, ChevronDown, Menu, X, Hammer, Maximize, Minimize, Folder, KeyRound, FileText } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import './index.css';
 import './i18n'; // Initialize translations
@@ -459,24 +459,27 @@ const WarehouseAppContent = () => {
     ] : [])
   ];
 
+  const totalBadges = navTabs.reduce((sum, tab) => sum + (Number(tab.badge) || 0), 0);
   const activeTabItem = navTabs.find(t => t.id === activeTab) || navTabs[0];
+  const ActiveTabIcon = activeTabItem?.icon || Package;
 
   return (
     <div className="fixed inset-0 bg-gray-50 flex flex-col overflow-hidden">
       {/* Header bar for standalone terminal */}
-      <header className="bg-[#07071a] text-white px-4 md:px-6 py-3 md:py-4 flex flex-col md:flex-row md:items-center justify-between border-b border-white/5 shrink-0 gap-3">
+      <header className="bg-[#07071a] text-white px-4 md:px-6 py-2.5 md:py-3 flex items-center justify-between border-b border-white/5 shrink-0 gap-3">
         <div className="flex items-center justify-between w-full md:w-auto gap-3">
-          <div className="flex items-center gap-3 md:gap-6">
-            {/* Mobile Tabs Dropdown (Burger Menu) */}
-            <div className="md:hidden relative shrink-0" ref={mobileTabsRef}>
+          <div className="flex items-center gap-3 md:gap-4">
+            {/* Sidebar Drawer Trigger (Burger Menu - All Screens) */}
+            <div className="relative shrink-0" ref={mobileTabsRef}>
               <button
                 onClick={() => setShowMobileTabs(!showMobileTabs)}
-                className="w-8 h-8 flex items-center justify-center bg-white/5 border border-white/10 rounded-lg text-gray-300 hover:text-white transition-all shadow-sm relative"
+                className="w-9 h-9 flex items-center justify-center bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg text-gray-200 hover:text-white transition-all shadow-sm relative"
+                title={i18n.language === 'az' ? 'Menyu' : i18n.language === 'ru' ? 'Меню' : 'Menu'}
               >
                 <Menu className="w-5 h-5" />
-                {activeTabItem?.badge && (
-                  <span className="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-1 bg-red-500 text-white text-[9px] font-black rounded-full flex items-center justify-center shadow-sm">
-                    {activeTabItem.badge}
+                {totalBadges > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-[16px] px-1 bg-red-500 text-white text-[9px] font-black rounded-full flex items-center justify-center shadow-sm">
+                    {totalBadges}
                   </span>
                 )}
               </button>
@@ -484,18 +487,26 @@ const WarehouseAppContent = () => {
               {showMobileTabs && (
                 <>
                   <div 
-                    className="fixed inset-0 bg-black/60 z-[60] animate-in fade-in md:hidden" 
+                    className="fixed inset-0 bg-black/60 backdrop-blur-[1px] z-[60] animate-in fade-in" 
                     onClick={() => setShowMobileTabs(false)} 
                   />
-                  <div className="fixed inset-y-0 left-0 w-72 bg-[#0c0c28] border-r border-white/10 shadow-2xl z-[70] p-4 flex flex-col animate-in slide-in-from-left md:hidden">
-                    <div className="flex items-center gap-3 mb-8 px-2 mt-2">
-                      <div className="w-8 h-8 shrink-0">
-                        <img src="/digitall_logo.svg" alt="Logo" className="w-full h-full object-contain" />
+                  <div className="fixed inset-y-0 left-0 w-72 bg-[#0c0c28] border-r border-white/10 shadow-2xl z-[70] p-4 flex flex-col animate-in slide-in-from-left">
+                    <div className="flex items-center justify-between mb-6 px-2 mt-1">
+                      <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 shrink-0">
+                          <img src="/digitall_logo.svg" alt="Logo" className="w-full h-full object-contain" />
+                        </div>
+                        <span className="text-white font-black text-lg tracking-wide">MERKEZ CRM</span>
                       </div>
-                      <span className="text-white font-black text-lg tracking-wide">MERKEZ CRM</span>
+                      <button
+                        onClick={() => setShowMobileTabs(false)}
+                        className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:text-white hover:bg-white/10 transition-colors"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
                     </div>
                     
-                    <div className="flex flex-col gap-1 overflow-y-auto no-scrollbar flex-1 pb-10">
+                    <div className="flex flex-col gap-1 overflow-y-auto no-scrollbar flex-1 pb-6">
                       {navTabs.map((tab) => {
                         const Icon = tab.icon;
                         const isActive = activeTab === tab.id;
@@ -506,16 +517,16 @@ const WarehouseAppContent = () => {
                               setActiveTab(tab.id);
                               setShowMobileTabs(false);
                             }}
-                            className={`flex items-center gap-3.5 w-full px-4 py-3.5 rounded-xl text-sm font-bold transition-all ${
+                            className={`flex items-center gap-3.5 w-full px-4 py-3 rounded-xl text-sm font-bold transition-all ${
                               isActive
                                 ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
                                 : 'text-gray-400 hover:text-white hover:bg-white/5'
                             }`}
                           >
-                            <Icon className="w-5 h-5 shrink-0" />
+                            <Icon className="w-4 h-4 shrink-0" />
                             <span className="truncate flex-1 text-left">{tab.label}</span>
                             {tab.badge && (
-                              <span className="min-w-[18px] h-[18px] px-1 bg-red-500 text-white text-[10px] font-black rounded-full flex items-center justify-center shadow-sm">
+                              <span className="min-w-[18px] h-[18px] px-1.5 bg-red-500 text-white text-[10px] font-black rounded-full flex items-center justify-center shadow-sm">
                                 {tab.badge}
                               </span>
                             )}
@@ -528,36 +539,21 @@ const WarehouseAppContent = () => {
               )}
             </div>
 
-            {/* Desktop Logo */}
-            <div className="hidden md:flex w-10 h-10 overflow-hidden items-center justify-center shrink-0">
-              <img src="/digitall_logo.svg" alt="Logo" className="w-full h-full object-contain" />
-            </div>
-
-            {/* Navigation Tabs (Desktop) */}
-            <div className="hidden md:flex bg-white/5 rounded-lg p-0.5 border border-white/10 shrink-0 overflow-x-auto lg:overflow-visible no-scrollbar flex-nowrap max-w-full lg:max-w-none">
-              {navTabs.map((tab) => {
-                const Icon = tab.icon;
-                const isActive = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`relative flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
-                      isActive
-                        ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
-                        : 'text-gray-400 hover:text-white hover:bg-white/5'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                    {tab.label}
-                    {tab.badge && (
-                      <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 bg-red-500 text-white text-[10px] font-black rounded-full flex items-center justify-center animate-pulse shadow-sm">
-                        {tab.badge}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
+            {/* Desktop Logo + Active Section Indicator */}
+            <div className="hidden md:flex items-center gap-3">
+              <div className="w-9 h-9 overflow-hidden flex items-center justify-center shrink-0">
+                <img src="/digitall_logo.svg" alt="Logo" className="w-full h-full object-contain" />
+              </div>
+              {activeTabItem && (
+                <button
+                  onClick={() => setShowMobileTabs(true)}
+                  className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-white transition-all"
+                >
+                  <ActiveTabIcon className="w-3.5 h-3.5 text-blue-400" />
+                  <span>{activeTabItem.label}</span>
+                  <ChevronDown className="w-3.5 h-3.5 text-gray-400" />
+                </button>
+              )}
             </div>
           </div>
 
