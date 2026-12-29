@@ -3294,19 +3294,27 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                 <>
                   <button
                     onClick={() => setShowCashboxModal(true)}
-                    className="bg-white border-2 border-amber-500 hover:border-amber-600 text-amber-600 hover:text-amber-700 hover:bg-amber-50/70 px-3.5 py-2 h-[38px] rounded-lg text-xs font-black flex items-center justify-center whitespace-nowrap shadow-sm active:scale-95 group uppercase transition-all tracking-wider"
+                    className={`px-3.5 py-2 h-[38px] rounded-lg text-xs font-black flex items-center justify-center whitespace-nowrap shadow-sm active:scale-95 group uppercase transition-all tracking-wider ${
+                      useDarkPortal
+                        ? 'bg-amber-500 hover:bg-amber-600 text-white border border-amber-400/30'
+                        : 'bg-white border-2 border-amber-500 hover:border-amber-600 text-amber-600 hover:text-amber-700 hover:bg-amber-50/70'
+                    }`}
                     title={i18n.language === 'az' ? 'Kassa və Mağaza Xərcləri' : 'Касса и расходы магазина'}
                   >
-                    <Wallet className="w-3.5 h-3.5 mr-1.5 text-amber-500 group-hover:scale-110 transition-transform shrink-0" />
+                    <Wallet className={`w-3.5 h-3.5 mr-1.5 group-hover:scale-110 transition-transform shrink-0 ${useDarkPortal ? 'text-white' : 'text-amber-500'}`} />
                     <span>{i18n.language === 'az' ? 'KASSA' : 'КАССА'}</span>
                   </button>
 
                   <button
                     onClick={() => setShowCreditCalculator(true)}
-                    className="bg-white border-2 border-indigo-500 hover:border-indigo-600 text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50/70 w-[38px] h-[38px] rounded-lg flex items-center justify-center shrink-0 shadow-sm active:scale-95 group transition-all"
+                    className={`w-[38px] h-[38px] rounded-lg flex items-center justify-center shrink-0 shadow-sm active:scale-95 group transition-all ${
+                      useDarkPortal
+                        ? 'bg-indigo-600 hover:bg-indigo-700 text-white border border-indigo-400/30'
+                        : 'bg-white border-2 border-indigo-500 hover:border-indigo-600 text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50/70'
+                    }`}
                     title={i18n.language === 'az' ? 'Kredit Kalkulyatoru' : i18n.language === 'ru' ? 'Кредитный калькулятор' : 'Credit Calculator'}
                   >
-                    <Calculator className="w-4 h-4 text-indigo-500 group-hover:scale-110 transition-transform shrink-0" />
+                    <Calculator className={`w-4 h-4 group-hover:scale-110 transition-transform shrink-0 ${useDarkPortal ? 'text-white' : 'text-indigo-500'}`} />
                   </button>
                 </>
               )}
@@ -3322,21 +3330,33 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                   <button
                     id="tour-receive-btn"
                     onClick={() => setShowReceiveStock(true)}
-                    className="bg-white border border-merkez-green text-merkez-green px-3.5 py-2 h-[38px] rounded-lg text-xs font-bold hover:bg-green-50 transition-colors flex items-center justify-center shadow-sm whitespace-nowrap w-full"
+                    className={`px-3.5 py-2 h-[38px] rounded-lg text-xs font-bold transition-colors flex items-center justify-center shadow-sm whitespace-nowrap w-full ${
+                      useDarkPortal
+                        ? 'bg-emerald-600 hover:bg-emerald-700 text-white border border-emerald-400/30'
+                        : 'bg-white border border-merkez-green text-merkez-green hover:bg-green-50'
+                    }`}
                   >
                     <Truck className="w-3.5 h-3.5 mr-1.5 shrink-0" /> {t('warehouse.receiveStock') || 'Приемка'}
                   </button>
                   <button
                     id="tour-dispatch-btn"
                     onClick={() => setShowDispatchStock(true)}
-                    className="bg-white border border-merkez-red text-merkez-red px-3.5 py-2 h-[38px] rounded-lg text-xs font-bold hover:bg-red-50 transition-colors flex items-center justify-center shadow-sm whitespace-nowrap w-full"
+                    className={`px-3.5 py-2 h-[38px] rounded-lg text-xs font-bold transition-colors flex items-center justify-center shadow-sm whitespace-nowrap w-full ${
+                      useDarkPortal
+                        ? 'bg-rose-600 hover:bg-rose-700 text-white border border-rose-400/30'
+                        : 'bg-white border border-merkez-red text-merkez-red hover:bg-red-50'
+                    }`}
                   >
                     <Minus className="w-3.5 h-3.5 mr-1.5 shrink-0" /> {t('warehouse.dispatchStock') || 'Списание'}
                   </button>
                   <button
                     id="tour-transfer-btn"
                     onClick={() => setShowTransferStock(true)}
-                    className="bg-white border border-merkez-blue text-merkez-blue px-3.5 py-2 h-[38px] rounded-lg text-xs font-bold hover:bg-blue-50 transition-colors flex items-center justify-center shadow-sm whitespace-nowrap w-full"
+                    className={`px-3.5 py-2 h-[38px] rounded-lg text-xs font-bold transition-colors flex items-center justify-center shadow-sm whitespace-nowrap w-full ${
+                      useDarkPortal
+                        ? 'bg-blue-600 hover:bg-blue-700 text-white border border-blue-400/30'
+                        : 'bg-white border border-merkez-blue text-merkez-blue hover:bg-blue-50'
+                    }`}
                   >
                     <ArrowRightLeft className="w-3.5 h-3.5 mr-1.5 shrink-0" /> {t('warehouse.transferStock') || 'Перемещение'}
                   </button>
