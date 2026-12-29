@@ -22,6 +22,7 @@ import { supabase } from '../../supabaseClient';
 import { useUser } from '../../core/UserContext';
 import DatePicker from '../../components/Common/DatePicker';
 import DateRangePicker from '../../components/Common/DateRangePicker';
+import Dropdown from '../../components/Common/Dropdown';
 
 const isMissingTableError = (err) => {
   if (!err) return false;
@@ -825,15 +826,14 @@ const StaffPerformancePanel = ({ staffList = [], onRefreshStaff }) => {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-[11px] font-bold text-gray-500 mb-1">{isAz ? 'İşçi *' : 'Сотрудник *'}</label>
-                  <select
+                  <Dropdown
                     value={taskStaffId}
-                    onChange={(e) => setTaskStaffId(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm font-bold bg-white"
-                  >
-                    {staffList.map((s) => (
-                      <option key={s.id} value={s.id}>{s.name}</option>
-                    ))}
-                  </select>
+                    onChange={(val) => setTaskStaffId(val)}
+                    searchable
+                    options={staffList.map((s) => ({ value: s.id, label: s.name }))}
+                    className="w-full"
+                    buttonClassName="rounded-lg px-3 py-2 text-sm font-bold h-[38px]"
+                  />
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-gray-500 mb-1">{isAz ? 'Tapşırıq *' : 'Задача *'}</label>
@@ -966,15 +966,14 @@ const StaffPerformancePanel = ({ staffList = [], onRefreshStaff }) => {
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                 <div>
                   <label className="block text-[11px] font-bold text-gray-500 mb-1">{isAz ? 'İşçi *' : 'Сотрудник *'}</label>
-                  <select
+                  <Dropdown
                     value={pbStaffId}
-                    onChange={(e) => setPbStaffId(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm font-bold bg-white"
-                  >
-                    {staffList.map((s) => (
-                      <option key={s.id} value={s.id}>{s.name}</option>
-                    ))}
-                  </select>
+                    onChange={(val) => setPbStaffId(val)}
+                    searchable
+                    options={staffList.map((s) => ({ value: s.id, label: s.name }))}
+                    className="w-full"
+                    buttonClassName="rounded-lg px-3 py-2 text-sm font-bold h-[38px]"
+                  />
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-gray-500 mb-1">{isAz ? 'Növ' : 'Тип'}</label>
