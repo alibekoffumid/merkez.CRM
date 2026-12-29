@@ -539,23 +539,14 @@ const WarehouseAppContent = () => {
               )}
             </div>
 
-            {/* Desktop Logo + Active Section Indicator */}
-            <div className="hidden md:flex items-center gap-3">
-              <div className="w-9 h-9 overflow-hidden flex items-center justify-center shrink-0">
-                <img src="/digitall_logo.svg" alt="Logo" className="w-full h-full object-contain" />
-              </div>
-              {activeTabItem && (
-                <button
-                  onClick={() => setShowMobileTabs(true)}
-                  className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-white transition-all"
-                >
-                  <ActiveTabIcon className="w-3.5 h-3.5 text-blue-400" />
-                  <span>{activeTabItem.label}</span>
-                  <ChevronDown className="w-3.5 h-3.5 text-gray-400" />
-                </button>
-              )}
+            {/* Desktop Logo */}
+            <div className="hidden md:flex w-9 h-9 overflow-hidden items-center justify-center shrink-0">
+              <img src="/digitall_logo.svg" alt="Logo" className="w-full h-full object-contain" />
             </div>
           </div>
+
+          {/* Desktop Header Actions Portal Target (Warehouse selector + action buttons) */}
+          <div id="warehouse-header-actions-portal" className="hidden lg:flex items-center justify-between gap-3 flex-1 mx-4 min-w-0"></div>
 
           {/* Mobile Search Portal Target */}
           <div id="mobile-header-search-portal" className="flex-1 md:hidden min-w-[120px]"></div>

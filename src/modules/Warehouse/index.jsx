@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Package, Search, Plus, Filter, AlertTriangle, CheckCircle2, FolderTree, Folder, FolderOpen, MoreVertical, Loader2, Pencil, Trash2, Image as ImageIcon, Truck, Upload, CheckSquare, Square, CornerDownRight, Settings, ChevronRight, ChevronDown, ChevronUp, ArrowRightLeft, Minus, Menu, X, HelpCircle, DollarSign, TrendingUp, Printer, Camera, Sparkles, ChevronLeft, ChevronsLeft, ChevronsRight, Percent, Tag, Type, Eye, RotateCw, Receipt, User, RotateCcw, ArrowLeftRight, Wallet, KeyRound, Send, Calculator, GripVertical, Download, HardDrive, FileText } from 'lucide-react';
 import { supabase } from '../../supabaseClient';
@@ -146,6 +147,21 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
   const canManageSettingsAndStaff = permissions.canManageSettingsAndStaff;
   const canManageSettings = permissions.canManageSettings;
   const isPureAdmin = !currentStaff || currentStaff === 'owner' || ['owner', 'admin'].includes(String(currentStaff?.role || '').toLowerCase());
+  const [isDesktopHeader, setIsDesktopHeader] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : false
+  );
+  const [headerPortalEl, setHeaderPortalEl] = useState(null);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const sync = () => {
+      setIsDesktopHeader(mq.matches);
+      setHeaderPortalEl(document.getElementById('warehouse-header-actions-portal'));
+    };
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
   const isRestaurantActive = activeModules.includes('restaurant');
   const [showDailySalesReportModal, setShowDailySalesReportModal] = useState(false);
   const [localActiveTab, localSetActiveTab] = useState('finished');
@@ -2847,10 +2863,10 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
       />
 
       {/* Header & Tabs */}
-      {activeTab !== 'files' && activeTab !== 'settings' && activeTab !== 'clients' && activeTab !== 'staff' && activeTab !== 'debts' && activeTab !== 'repairs' && activeTab !== 'expense_notes' && (
-        <div className="bg-white rounded-lg shadow-sm border border-gray-100 flex flex-col shrink-0 overflow-hidden">
-          {/* Top Row: Title & Navigation */}
-          <div className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 flex-nowrap overflow-x-auto no-scrollbar w-full">
+      {activeTab !== 'files' && activeTab !== 'settings' && activeTab !== 'clients' && activeTab !== 'staff' && activeTab !== 'debts' && activeTab !== 'repairs' && activeTab !== 'expense_notes' && (() => {
+        const useDarkPortal = isDesktopHeader && Boolean(headerPortalEl);
+        const barContent = (
+          <div className={useDarkPortal ? 'flex items-center justify-between gap-3 w-full min-w-0' : 'p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 flex-nowrap overflow-x-auto no-scrollbar w-full'}>
             <div className="flex items-center gap-4 flex-nowrap shrink-0">
               <div className="flex items-center shrink-0">
                 <div id="tour-warehouse-selector">
@@ -2858,7 +2874,11 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                     <Dropdown
                       trigger={
                         <button
-                          className="flex items-center gap-1.5 px-3.5 py-2 bg-blue-50/50 border border-blue-100/50 rounded-lg text-xs font-bold text-gray-600 hover:text-merkez-blue hover:bg-blue-50 hover:border-blue-200 transition-all group shadow-sm"
+                          className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition-all group shadow-sm ${
+                            useDarkPortal
+                              ? 'bg-white/10 border border-white/15 text-white hover:bg-white/15'
+                              : 'bg-blue-50/50 border border-blue-100/50 text-gray-600 hover:text-merkez-blue hover:bg-blue-50 hover:border-blue-200'
+                          }`}
                         >
                           {warehouses.find(w => w.id === currentWarehouseId)?.name || t('warehouse.mainWarehouse')}
                           <ChevronDown className="w-3.5 h-3.5 group-hover:translate-y-0.5 transition-transform" />
@@ -3380,8 +3400,18 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
               )}
             </div>
           </div>
-        </div>
-      )}
+        );
+
+        if (useDarkPortal) {
+          return createPortal(barContent, headerPortalEl);
+        }
+
+        return (
+          <div className="bg-white rounded-lg shadow-sm border border-gray-100 flex flex-col shrink-0 overflow-hidden">
+            {barContent}
+          </div>
+        );
+      })()}
 
       {offlineBackupNotice && (
         <div className="mb-3 px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 flex flex-wrap items-center justify-between gap-3 text-xs shrink-0 shadow-xs">
