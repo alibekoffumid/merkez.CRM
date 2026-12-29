@@ -546,7 +546,7 @@ const WarehouseAppContent = () => {
           </div>
 
           {/* Desktop Header Actions Portal Target (Warehouse selector + action buttons) */}
-          <div id="warehouse-header-actions-portal" className="hidden lg:flex items-center justify-between gap-3 flex-1 mx-4 min-w-0"></div>
+          <div id="warehouse-header-actions-portal" className="hidden lg:flex items-center justify-between gap-3 flex-1 ml-4 mr-0 min-w-0"></div>
 
           {/* Mobile Search Portal Target */}
           <div id="mobile-header-search-portal" className="flex-1 md:hidden min-w-[120px]"></div>
