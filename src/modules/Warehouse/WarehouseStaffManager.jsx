@@ -16,6 +16,7 @@ import StaffSalaryModal from './StaffSalaryModal';
 import RolePermissionsPanel from './RolePermissionsPanel';
 import StaffPermissionsOverrideModal from './StaffPermissionsOverrideModal';
 import WebShimmerSkeleton from '../../components/Common/WebShimmerSkeleton';
+import { useHeaderPortal } from '../../hooks/useHeaderPortal';
 
 const AVATAR_GRADIENTS = [
   'from-blue-600 to-indigo-600',
@@ -159,6 +160,7 @@ const WarehouseStaffManager = () => {
   
   const [portalTarget, setPortalTarget] = useState(null);
   const [actionTarget, setActionTarget] = useState(null);
+  const { headerPortalEl, useDarkPortal } = useHeaderPortal();
 
   useEffect(() => {
     setPortalTarget(document.getElementById('warehouse-top-bar-portal-target'));
@@ -353,24 +355,38 @@ const WarehouseStaffManager = () => {
   );
 
   const topBarContent = (
-    <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 w-full items-stretch sm:items-center">
+    <div className="flex flex-col sm:flex-row gap-3 sm:gap-3 w-full items-stretch sm:items-center">
       {isAdmin && (
-        <div className="flex bg-gray-100 p-1 rounded-lg w-max shrink-0">
+        <div className={`flex p-1 rounded-lg w-max shrink-0 h-[38px] items-center ${
+          useDarkPortal ? 'bg-white/10 border border-white/15' : 'bg-gray-100'
+        }`}>
           <button 
             onClick={() => setActiveSubTab('staff')}
-            className={`px-4 py-1.5 rounded-md text-xs font-bold transition-all ${activeSubTab === 'staff' ? 'bg-white shadow-sm text-gray-900' : 'text-gray-500 hover:text-gray-700'}`}
+            className={`px-3.5 h-full rounded-md text-xs font-bold transition-all ${
+              activeSubTab === 'staff'
+                ? (useDarkPortal ? 'bg-blue-600 text-white shadow-sm' : 'bg-white shadow-sm text-gray-900')
+                : (useDarkPortal ? 'text-gray-300 hover:text-white' : 'text-gray-500 hover:text-gray-700')
+            }`}
           >
             {i18n.language === 'az' ? 'İşçilər' : 'Сотрудники'}
           </button>
           <button 
             onClick={() => setActiveSubTab('salaries')}
-            className={`px-4 py-1.5 rounded-md text-xs font-bold transition-all ${activeSubTab === 'salaries' ? 'bg-white shadow-sm text-gray-900' : 'text-gray-500 hover:text-gray-700'}`}
+            className={`px-3.5 h-full rounded-md text-xs font-bold transition-all ${
+              activeSubTab === 'salaries'
+                ? (useDarkPortal ? 'bg-blue-600 text-white shadow-sm' : 'bg-white shadow-sm text-gray-900')
+                : (useDarkPortal ? 'text-gray-300 hover:text-white' : 'text-gray-500 hover:text-gray-700')
+            }`}
           >
             {i18n.language === 'az' ? 'Məvaciblər' : 'Зарплаты'}
           </button>
           <button 
             onClick={() => setActiveSubTab('permissions')}
-            className={`px-4 py-1.5 rounded-md text-xs font-bold transition-all flex items-center gap-1.5 ${activeSubTab === 'permissions' ? 'bg-white shadow-sm text-indigo-700' : 'text-gray-500 hover:text-gray-700'}`}
+            className={`px-3.5 h-full rounded-md text-xs font-bold transition-all flex items-center gap-1.5 ${
+              activeSubTab === 'permissions'
+                ? (useDarkPortal ? 'bg-indigo-600 text-white shadow-sm' : 'bg-white shadow-sm text-indigo-700')
+                : (useDarkPortal ? 'text-gray-300 hover:text-white' : 'text-gray-500 hover:text-gray-700')
+            }`}
           >
             <Shield className="w-3.5 h-3.5" />
             {i18n.language === 'az' ? 'Rol İcazələri' : 'Права ролей'}
@@ -379,28 +395,42 @@ const WarehouseStaffManager = () => {
       )}
       {activeSubTab !== 'permissions' && (
         <>
-          <div className="relative flex-1 w-full max-w-md">
-            <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <div className="relative flex-1 w-full max-w-xs">
+            <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input 
               type="text" 
               placeholder={i18n.language === 'az' ? 'İşçi axtar...' : 'Поиск сотрудников...'}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 bg-gray-50 border border-gray-100 rounded-lg text-sm focus:bg-white focus:border-merkez-blue focus:ring-1 focus:ring-merkez-blue transition-colors outline-none font-medium"
+              className={`w-full h-[38px] pl-9 pr-3 rounded-lg text-xs transition-colors outline-none font-medium ${
+                useDarkPortal
+                  ? 'bg-white/10 border border-white/15 text-white placeholder-gray-400 focus:bg-white/15 focus:border-white/30'
+                  : 'bg-gray-50 border border-gray-100 text-gray-900 focus:bg-white focus:border-merkez-blue focus:ring-1 focus:ring-merkez-blue'
+              }`}
             />
           </div>
-          <div className="flex bg-gray-100 p-1 rounded-lg shrink-0 items-center">
+          <div className={`flex p-1 rounded-lg shrink-0 items-center h-[38px] ${
+            useDarkPortal ? 'bg-white/10 border border-white/15' : 'bg-gray-100'
+          }`}>
             <button
               onClick={() => setViewMode('cards')}
               title={i18n.language === 'az' ? 'Kart görünüşü' : 'Вид карточек'}
-              className={`p-1.5 rounded-md transition-all ${viewMode === 'cards' ? 'bg-white shadow-sm text-merkez-blue font-bold' : 'text-gray-400 hover:text-gray-700'}`}
+              className={`p-1.5 rounded-md transition-all ${
+                viewMode === 'cards'
+                  ? (useDarkPortal ? 'bg-blue-600 text-white shadow-sm' : 'bg-white shadow-sm text-merkez-blue font-bold')
+                  : (useDarkPortal ? 'text-gray-300 hover:text-white' : 'text-gray-400 hover:text-gray-700')
+              }`}
             >
               <LayoutGrid className="w-4 h-4" />
             </button>
             <button
               onClick={() => setViewMode('table')}
               title={i18n.language === 'az' ? 'Cədvəl görünüşü' : 'Вид таблицы'}
-              className={`p-1.5 rounded-md transition-all ${viewMode === 'table' ? 'bg-white shadow-sm text-merkez-blue font-bold' : 'text-gray-400 hover:text-gray-700'}`}
+              className={`p-1.5 rounded-md transition-all ${
+                viewMode === 'table'
+                  ? (useDarkPortal ? 'bg-blue-600 text-white shadow-sm' : 'bg-white shadow-sm text-merkez-blue font-bold')
+                  : (useDarkPortal ? 'text-gray-300 hover:text-white' : 'text-gray-400 hover:text-gray-700')
+              }`}
             >
               <List className="w-4 h-4" />
             </button>
@@ -422,20 +452,30 @@ const WarehouseStaffManager = () => {
 
   return (
     <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-      {(!portalTarget || !actionTarget) && (
-        <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-3.5 mb-3 flex flex-col sm:flex-row items-center justify-between gap-4 shrink-0">
-          <div className="flex-1 w-full">
-            {topBarContent}
-          </div>
-          {actionContent && (
-            <div className="shrink-0">
-              {actionContent}
+      {useDarkPortal ? createPortal(
+        <div className="flex items-center justify-between gap-3 w-full min-w-0">
+          <div className="flex-1 min-w-0">{topBarContent}</div>
+          {actionContent && <div className="shrink-0">{actionContent}</div>}
+        </div>,
+        headerPortalEl
+      ) : (
+        <>
+          {(!portalTarget || !actionTarget) && (
+            <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-3.5 mb-3 flex flex-col sm:flex-row items-center justify-between gap-4 shrink-0">
+              <div className="flex-1 w-full">
+                {topBarContent}
+              </div>
+              {actionContent && (
+                <div className="shrink-0">
+                  {actionContent}
+                </div>
+              )}
             </div>
           )}
-        </div>
+          {portalTarget && createPortal(topBarContent, portalTarget)}
+          {actionTarget && actionContent && createPortal(actionContent, actionTarget)}
+        </>
       )}
-      {portalTarget && createPortal(topBarContent, portalTarget)}
-      {actionTarget && actionContent && createPortal(actionContent, actionTarget)}
 
       {/* Main Staff Container */}
       <div className="flex-1 bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden flex flex-col">

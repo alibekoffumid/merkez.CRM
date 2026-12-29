@@ -14,10 +14,12 @@ import * as XLSX from 'xlsx';
 import ExcelJS from 'exceljs';
 import { Parser } from 'hot-formula-parser';
 import WebShimmerSkeleton from '../../components/Common/WebShimmerSkeleton';
+import { useHeaderPortal } from '../../hooks/useHeaderPortal';
 
 const WarehouseFiles = () => {
   const { t, i18n } = useTranslation();
   const { profile } = useUser();
+  const { headerPortalEl, useDarkPortal } = useHeaderPortal();
   const [loading, setLoading] = useState(true);
   const [files, setFiles] = useState([]);
   const [folders, setFolders] = useState([]);
@@ -878,15 +880,19 @@ const WarehouseFiles = () => {
   }, [showSearchResults]);
 
   const headerActions = (
-    <div className="flex flex-col sm:flex-row items-center gap-2 ml-auto w-full sm:w-auto sm:justify-end">
+    <div className={`flex flex-col sm:flex-row items-center gap-2 ${useDarkPortal ? 'w-full justify-between' : 'ml-auto w-full sm:w-auto sm:justify-end'}`}>
       {/* Search Bar */}
       <div className="relative z-50" ref={searchContainerRef}>
-        <div className="flex items-center px-3 py-2 bg-white border border-gray-200 rounded-lg focus-within:border-merkez-blue focus-within:ring-2 focus-within:ring-blue-100 transition-all w-full sm:w-64 shadow-sm">
+        <div className={`flex items-center px-3 h-[38px] rounded-lg transition-all w-full sm:w-64 shadow-sm ${
+          useDarkPortal
+            ? 'bg-white/10 border border-white/15 focus-within:bg-white/15 focus-within:border-white/30'
+            : 'bg-white border border-gray-200 focus-within:border-merkez-blue focus-within:ring-2 focus-within:ring-blue-100'
+        }`}>
           <Search className="w-4 h-4 text-gray-400 mr-2" />
           <input
             type="text"
             placeholder={i18n.language === 'az' ? 'Axtarış...' : 'Поиск...'}
-            className="w-full text-sm outline-none bg-transparent"
+            className={`w-full text-xs font-medium outline-none bg-transparent ${useDarkPortal ? 'text-white placeholder-gray-400' : 'text-gray-900'}`}
             value={searchQuery}
             onChange={(e) => {
               setSearchQuery(e.target.value);
@@ -953,35 +959,42 @@ const WarehouseFiles = () => {
         )}
       </div>
 
-      <button
-        onClick={() => setShowNewFolderModal(true)}
-        className="flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-bold bg-white text-gray-700 border border-gray-200 hover:bg-gray-50 transition-all shadow-sm"
-      >
-        <FolderPlus className="w-4 h-4" />
-        <span className="hidden sm:inline">{i18n.language === 'az' ? 'Qovluq yarat' : 'Создать папку'}</span>
-      </button>
-      
-      <input
-        type="file"
-        id="file-upload"
-        className="hidden"
-        onChange={handleFileUpload}
-        disabled={uploading}
-      />
-      <label
-        htmlFor="file-upload"
-        className={`flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-bold text-white transition-all shadow-md ${
-          uploading ? 'bg-blue-400 cursor-not-allowed' : 'bg-merkez-blue hover:bg-blue-600 shadow-blue-600/20 cursor-pointer'
-        }`}
-      >
-        {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-        {uploading ? (i18n.language === 'az' ? 'Yüklənir...' : 'Загрузка...') : (i18n.language === 'az' ? 'Fayl yüklə' : 'Загрузить файл')}
-      </label>
+      <div className="flex items-center gap-2 shrink-0">
+        <button
+          onClick={() => setShowNewFolderModal(true)}
+          className={`flex items-center justify-center gap-2 px-3.5 h-[38px] rounded-lg text-xs font-bold transition-all shadow-sm ${
+            useDarkPortal
+              ? 'bg-white/10 hover:bg-white/15 text-white border border-white/15'
+              : 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-50'
+          }`}
+        >
+          <FolderPlus className="w-4 h-4" />
+          <span className="hidden sm:inline">{i18n.language === 'az' ? 'Qovluq yarat' : 'Создать папку'}</span>
+        </button>
+        
+        <input
+          type="file"
+          id="file-upload"
+          className="hidden"
+          onChange={handleFileUpload}
+          disabled={uploading}
+        />
+        <label
+          htmlFor="file-upload"
+          className={`flex items-center justify-center gap-2 px-3.5 h-[38px] rounded-lg text-xs font-bold text-white transition-all shadow-md ${
+            uploading ? 'bg-blue-400 cursor-not-allowed' : 'bg-merkez-blue hover:bg-blue-600 shadow-blue-600/20 cursor-pointer'
+          }`}
+        >
+          {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+          {uploading ? (i18n.language === 'az' ? 'Yüklənir...' : 'Загрузка...') : (i18n.language === 'az' ? 'Fayl yüklə' : 'Загрузить файл')}
+        </label>
+      </div>
     </div>
   );
 
   return (
     <div className="flex flex-col h-full w-full bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden relative">
+      {useDarkPortal && ReactDOM.createPortal(headerActions, headerPortalEl)}
       {/* Full-width header toolbar */}
       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 p-4 md:px-6 md:py-4 bg-white border-b border-gray-100 shrink-0">
         <div className="flex items-center gap-3">
@@ -1005,9 +1018,11 @@ const WarehouseFiles = () => {
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 w-full md:w-auto justify-end flex-wrap">
-          {headerActions}
-        </div>
+        {!useDarkPortal && (
+          <div className="flex items-center gap-2.5 w-full md:w-auto justify-end flex-wrap">
+            {headerActions}
+          </div>
+        )}
       </div>
 
       {/* Content List */}

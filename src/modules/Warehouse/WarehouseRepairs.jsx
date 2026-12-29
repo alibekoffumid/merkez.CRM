@@ -28,6 +28,7 @@ import {
 import { supabase } from '../../supabaseClient';
 import { useUser } from '../../core/UserContext';
 import { toast } from 'react-hot-toast';
+import { useHeaderPortal } from '../../hooks/useHeaderPortal';
 
 import SendToRepairModal from './SendToRepairModal';
 import MastersModal from './MastersModal';
@@ -500,6 +501,8 @@ const WarehouseRepairs = ({ activeTab }) => {
   };
 
   // Top bar search and action buttons (portaled or inline)
+  const { headerPortalEl, useDarkPortal } = useHeaderPortal();
+
   const topBarContent = (
     <div className="flex items-center gap-3 flex-1 min-w-0">
       <div className="relative w-full max-w-xs shrink-0">
@@ -517,7 +520,11 @@ const WarehouseRepairs = ({ activeTab }) => {
           }
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          className="w-full h-[38px] pl-9 pr-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:bg-white focus:border-merkez-blue focus:ring-1 focus:ring-merkez-blue transition-all outline-none"
+          className={`w-full h-[38px] pl-9 pr-3 py-2 rounded-lg text-xs font-medium transition-all outline-none ${
+            useDarkPortal
+              ? 'bg-white/10 border border-white/15 text-white placeholder-gray-400 focus:bg-white/15 focus:border-white/30'
+              : 'bg-gray-50 border border-gray-200 text-gray-900 focus:bg-white focus:border-merkez-blue focus:ring-1 focus:ring-merkez-blue'
+          }`}
         />
         {searchQuery && (
           <button
@@ -535,7 +542,11 @@ const WarehouseRepairs = ({ activeTab }) => {
             setSelectedMaster(null);
             setShowArchive(false);
           }}
-          className="flex items-center gap-1.5 px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-xs font-bold transition-all shrink-0 cursor-pointer"
+          className={`flex items-center gap-1.5 px-3 h-[38px] rounded-lg text-xs font-bold transition-all shrink-0 cursor-pointer ${
+            useDarkPortal
+              ? 'bg-white/10 hover:bg-white/15 text-white border border-white/15'
+              : 'bg-gray-100 hover:bg-gray-200 text-gray-700'
+          }`}
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           {i18n.language === 'az' ? 'Bütün Ustalar' : 'Все мастера'}
@@ -548,9 +559,13 @@ const WarehouseRepairs = ({ activeTab }) => {
     <div className="flex items-center gap-2 shrink-0">
       <button
         onClick={() => setIsNewMasterModalOpen(true)}
-        className="flex items-center justify-center gap-1.5 h-[38px] bg-white border border-gray-200 hover:border-gray-300 hover:bg-gray-50 text-gray-700 px-3 py-2 rounded-lg font-bold text-xs transition-all shadow-sm active:scale-95 cursor-pointer"
+        className={`flex items-center justify-center gap-1.5 h-[38px] px-3 py-2 rounded-lg font-bold text-xs transition-all shadow-sm active:scale-95 cursor-pointer ${
+          useDarkPortal
+            ? 'bg-blue-600 hover:bg-blue-700 text-white border border-blue-400/30'
+            : 'bg-white border border-gray-200 hover:border-gray-300 hover:bg-gray-50 text-gray-700'
+        }`}
       >
-        <User className="w-3.5 h-3.5 text-blue-600" />
+        <User className={`w-3.5 h-3.5 ${useDarkPortal ? 'text-white' : 'text-blue-600'}`} />
         {i18n.language === 'az' ? '+ Yeni Usta' : '+ Новый мастер'}
       </button>
 
@@ -567,10 +582,14 @@ const WarehouseRepairs = ({ activeTab }) => {
 
       <button
         onClick={() => setIsMastersModalOpen(true)}
-        className="flex items-center justify-center gap-1.5 h-[38px] bg-white border border-gray-200 hover:border-gray-300 hover:bg-gray-50 text-gray-700 px-2.5 py-2 rounded-lg font-bold text-xs transition-all shadow-sm active:scale-95 cursor-pointer"
+        className={`flex items-center justify-center gap-1.5 h-[38px] px-2.5 py-2 rounded-lg font-bold text-xs transition-all shadow-sm active:scale-95 cursor-pointer ${
+          useDarkPortal
+            ? 'bg-white/10 hover:bg-white/15 text-white border border-white/15'
+            : 'bg-white border border-gray-200 hover:border-gray-300 hover:bg-gray-50 text-gray-700'
+        }`}
         title={i18n.language === 'az' ? 'Ustaların İdarəsi və Balanslar' : 'Управление мастерами и балансы'}
       >
-        <Users className="w-3.5 h-3.5 text-gray-500" />
+        <Users className={`w-3.5 h-3.5 ${useDarkPortal ? 'text-white' : 'text-gray-500'}`} />
       </button>
     </div>
   );
@@ -604,15 +623,25 @@ const WarehouseRepairs = ({ activeTab }) => {
 
   return (
     <div className="flex-1 flex flex-col min-h-0 w-full overflow-hidden">
-      {/* Top Header Controls (if portals not found, rendered inline) */}
-      {(!topBarTarget || !actionTarget) && (
-        <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-3.5 mb-3 flex flex-col sm:flex-row items-center justify-between gap-4 shrink-0">
-          <div className="flex-1 w-full flex items-center gap-4">{topBarContent}</div>
+      {/* Top Header Controls */}
+      {useDarkPortal ? createPortal(
+        <div className="flex items-center justify-between gap-3 w-full min-w-0">
+          <div className="flex items-center gap-2 flex-1 min-w-0">{topBarContent}</div>
           {actionButtons && <div className="shrink-0">{actionButtons}</div>}
-        </div>
+        </div>,
+        headerPortalEl
+      ) : (
+        <>
+          {(!topBarTarget || !actionTarget) && (
+            <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-3.5 mb-3 flex flex-col sm:flex-row items-center justify-between gap-4 shrink-0">
+              <div className="flex-1 w-full flex items-center gap-4">{topBarContent}</div>
+              {actionButtons && <div className="shrink-0">{actionButtons}</div>}
+            </div>
+          )}
+          {topBarTarget && createPortal(topBarContent, topBarTarget)}
+          {actionTarget && createPortal(actionButtons, actionTarget)}
+        </>
       )}
-      {topBarTarget && createPortal(topBarContent, topBarTarget)}
-      {actionTarget && createPortal(actionButtons, actionTarget)}
 
       {/* Main Content Area */}
       <div className="flex-1 bg-gray-50/50 rounded-xl p-3 sm:p-4 lg:p-5 flex flex-col min-h-0 overflow-hidden">
