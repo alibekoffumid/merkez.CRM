@@ -127,7 +127,7 @@ export const POSScreen: React.FC<POSScreenProps> = ({
     };
     resolveWh();
     return () => { isMounted = false; };
-  }, [cart]);
+  }, []);
 
   useEffect(() => {
     const loadZeroInterest = async () => {
@@ -527,6 +527,7 @@ export const POSScreen: React.FC<POSScreenProps> = ({
 
   // Checkout Handler
   const handleCheckout = async () => {
+    if (processing) return;
     if (cart.length === 0) {
       Alert.alert('Səbət boşdur', 'Skanerlə və ya kataloqdan çəkə məhsul əlavə edin');
       return;
@@ -970,7 +971,7 @@ export const POSScreen: React.FC<POSScreenProps> = ({
           contentContainerStyle={[
             styles.listContent,
             cart.length > 0 && {
-              paddingBottom: 340,
+              paddingBottom: isSheetCollapsed ? 120 : 340,
             },
           ]}
           keyboardShouldPersistTaps="handled"

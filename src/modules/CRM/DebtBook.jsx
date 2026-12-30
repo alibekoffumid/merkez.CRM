@@ -63,10 +63,13 @@ const DebtBook = () => {
   };
 
   useEffect(() => {
-    fetchData();
-  }, []);
+    if (profile?.id) {
+      fetchData();
+    }
+  }, [profile?.id]);
 
   const fetchData = async () => {
+    if (!profile?.id) return;
     setLoading(true);
     try {
       // 1. Fetch all customers + credit contract ownership in parallel
@@ -84,10 +87,12 @@ const DebtBook = () => {
               type
             )
           `)
+          .eq('user_id', profile.id)
           .order('name', { ascending: true }),
         supabase
           .from('customer_credits')
           .select('customer_id')
+          .eq('user_id', profile.id)
       ]);
 
       if (customerErr) throw customerErr;
@@ -103,6 +108,7 @@ const DebtBook = () => {
       const { data: paymentData, error: paymentErr } = await supabase
         .from('customer_debts')
         .select('amount, created_at, customer_id')
+        .eq('user_id', profile.id)
         .eq('type', 'payment')
         .order('created_at', { ascending: false })
         .limit(1);
@@ -127,11 +133,13 @@ const DebtBook = () => {
   };
 
   const fetchHistory = async (customerId) => {
+    if (!profile?.id) return;
     setHistoryLoading(true);
     try {
       const { data, error } = await supabase
         .from('customer_debts')
         .select('*')
+        .eq('user_id', profile.id)
         .eq('customer_id', customerId)
         .order('created_at', { ascending: false });
 
@@ -179,6 +187,7 @@ const DebtBook = () => {
       const { error: txError } = await supabase
         .from('customer_debts')
         .insert([{
+          user_id: profile.id,
           customer_id: selectedCustomer.id,
           type: modalType, // 'debt' or 'payment'
           amount: parsedAmount,
@@ -197,7 +206,8 @@ const DebtBook = () => {
       const { error: customerError } = await supabase
         .from('customers')
         .update({ debt_balance: newBalance })
-        .eq('id', selectedCustomer.id);
+        .eq('id', selectedCustomer.id)
+        .eq('user_id', profile.id);
 
       if (customerError) throw customerError;
 
@@ -222,10 +232,14 @@ const DebtBook = () => {
   };
 
   const executeDeleteCustomer = async () => {
-    if (!deleteConfirm) return;
+    if (!deleteConfirm || !profile?.id) return;
     setLoading(true);
     try {
-      const { error } = await supabase.from('customers').delete().eq('id', deleteConfirm.id);
+      const { error } = await supabase
+        .from('customers')
+        .delete()
+        .eq('id', deleteConfirm.id)
+        .eq('user_id', profile.id);
       if (error) throw error;
       
       toast.success(i18n.language === 'az' ? 'Müştəri uğurla silindi' : 'Клиент успешно удален');

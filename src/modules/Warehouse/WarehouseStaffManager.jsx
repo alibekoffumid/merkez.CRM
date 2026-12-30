@@ -233,13 +233,14 @@ const WarehouseStaffManager = () => {
           const totalAmount = staff.salary_amount * intervalsToAccrue;
           
           // 1. Insert transaction
-          await supabase.from('staff_transactions').insert([{
+          const { error: txErr } = await supabase.from('staff_transactions').insert([{
             staff_id: staff.id,
             user_id: profile.id,
             type: 'salary',
             amount: totalAmount,
             description: `Avtomatik maaş (${intervalsToAccrue} ${staff.salary_type})`
           }]);
+          if (txErr) throw txErr;
           
           // 2. Update last accrual date (pushing it forward by exactly the intervals to not lose remainder days)
           let newDate = new Date(lastAccrual);
@@ -247,7 +248,11 @@ const WarehouseStaffManager = () => {
           if (staff.salary_type === 'weekly') newDate.setDate(newDate.getDate() + (intervalsToAccrue * 7));
           if (staff.salary_type === 'monthly') newDate.setDate(newDate.getDate() + (intervalsToAccrue * 30));
           
-          await supabase.from('staff').update({ last_accrual_date: newDate.toISOString() }).eq('id', staff.id);
+          const { error: updErr } = await supabase
+            .from('staff')
+            .update({ last_accrual_date: newDate.toISOString() })
+            .eq('id', staff.id);
+          if (updErr) throw updErr;
           
         } catch (e) {
           console.error('Error auto accruing salary for staff', staff.id, e);

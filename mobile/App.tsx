@@ -69,6 +69,9 @@ function MainApp() {
   }, []);
 
   const handleTabPress = (tab: Tab) => {
+    if (tab === 'settings' && currentStaff !== 'owner' && !permissions.canManageSettings) {
+      return;
+    }
     setLoadedTabs((prev) => {
       if (prev.has(tab)) return prev;
       const next = new Set(prev);
@@ -86,8 +89,10 @@ function MainApp() {
       handleTabPress('pos');
     } else if (currentStaff !== 'owner' && !permissions.canViewReports && currentTab === 'reports') {
       handleTabPress('warehouse');
+    } else if (currentStaff !== 'owner' && !permissions.canManageSettings && currentTab === 'settings') {
+      handleTabPress('warehouse');
     }
-  }, [permissions.isMaster, permissions.canViewHistory, permissions.canViewReports, currentStaff, currentTab]);
+  }, [permissions.isMaster, permissions.canViewHistory, permissions.canViewReports, permissions.canManageSettings, currentStaff, currentTab]);
 
   // Global POS Cart
   const [cart, setCart] = useState<POSCartItem[]>([]);
@@ -270,7 +275,7 @@ function MainApp() {
           </View>
         )}
 
-        {loadedTabs.has('settings') && (
+        {(currentStaff === 'owner' || permissions.canManageSettings) && loadedTabs.has('settings') && (
           <View style={[styles.screenTab, currentTab !== 'settings' && styles.screenHidden]}>
             <SettingsScreen
               onBack={() => handleTabPress('warehouse')}

@@ -167,7 +167,8 @@ const WarehouseAppContent = () => {
           .from('products')
           .select('stock_quantity, critical_stock')
           .eq('user_id', profile.id)
-          .eq('is_deleted', false);
+          .eq('is_deleted', false)
+          .lt('stock_quantity', 50);
 
         const lowProducts = (productsData || []).filter(
           p => parseFloat(p.stock_quantity || 0) < parseFloat(p.critical_stock || 15)

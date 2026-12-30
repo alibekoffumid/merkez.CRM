@@ -205,18 +205,22 @@ export const ReportsScreen: React.FC<{ isActive?: boolean }> = ({ isActive = tru
       }
       setProducts(allProducts);
 
-      // 2. Fetch Stock Dispatches with full pagination & deterministic ordering
+      // 2. Fetch Stock Dispatches with full pagination & deterministic ordering (bounded to last 365 days)
       let allDisps: DispatchItem[] = [];
       let dFrom = 0;
       const dStep = 1000;
       let dHasMore = true;
       let dispCols = 'id, product_id, quantity, reason, notes, issued_at, created_at, total_amount, is_deleted, is_hidden, status';
+      const boundDate = new Date();
+      boundDate.setDate(boundDate.getDate() - 365);
+      const boundIso = boundDate.toISOString();
 
       while (dHasMore) {
         let dispQuery = supabase
           .from('stock_dispatches')
           .select(dispCols)
           .eq('user_id', userId)
+          .gte('created_at', boundIso)
           .order('created_at', { ascending: false })
           .order('id', { ascending: true })
           .range(dFrom, dFrom + dStep - 1);
@@ -232,6 +236,7 @@ export const ReportsScreen: React.FC<{ isActive?: boolean }> = ({ isActive = tru
             .from('stock_dispatches')
             .select(dispCols)
             .eq('user_id', userId)
+            .gte('created_at', boundIso)
             .order('created_at', { ascending: false })
             .order('id', { ascending: true })
             .range(dFrom, dFrom + dStep - 1);
@@ -293,11 +298,15 @@ export const ReportsScreen: React.FC<{ isActive?: boolean }> = ({ isActive = tru
         startDay.setHours(0, 0, 0, 0);
         const endDay = new Date();
         endDay.setHours(23, 59, 59, 999);
-        const { data: expData } = await supabase
+        let expQuery = supabase
           .from('business_expenses')
           .select('amount, category, description, expense_date, created_at')
           .eq('user_id', userId)
           .or(`expense_date.eq.${todayStr},and(created_at.gte.${startDay.toISOString()},created_at.lte.${endDay.toISOString()})`);
+        if (targetWId && targetWId !== 'ALL') {
+          expQuery = expQuery.eq('warehouse_id', targetWId);
+        }
+        const { data: expData } = await expQuery;
 
         let cashExpSum = 0;
         (expData || []).forEach((exp: any) => {

@@ -10,6 +10,7 @@ import DatePicker from '../../components/Common/DatePicker';
 import { formatCategoriesHierarchically } from './categoryUtils';
 import CameraScannerModal from '../../components/Common/CameraScannerModal';
 import { dedupeRowsById } from '../../services/warehouseLocalBackup';
+import { adjustProductStockAtomic } from '../../services/stockService';
 
 const getTodayLocalDate = () => {
   const now = new Date();
@@ -392,37 +393,64 @@ const ReceiveStockModal = ({
 
         if (receiptError) throw receiptError;
 
-        // 2. Update the stock quantity
-        const { data: currentItemData } = await supabase
-          .from(targetTable)
-          .select('stock_quantity, quantity, purchase_price, cost_price')
-          .eq('id', item.product_id)
-          .single();
+        // 2. Update the stock quantity atomically for products
+        const qtyDelta = parseFloat(item.quantity);
+        if (targetTable === 'products') {
+          const { data: beforeData } = await supabase
+            .from('products')
+            .select('stock_quantity, purchase_price')
+            .eq('id', item.product_id)
+            .single();
 
-        const currentQtyField = type === 'product' ? 'stock_quantity' : 'quantity';
-        const currentQty = (currentItemData?.[currentQtyField] || 0);
-        const newQuantity = currentQty + parseFloat(item.quantity);
+          const { error: atomicErr } = await adjustProductStockAtomic(supabase, item.product_id, qtyDelta);
+          if (atomicErr) throw atomicErr;
 
-        const updatePayload = {
-            [currentQtyField]: newQuantity
-        };
-
-        if (item.unit_price) {
-          const currentPriceField = type === 'product' ? 'purchase_price' : 'cost_price';
-          const currentCost = (currentItemData?.[currentPriceField] || 0);
-          let newCost = parseFloat(item.unit_price);
-          if (currentQty > 0 && currentCost > 0) {
-            newCost = ((currentQty * currentCost) + (parseFloat(item.quantity) * parseFloat(item.unit_price))) / newQuantity;
+          if (item.unit_price) {
+            const currentQty = Number(beforeData?.stock_quantity || 0);
+            const currentCost = Number(beforeData?.purchase_price || 0);
+            const newQuantity = currentQty + qtyDelta;
+            let newCost = parseFloat(item.unit_price);
+            if (currentQty > 0 && currentCost > 0 && newQuantity > 0) {
+              newCost = ((currentQty * currentCost) + (qtyDelta * parseFloat(item.unit_price))) / newQuantity;
+            }
+            const { error: costErr } = await supabase
+              .from('products')
+              .update({ purchase_price: parseFloat(newCost.toFixed(2)) })
+              .eq('id', item.product_id);
+            if (costErr) throw costErr;
           }
-          updatePayload[currentPriceField] = parseFloat(newCost.toFixed(2));
+        } else {
+          const { data: currentItemData } = await supabase
+            .from(targetTable)
+            .select('stock_quantity, quantity, purchase_price, cost_price')
+            .eq('id', item.product_id)
+            .single();
+
+          const currentQtyField = type === 'product' ? 'stock_quantity' : 'quantity';
+          const currentQty = (currentItemData?.[currentQtyField] || 0);
+          const newQuantity = currentQty + qtyDelta;
+
+          const updatePayload = {
+              [currentQtyField]: newQuantity
+          };
+
+          if (item.unit_price) {
+            const currentPriceField = type === 'product' ? 'purchase_price' : 'cost_price';
+            const currentCost = (currentItemData?.[currentPriceField] || 0);
+            let newCost = parseFloat(item.unit_price);
+            if (currentQty > 0 && currentCost > 0) {
+              newCost = ((currentQty * currentCost) + (qtyDelta * parseFloat(item.unit_price))) / newQuantity;
+            }
+            updatePayload[currentPriceField] = parseFloat(newCost.toFixed(2));
+          }
+
+          const { error: updateError } = await supabase
+            .from(targetTable)
+            .update(updatePayload)
+            .eq('id', item.product_id);
+
+          if (updateError) throw updateError;
         }
-
-        const { error: updateError } = await supabase
-          .from(targetTable)
-          .update(updatePayload)
-          .eq('id', item.product_id);
-
-        if (updateError) throw updateError;
       }
 
       toast.success(t('warehouse.stockReceivedSuccess') || 'Приемка успешно завершена');

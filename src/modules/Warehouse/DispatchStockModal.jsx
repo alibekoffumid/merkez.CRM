@@ -9,6 +9,7 @@ import Dropdown from '../../components/Common/Dropdown';
 import DatePicker from '../../components/Common/DatePicker';
 import { formatCategoriesHierarchically } from './categoryUtils';
 import { dedupeRowsById } from '../../services/warehouseLocalBackup';
+import { adjustProductStockAtomic } from '../../services/stockService';
 
 const getTodayLocalDate = () => {
   const now = new Date();
@@ -310,21 +311,30 @@ const DispatchStockModal = ({
 
         if (dispatchError) throw dispatchError;
 
-        // 2. Update quantity
-        const { data: currentData } = await supabase
-          .from(targetTable)
-          .select(qtyField)
-          .eq('id', item.product_id)
-          .single();
-        
-        const newQty = (currentData?.[qtyField] || 0) - parseFloat(item.quantity);
+        // 2. Update quantity atomically for products
+        if (targetTable === 'products') {
+          const { error: updateError } = await adjustProductStockAtomic(
+            supabase,
+            item.product_id,
+            -parseFloat(item.quantity)
+          );
+          if (updateError) throw updateError;
+        } else {
+          const { data: currentData } = await supabase
+            .from(targetTable)
+            .select(qtyField)
+            .eq('id', item.product_id)
+            .single();
+          
+          const newQty = (currentData?.[qtyField] || 0) - parseFloat(item.quantity);
 
-        const { error: updateError } = await supabase
-          .from(targetTable)
-          .update({ [qtyField]: newQty })
-          .eq('id', item.product_id);
+          const { error: updateError } = await supabase
+            .from(targetTable)
+            .update({ [qtyField]: newQty })
+            .eq('id', item.product_id);
 
-        if (updateError) throw updateError;
+          if (updateError) throw updateError;
+        }
       }
 
       toast.success(t('warehouse.stockDispatchedSuccess') || 'Списание успешно завершено');

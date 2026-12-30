@@ -18,6 +18,7 @@ import {
   resolveWarehouseAutoSend,
 } from '../../services/printJobService';
 import { dedupeRowsById } from '../../services/warehouseLocalBackup';
+import { adjustProductStockAtomic } from '../../services/stockService';
 import { BANK_RATES, BANK_LIST, MARKUP_RATES, getMergedBankList } from './paymentCalculators';
 
 const getTodayLocalDate = () => {
@@ -410,11 +411,13 @@ const SellProductModal = ({
     const { data: custData } = await supabase
       .from('customers')
       .select('id, name, phone, debt_balance')
+      .eq('user_id', profile.id)
       .order('name');
       
     const { data: staffData } = await supabase
       .from('staff')
       .select('id, name')
+      .eq('user_id', profile.id)
       .order('name');
 
     let combined = custData ? [...custData] : [];
@@ -440,15 +443,18 @@ const SellProductModal = ({
   };
 
   const fetchStaffAndMasters = async () => {
+    if (!profile?.id) return;
     try {
       const { data: staffData } = await supabase
         .from('staff')
         .select('id, name, role')
+        .eq('user_id', profile.id)
         .order('name');
 
       const { data: mastersData } = await supabase
         .from('warehouse_masters')
         .select('id, name')
+        .eq('user_id', profile.id)
         .order('name');
 
       const list = [];
@@ -1057,7 +1063,9 @@ const SellProductModal = ({
             .select('id')
             .maybeSingle();
 
-          if (!saleErr && saleRec?.id) {
+          if (saleErr) {
+            console.warn('retail_sales insert error:', saleErr);
+          } else if (saleRec?.id) {
             createdSaleId = saleRec.id;
             const saleItems = cart.map((it, idx) => {
               const itPrice = Number(it.price) || 0;
@@ -1076,7 +1084,10 @@ const SellProductModal = ({
                 created_at: new Date().toISOString(),
               };
             });
-            await supabase.from('retail_sale_items').insert(saleItems);
+            const { error: saleItemsErr } = await supabase.from('retail_sale_items').insert(saleItems);
+            if (saleItemsErr) {
+              console.warn('retail_sale_items insert error:', saleItemsErr);
+            }
           }
         }
       } catch (e) {
@@ -1200,11 +1211,12 @@ const SellProductModal = ({
 
         if (dispatchError) throw dispatchError;
 
-        // Update product stock quantity
-        const { error: updateError } = await supabase
-          .from('products')
-          .update({ stock_quantity: Number(item.currentStock || 0) - item.quantity })
-          .eq('id', item.product_id);
+        // Update product stock quantity atomically
+        const { error: updateError } = await adjustProductStockAtomic(
+          supabase,
+          item.product_id,
+          -Number(item.quantity || 0)
+        );
 
         if (updateError) throw updateError;
       }

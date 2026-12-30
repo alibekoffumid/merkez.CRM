@@ -5,6 +5,7 @@ import {
   EscPosBuilder,
   receiptService,
   uint8ToBase64,
+  utf8ToBase64,
   cleanAzeriText,
 } from './receiptService';
 import {
@@ -1449,12 +1450,16 @@ export async function printDailyZReportThermal80mm(
 
   // RawBT fallback via HTML
   const html = generateDailyZReportHtml(data, businessInfo, 'thermal', options);
-  const rawbtB64 = uint8ToBase64(
-    new Uint8Array(
-      Array.from(unescape(encodeURIComponent(html))).map((ch) => ch.charCodeAt(0))
-    )
-  );
+  const rawbtB64 = utf8ToBase64(html);
   const rawbtUrl = `rawbt:data:text/html;base64,${rawbtB64}`;
-  await Linking.openURL(rawbtUrl);
-  return true;
+  try {
+    const supported = await Linking.canOpenURL(rawbtUrl);
+    if (!supported) {
+      throw new Error('RawBT tətbiqi quraşdırılmayıb və ya açıla bilmədi');
+    }
+    await Linking.openURL(rawbtUrl);
+    return true;
+  } catch (linkErr: any) {
+    throw new Error(linkErr?.message || 'RawBT tətbiqi açıla bilmədi');
+  }
 }

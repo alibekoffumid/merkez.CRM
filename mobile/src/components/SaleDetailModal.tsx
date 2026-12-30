@@ -490,11 +490,32 @@ export const SaleDetailModal: React.FC<SaleDetailModalProps> = ({
         total: saleInfo.totalAmount,
         paymentMethod: saleInfo.paymentMethod || 'Nağd',
         notes: saleInfo.cleanNote || `POS Satış #${activeSale.id.slice(0, 8).toUpperCase()}`,
+        creditDetails: saleInfo.months ? {
+          bank: saleInfo.bank || 'Birkart',
+          months: saleInfo.months,
+          monthlyPayment: saleInfo.totalAmount / (saleInfo.months || 1),
+          contractTotal: saleInfo.totalAmount,
+        } : undefined,
+        splitDetails: saleInfo.splitDetails?.hasSplit ? {
+          cash: saleInfo.splitDetails.cash,
+          card: saleInfo.splitDetails.cardTransfer,
+          terminal: saleInfo.splitDetails.terminal,
+          credit: saleInfo.splitDetails.credit,
+          creditBank: saleInfo.bank || undefined,
+          creditMonths: saleInfo.months || undefined,
+        } : undefined,
+        birmarketDetails: saleInfo.birmarketCategory ? {
+          category: saleInfo.birmarketCategory === 'Aksesuarlar' ? 'Aksesuarlar' : 'Alətlər',
+          grossAmount: saleInfo.kassaAmount ?? saleInfo.totalAmount,
+          pureProfit: saleInfo.profit ?? 0,
+          noCommission: /komissiyas[ıi]z/i.test(saleInfo.rawNotes || ''),
+        } : undefined,
         depositDetails: saleInfo.advanceAmount ? {
           advanceAmount: saleInfo.advanceAmount,
           advanceRecipient: saleInfo.advanceRecipient || undefined,
           remainingBalance: Math.max(0, saleInfo.totalAmount - saleInfo.advanceAmount)
         } : undefined,
+        salesChannel: saleInfo.channel || undefined,
         clientName: saleInfo.customerName || undefined,
         clientPhone: saleInfo.customerPhone || undefined,
       };

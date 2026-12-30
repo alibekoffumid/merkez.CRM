@@ -5,6 +5,7 @@ import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { useUser } from '../../core/UserContext';
 import Dropdown from '../../components/Common/Dropdown';
+import { adjustProductStockAtomic } from '../../services/stockService';
 
 const TransferStockModal = ({ isOpen, onClose, products, warehouses, onStockTransferred, type = 'product' }) => {
   const { t } = useTranslation();
@@ -192,14 +193,19 @@ const TransferStockModal = ({ isOpen, onClose, products, warehouses, onStockTran
 
         if (sourceFetchError) throw sourceFetchError;
 
-        const currentSourceStock = parseFloat(sourceItem?.[quantityField] || 0);
-        
-        const { error: decreaseError } = await supabase
-          .from(table)
-          .update({ [quantityField]: currentSourceStock - parseFloat(item.quantity) })
-          .eq('id', item.item_id);
+        const transferQty = parseFloat(item.quantity);
+        if (table === 'products') {
+          const { error: decreaseError } = await adjustProductStockAtomic(supabase, item.item_id, -transferQty);
+          if (decreaseError) throw decreaseError;
+        } else {
+          const currentSourceStock = parseFloat(sourceItem?.[quantityField] || 0);
+          const { error: decreaseError } = await supabase
+            .from(table)
+            .update({ [quantityField]: currentSourceStock - transferQty })
+            .eq('id', item.item_id);
 
-        if (decreaseError) throw decreaseError;
+          if (decreaseError) throw decreaseError;
+        }
 
         // Increase or Create stock in destination warehouse
         // Match by name AND barcode for better accuracy
@@ -218,12 +224,17 @@ const TransferStockModal = ({ isOpen, onClose, products, warehouses, onStockTran
 
         if (existingProduct) {
           // Update existing
-          const { error: updateDestError } = await supabase
-            .from(table)
-            .update({ [quantityField]: parseFloat(existingProduct[quantityField] || 0) + parseFloat(item.quantity) })
-            .eq('id', existingProduct.id);
-          
-          if (updateDestError) throw updateDestError;
+          if (table === 'products') {
+            const { error: updateDestError } = await adjustProductStockAtomic(supabase, existingProduct.id, transferQty);
+            if (updateDestError) throw updateDestError;
+          } else {
+            const { error: updateDestError } = await supabase
+              .from(table)
+              .update({ [quantityField]: parseFloat(existingProduct[quantityField] || 0) + transferQty })
+              .eq('id', existingProduct.id);
+            
+            if (updateDestError) throw updateDestError;
+          }
         } else {
           // Create new record in destination warehouse
           const { id, created_at, warehouse_id, ...productData } = sourceItem;

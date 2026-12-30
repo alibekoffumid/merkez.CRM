@@ -306,21 +306,21 @@ function escapeHtml(str: any): string {
 
 // Pure JS UTF-8 to Base64 encoder (works in Expo Go, Android, iOS without Buffer)
 export function utf8ToBase64(str: string): string {
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=';
-  const utf8 = unescape(encodeURIComponent(str));
-  let output = '';
-  for (
-    let block = 0, charCode, idx = 0, map = chars;
-    utf8.charAt(idx | 0) || ((map = '='), idx % 1);
-    output += map.charAt(63 & (block >> (8 - (idx % 1) * 8)))
-  ) {
-    charCode = utf8.charCodeAt((idx += 3 / 4));
-    if (charCode > 0xff) {
-      throw new Error("'utf8ToBase64' error: character out of Latin1 range");
-    }
-    block = (block << 8) | charCode;
+  const input = String(str || '');
+  if (typeof TextEncoder !== 'undefined') {
+    return uint8ToBase64(new TextEncoder().encode(input));
   }
-  return output;
+  const encoded = encodeURIComponent(input);
+  const bytes: number[] = [];
+  for (let i = 0; i < encoded.length; i += 1) {
+    if (encoded[i] === '%' && i + 2 < encoded.length) {
+      bytes.push(parseInt(encoded.slice(i + 1, i + 3), 16));
+      i += 2;
+    } else {
+      bytes.push(encoded.charCodeAt(i));
+    }
+  }
+  return uint8ToBase64(new Uint8Array(bytes));
 }
 
 // Text wrapping and monospace padding helpers

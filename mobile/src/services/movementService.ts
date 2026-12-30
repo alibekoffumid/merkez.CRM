@@ -87,40 +87,62 @@ export const movementService = {
         throw new Error(receiptErr.message || 'Mədaxil qeydi yazıla bilmədi');
       }
 
-      // 2. Increment stock quantity in products
-      const { data: prod } = await supabase
-        .from('products')
-        .select('stock_quantity, purchase_price')
-        .eq('id', item.productId)
-        .eq('user_id', userId)
-        .single();
+      // 2. Increment stock quantity atomically in products
+      const { error: rpcErr } = await supabase.rpc('adjust_product_stock', {
+        p_product_id: item.productId,
+        p_delta: Number(item.quantity),
+      });
 
-      if (prod) {
-        const curQty = Number(prod.stock_quantity || 0);
-        const newQty = curQty + item.quantity;
-        const updatePayload: any = {
-          stock_quantity: newQty,
-          updated_at: new Date().toISOString(),
-        };
+      const isMissingRpc = rpcErr && (
+        String(rpcErr.code || '') === '42883' ||
+        String(rpcErr.code || '') === 'PGRST202' ||
+        (rpcErr as any).status === 404 ||
+        String(rpcErr.message || '').toLowerCase().includes('could not find the function') ||
+        String(rpcErr.message || '').toLowerCase().includes('does not exist')
+      );
 
-        if (item.unitPrice && item.unitPrice > 0) {
-          const curCost = Number(prod.purchase_price || 0);
-          if (curQty > 0 && curCost > 0) {
-            updatePayload.purchase_price = parseFloat(
-              (((curQty * curCost) + (item.quantity * item.unitPrice)) / newQty).toFixed(2)
-            );
-          } else {
-            updatePayload.purchase_price = item.unitPrice;
-          }
-        }
+      if (rpcErr && !isMissingRpc) {
+        throw new Error(rpcErr.message || 'Məhsul qalığı yenilənə bilmədi');
+      }
 
-        const { error: prodUpdErr } = await supabase
+      if (isMissingRpc || (item.unitPrice && item.unitPrice > 0)) {
+        const { data: prod } = await supabase
           .from('products')
-          .update(updatePayload)
+          .select('stock_quantity, purchase_price')
           .eq('id', item.productId)
-          .eq('user_id', userId);
-        if (prodUpdErr) {
-          throw new Error(prodUpdErr.message || 'Məhsul qalığı yenilənə bilmədi');
+          .eq('user_id', userId)
+          .single();
+
+        if (prod) {
+          const curQtyAfterRpc = Number(prod.stock_quantity || 0);
+          const updatePayload: any = {
+            updated_at: new Date().toISOString(),
+          };
+          if (isMissingRpc) {
+            updatePayload.stock_quantity = curQtyAfterRpc + item.quantity;
+          }
+
+          if (item.unitPrice && item.unitPrice > 0) {
+            const curQtyBefore = isMissingRpc ? curQtyAfterRpc : Math.max(0, curQtyAfterRpc - item.quantity);
+            const newQty = curQtyBefore + item.quantity;
+            const curCost = Number(prod.purchase_price || 0);
+            if (curQtyBefore > 0 && curCost > 0 && newQty > 0) {
+              updatePayload.purchase_price = parseFloat(
+                (((curQtyBefore * curCost) + (item.quantity * item.unitPrice)) / newQty).toFixed(2)
+              );
+            } else {
+              updatePayload.purchase_price = item.unitPrice;
+            }
+          }
+
+          const { error: prodUpdErr } = await supabase
+            .from('products')
+            .update(updatePayload)
+            .eq('id', item.productId)
+            .eq('user_id', userId);
+          if (prodUpdErr) {
+            throw new Error(prodUpdErr.message || 'Məhsul qalığı yenilənə bilmədi');
+          }
         }
       }
     }
@@ -176,27 +198,45 @@ export const movementService = {
         }
       }
 
-      // 2. Decrement stock
-      const { data: prod } = await supabase
-        .from('products')
-        .select('stock_quantity')
-        .eq('id', item.productId)
-        .eq('user_id', userId)
-        .single();
+      // 2. Decrement stock atomically
+      const { error: rpcErr } = await supabase.rpc('adjust_product_stock', {
+        p_product_id: item.productId,
+        p_delta: -Number(item.quantity),
+      });
 
-      if (prod) {
-        const curQty = Number(prod.stock_quantity || 0);
-        const newQty = Math.max(0, curQty - item.quantity);
-        const { error: prodUpdErr } = await supabase
+      if (rpcErr) {
+        const isMissingRpc =
+          String(rpcErr.code || '') === '42883' ||
+          String(rpcErr.code || '') === 'PGRST202' ||
+          (rpcErr as any).status === 404 ||
+          String(rpcErr.message || '').toLowerCase().includes('could not find the function') ||
+          String(rpcErr.message || '').toLowerCase().includes('does not exist');
+
+        if (!isMissingRpc) {
+          throw new Error(rpcErr.message || 'Anbar qalığı yenilənə bilmədi');
+        }
+
+        const { data: prod } = await supabase
           .from('products')
-          .update({
-            stock_quantity: newQty,
-            updated_at: new Date().toISOString(),
-          })
+          .select('stock_quantity')
           .eq('id', item.productId)
-          .eq('user_id', userId);
-        if (prodUpdErr) {
-          throw new Error(prodUpdErr.message || 'Anbar qalığı yenilənə bilmədi');
+          .eq('user_id', userId)
+          .single();
+
+        if (prod) {
+          const curQty = Number(prod.stock_quantity || 0);
+          const newQty = Math.max(0, curQty - item.quantity);
+          const { error: prodUpdErr } = await supabase
+            .from('products')
+            .update({
+              stock_quantity: newQty,
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', item.productId)
+            .eq('user_id', userId);
+          if (prodUpdErr) {
+            throw new Error(prodUpdErr.message || 'Anbar qalığı yenilənə bilmədi');
+          }
         }
       }
     }

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Package, Search, Plus, Filter, AlertTriangle, CheckCircle2, FolderTree, Folder, FolderOpen, MoreVertical, Loader2, Pencil, Trash2, Image as ImageIcon, Truck, Upload, CheckSquare, Square, CornerDownRight, Settings, ChevronRight, ChevronDown, ChevronUp, ArrowRightLeft, Minus, Menu, X, HelpCircle, DollarSign, TrendingUp, Printer, Camera, Sparkles, ChevronLeft, ChevronsLeft, ChevronsRight, Percent, Tag, Type, Eye, RotateCw, Receipt, User, RotateCcw, ArrowLeftRight, Wallet, KeyRound, Send, Calculator, GripVertical, Download, HardDrive, FileText } from 'lucide-react';
 import { supabase } from '../../supabaseClient';
 import { requestPersistentStorage, saveScopeSnapshot, loadScopeSnapshot, exportFullBackupFile, dedupeRowsById } from '../../services/warehouseLocalBackup';
+import { adjustProductStockAtomic } from '../../services/stockService';
 import ProductStickerTemplate from './ProductStickerTemplate';
 import AddProductModal from './AddProductModal';
 import AddCategoryModal from './AddCategoryModal';
@@ -1123,19 +1124,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
         const qtyToAdd = parseFloat(target.quantity || 0);
 
         if (target.product_id && qtyToAdd > 0) {
-          const { data: prodData } = await supabase
-            .from('products')
-            .select('stock_quantity')
-            .eq('id', target.product_id)
-            .single();
-
-          const currentQty = prodData ? Number(prodData.stock_quantity || 0) : Number((products || []).find(p => p.id === target.product_id)?.stock_quantity || 0);
-          const newQty = currentQty + qtyToAdd;
-
-          await supabase
-            .from('products')
-            .update({ stock_quantity: newQty })
-            .eq('id', target.product_id);
+          await adjustProductStockAtomic(supabase, target.product_id, qtyToAdd);
         } else if (target.ingredient_id && qtyToAdd > 0) {
           const { data: ingData } = await supabase
             .from('ingredients')
@@ -1761,6 +1750,9 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
       const dispatchProductCols = canSeeCostAndFactoryPrices
         ? 'id, name, barcode, category_id, price, purchase_price, unit, stock_quantity'
         : 'id, name, barcode, category_id, price, unit, stock_quantity';
+      const dispatchCutoffDate = new Date();
+      dispatchCutoffDate.setDate(dispatchCutoffDate.getDate() - 180);
+      const dispatchCutoffIso = dispatchCutoffDate.toISOString();
 
       while (dHasMore) {
         const { data: chunk, error: chunkErr } = await supabase
@@ -1768,6 +1760,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
           .select(`*, products(${dispatchProductCols})`)
           .eq('user_id', pId)
           .eq('warehouse_id', wId)
+          .gte('created_at', dispatchCutoffIso)
           .order('created_at', { ascending: false })
           .order('id', { ascending: true })
           .range(dFrom, dFrom + dStep - 1);
@@ -1797,6 +1790,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
             .select('*')
             .eq('user_id', pId)
             .eq('warehouse_id', wId)
+            .gte('created_at', dispatchCutoffIso)
             .order('created_at', { ascending: false })
             .order('id', { ascending: true })
             .range(rFrom, rFrom + dStep - 1);
@@ -2044,7 +2038,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
         if (error && !canSeeCostAndFactoryPrices) {
           const fallbackRes = await supabase
             .from('products')
-            .select('*, categories(name)')
+            .select('id, user_id, warehouse_id, category_id, name, barcode, price, stock_quantity, unit, image_url, description, is_deleted, created_at, categories(name)')
             .eq('is_deleted', false)
             .eq('user_id', pId)
             .eq('warehouse_id', wId)

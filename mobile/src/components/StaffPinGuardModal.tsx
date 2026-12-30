@@ -48,7 +48,8 @@ export const StaffPinGuardModal: React.FC<StaffPinGuardModalProps> = ({
   onClose,
   onOpenSettings,
 }) => {
-  const { profile, staffList, selectStaff, loginByPin, logout, currentStaff } = useAuth();
+  const { profile, staffList, selectStaff, loginByPin, logout, currentStaff, permissions } = useAuth();
+  const canOpenSettings = currentStaff === 'owner' || !!permissions?.canManageSettings;
   const [selectedStaff, setSelectedStaff] = useState<StaffMember | 'owner' | null>(null);
   const [showList, setShowList] = useState(false);
   const [disambiguateMatches, setDisambiguateMatches] = useState<Array<StaffMember | 'owner'> | null>(null);
@@ -321,16 +322,18 @@ export const StaffPinGuardModal: React.FC<StaffPinGuardModalProps> = ({
               </View>
 
               <View style={styles.headerRightActions}>
-                <TouchableOpacity
-                  style={styles.headerActionBtn}
-                  onPress={() => {
-                    if (onOpenSettings) onOpenSettings();
-                  }}
-                  activeOpacity={0.7}
-                  accessibilityLabel="Tənzimləmələr"
-                >
-                  <Settings size={19} color="#374151" />
-                </TouchableOpacity>
+                {canOpenSettings && (
+                  <TouchableOpacity
+                    style={styles.headerActionBtn}
+                    onPress={() => {
+                      if (onOpenSettings) onOpenSettings();
+                    }}
+                    activeOpacity={0.7}
+                    accessibilityLabel="Tənzimləmələr"
+                  >
+                    <Settings size={19} color="#374151" />
+                  </TouchableOpacity>
+                )}
 
                 <TouchableOpacity
                   style={[styles.headerActionBtn, styles.headerLogoutBtn]}
@@ -707,16 +710,18 @@ export const StaffPinGuardModal: React.FC<StaffPinGuardModalProps> = ({
                   </View>
 
                   <View style={styles.headerRightActions}>
-                    <TouchableOpacity
-                      style={styles.headerActionBtn}
-                      onPress={() => {
-                        if (onOpenSettings) onOpenSettings();
-                      }}
-                      activeOpacity={0.7}
-                      accessibilityLabel="Tənzimləmələr"
-                    >
-                      <Settings size={19} color="#374151" />
-                    </TouchableOpacity>
+                    {canOpenSettings && (
+                      <TouchableOpacity
+                        style={styles.headerActionBtn}
+                        onPress={() => {
+                          if (onOpenSettings) onOpenSettings();
+                        }}
+                        activeOpacity={0.7}
+                        accessibilityLabel="Tənzimləmələr"
+                      >
+                        <Settings size={19} color="#374151" />
+                      </TouchableOpacity>
+                    )}
 
                     <TouchableOpacity
                       style={[styles.headerActionBtn, styles.headerLogoutBtn]}
