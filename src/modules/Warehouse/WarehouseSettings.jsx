@@ -363,25 +363,33 @@ const WarehouseSettings = ({ onOpenImport }) => {
   };
 
   const updateWarehouse = async (id, updates) => {
+    const { auto_send_order, ...dbUpdates } = updates || {};
     try {
-      if (updates.auto_send_order !== undefined) {
-        localStorage.setItem(`merkez_auto_send_order_${id}`, String(updates.auto_send_order));
+      if (auto_send_order !== undefined) {
+        localStorage.setItem(`merkez_auto_send_order_${id}`, String(auto_send_order));
       }
     } catch (e) {}
-    const { error } = await supabase.from('warehouses').update(updates).eq('id', id);
 
-    // If auto_send_order changed, always persist it in Supabase profiles.role_permissions.__warehouse_auto_send
-    // so every terminal and phone sees the setting immediately even without warehouses.auto_send_order column.
-    let syncedToProfile = false;
-    if (updates.auto_send_order !== undefined && profile?.id) {
-      syncedToProfile = await persistWarehouseAutoSendToProfile(profile.id, id, updates.auto_send_order !== false);
-      if (syncedToProfile && refreshProfile) {
-        await refreshProfile();
+    let dbError = null;
+    if (Object.keys(dbUpdates).length > 0) {
+      const { error } = await supabase.from('warehouses').update(dbUpdates).eq('id', id);
+      if (error) dbError = error;
+    }
+
+    if (auto_send_order !== undefined) {
+      // Best-effort column update (ignored if column doesn't exist), plus reliable profile sync
+      await supabase.from('warehouses').update({ auto_send_order }).eq('id', id).then(() => {}, () => {});
+      if (profile?.id) {
+        const syncedToProfile = await persistWarehouseAutoSendToProfile(profile.id, id, auto_send_order !== false);
+        if (syncedToProfile && refreshProfile) {
+          await refreshProfile();
+        }
       }
     }
 
-    if (error && !syncedToProfile) {
-      console.warn('Could not update warehouse in Supabase, keeping local state:', error);
+    if (dbError) {
+      toast.error(dbError.message || 'Не удалось обновить филиал');
+      return;
     }
     setWarehouses(warehouses.map(w => w.id === id ? { ...w, ...updates } : w));
     setEditingWarehouseId(null);
