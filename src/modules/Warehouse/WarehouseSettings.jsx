@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Save, Settings2, DollarSign, Scale, BellRing, Barcode, Plus, Trash2, Pencil, Check, X, Shield, Lock, KeyRound, Eye, EyeOff, Upload, FileSpreadsheet, Send, Printer, HardDrive, Download, RefreshCw } from 'lucide-react';
+import { Save, Settings2, DollarSign, Scale, BellRing, Barcode, Plus, Trash2, Pencil, Check, X, Shield, Lock, KeyRound, Eye, EyeOff, Upload, FileSpreadsheet, Send, Printer, HardDrive, Download, RefreshCw, Copy } from 'lucide-react';
 import Dropdown from '../../components/Common/Dropdown';
 import { toast } from 'react-hot-toast';
 import { supabase } from '../../supabaseClient';
@@ -48,6 +48,10 @@ const WarehouseSettings = ({ onOpenImport }) => {
   const [showAddWarehouse, setShowAddWarehouse] = useState(false);
   const [newWarehouse, setNewWarehouse] = useState({ name: '', address: '' });
   const [editingWarehouseId, setEditingWarehouseId] = useState(null);
+  const [copyingWarehouseId, setCopyingWarehouseId] = useState(null);
+  const [copySourceWarehouseId, setCopySourceWarehouseId] = useState('');
+  const [copyQuantity, setCopyQuantity] = useState('10000');
+  const [copyProgress, setCopyProgress] = useState(null); // null | { done, total }
   const [showAddCustomUnit, setShowAddCustomUnit] = useState(false);
   const [customUnitName, setCustomUnitName] = useState('');
   const [defaultStickerSize, setDefaultStickerSize] = useState(() => {
@@ -394,6 +398,115 @@ const WarehouseSettings = ({ onOpenImport }) => {
     setWarehouses(warehouses.map(w => w.id === id ? { ...w, ...updates } : w));
     setEditingWarehouseId(null);
     toast.success(t('common.success'));
+  };
+
+  const handleCopyProductsToWarehouse = async (targetWhId) => {
+    if (!copySourceWarehouseId || copySourceWarehouseId === targetWhId) {
+      toast.error(i18n.language === 'az' ? 'Mənbə filialı seçin' : 'Выберите исходный филиал');
+      return;
+    }
+    const qty = Math.max(0, Number(copyQuantity) || 0);
+    setCopyProgress({ done: 0, total: 0 });
+    try {
+      // 1. Fetch all active products from source warehouse (paginated)
+      const sourceProducts = [];
+      let from = 0;
+      const step = 1000;
+      while (true) {
+        const { data, error } = await supabase
+          .from('products')
+          .select('*')
+          .eq('user_id', profile.id)
+          .eq('warehouse_id', copySourceWarehouseId)
+          .eq('is_deleted', false)
+          .range(from, from + step - 1);
+        if (error) throw error;
+        if (data && data.length > 0) {
+          sourceProducts.push(...data);
+          if (data.length < step) break;
+          from += step;
+        } else {
+          break;
+        }
+      }
+
+      if (sourceProducts.length === 0) {
+        toast.error(i18n.language === 'az' ? 'Mənbə filialda məhsul tapılmadı' : 'В исходном филиале нет товаров');
+        setCopyProgress(null);
+        return;
+      }
+
+      // 2. Fetch existing products in target warehouse to prevent duplicates
+      const existingBarcodes = new Set();
+      const existingNames = new Set();
+      let tFrom = 0;
+      while (true) {
+        const { data, error } = await supabase
+          .from('products')
+          .select('barcode, name')
+          .eq('user_id', profile.id)
+          .eq('warehouse_id', targetWhId)
+          .eq('is_deleted', false)
+          .range(tFrom, tFrom + step - 1);
+        if (error) throw error;
+        if (data && data.length > 0) {
+          for (const row of data) {
+            if (row.barcode) existingBarcodes.add(String(row.barcode).trim().toLowerCase());
+            if (row.name) existingNames.add(String(row.name).trim().toLowerCase());
+          }
+          if (data.length < step) break;
+          tFrom += step;
+        } else {
+          break;
+        }
+      }
+
+      const toInsert = [];
+      for (const p of sourceProducts) {
+        const bc = String(p.barcode || '').trim().toLowerCase();
+        const nm = String(p.name || '').trim().toLowerCase();
+        if ((bc && existingBarcodes.has(bc)) || (!bc && nm && existingNames.has(nm))) {
+          continue;
+        }
+        const { id, created_at, updated_at, ...rest } = p;
+        toInsert.push({
+          ...rest,
+          warehouse_id: targetWhId,
+          stock_quantity: qty,
+          is_deleted: false,
+        });
+      }
+
+      if (toInsert.length === 0) {
+        toast.success(i18n.language === 'az' ? 'Bütün məhsullar artıq bu filialda mövcuddur' : 'Все товары уже есть в этом филиале');
+        setCopyProgress(null);
+        setCopyingWarehouseId(null);
+        return;
+      }
+
+      setCopyProgress({ done: 0, total: toInsert.length });
+      const batchSize = 200;
+      let inserted = 0;
+      for (let i = 0; i < toInsert.length; i += batchSize) {
+        const chunk = toInsert.slice(i, i + batchSize);
+        const { error } = await supabase.from('products').insert(chunk);
+        if (error) throw error;
+        inserted += chunk.length;
+        setCopyProgress({ done: inserted, total: toInsert.length });
+      }
+
+      toast.success(
+        i18n.language === 'az'
+          ? `${inserted} məhsul (${qty} ədəd) əlavə edildi!`
+          : `Добавлено ${inserted} товаров (по ${qty} шт.)!`
+      );
+      setCopyingWarehouseId(null);
+    } catch (err) {
+      console.error('Copy products error:', err);
+      toast.error(err?.message || 'Error');
+    } finally {
+      setCopyProgress(null);
+    }
   };
 
   const toggleAutoSendOrder = async (id, currentVal) => {
@@ -1113,29 +1226,113 @@ const WarehouseSettings = ({ onOpenImport }) => {
                             </div>
                             {w.address && <p className="text-[11px] text-gray-400 mt-0.5">{w.address}</p>}
                           </div>
-                          <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                            <button 
-                              onClick={() => setEditingWarehouseId(w.id)}
-                              className="p-1.5 text-gray-400 hover:text-merkez-blue transition-colors"
-                            >
-                              <Pencil className="w-4 h-4" />
-                            </button>
-                            {!w.is_default && (
-                              <button 
-                                onClick={() => setAsDefault(w.id)}
-                                className="text-[10px] font-bold text-gray-400 hover:text-merkez-blue uppercase tracking-widest px-2 py-1"
+                          <div className="flex items-center gap-2">
+                            {warehouses.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (copyingWarehouseId === w.id) {
+                                    setCopyingWarehouseId(null);
+                                  } else {
+                                    const defaultSource = warehouses.find(
+                                      (other) => other.id !== w.id && (other.is_default || /əhmədli|ehmedli/i.test(other.name || ''))
+                                    ) || warehouses.find((other) => other.id !== w.id);
+                                    setCopySourceWarehouseId(defaultSource?.id || '');
+                                    setCopyQuantity('10000');
+                                    setCopyingWarehouseId(w.id);
+                                  }
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-merkez-blue text-[11px] font-bold flex items-center gap-1 transition-colors"
+                                title={i18n.language === 'az' ? 'Başqa filialdan malları kopyala' : 'Скопировать товары из другого филиала'}
                               >
-                                {t('common.makeDefault') || 'Сделать основным'}
+                                <Copy className="w-3.5 h-3.5" />
+                                <span>{i18n.language === 'az' ? 'Malları kopyala' : 'Копировать товары'}</span>
                               </button>
                             )}
-                            <button 
-                              onClick={() => deleteWarehouse(w.id)}
-                              className="p-1.5 text-gray-400 hover:text-red-500 transition-colors"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                            <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                              <button 
+                                onClick={() => setEditingWarehouseId(w.id)}
+                                className="p-1.5 text-gray-400 hover:text-merkez-blue transition-colors"
+                              >
+                                <Pencil className="w-4 h-4" />
+                              </button>
+                              {!w.is_default && (
+                                <button 
+                                  onClick={() => setAsDefault(w.id)}
+                                  className="text-[10px] font-bold text-gray-400 hover:text-merkez-blue uppercase tracking-widest px-2 py-1"
+                                >
+                                  {t('common.makeDefault') || 'Сделать основным'}
+                                </button>
+                              )}
+                              <button 
+                                onClick={() => deleteWarehouse(w.id)}
+                                className="p-1.5 text-gray-400 hover:text-red-500 transition-colors"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
                           </div>
                         </div>
+
+                        {copyingWarehouseId === w.id && (
+                          <div className="p-3.5 rounded-lg bg-blue-50/60 border border-blue-100 space-y-3">
+                            <div className="flex items-center justify-between">
+                              <span className="text-xs font-black text-gray-800">
+                                {i18n.language === 'az' ? 'Başqa filialdan bütün malları əlavə et' : 'Скопировать все товары из филиала'}
+                              </span>
+                              <button type="button" onClick={() => setCopyingWarehouseId(null)} className="text-gray-400 hover:text-gray-600">
+                                <X className="w-4 h-4" />
+                              </button>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                              <div>
+                                <label className="block text-[10px] font-bold text-gray-500 mb-1">
+                                  {i18n.language === 'az' ? 'Mənbə filial' : 'Откуда скопировать'}
+                                </label>
+                                <Dropdown
+                                  value={copySourceWarehouseId}
+                                  onChange={(val) => setCopySourceWarehouseId(val)}
+                                  options={warehouses
+                                    .filter((other) => other.id !== w.id)
+                                    .map((other) => ({ value: other.id, label: other.name }))}
+                                  className="w-full"
+                                  buttonClassName="rounded-lg px-3 py-2 text-xs font-bold bg-white"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-bold text-gray-500 mb-1">
+                                  {i18n.language === 'az' ? 'Hər məhsuldan say (ədəd)' : 'Количество каждого товара'}
+                                </label>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  value={copyQuantity}
+                                  onChange={(e) => setCopyQuantity(e.target.value)}
+                                  className="w-full px-3 py-2 rounded-lg border border-gray-200 bg-white text-xs font-bold outline-none"
+                                />
+                              </div>
+                            </div>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[11px] font-semibold text-blue-700">
+                                {copyProgress
+                                  ? (copyProgress.total > 0
+                                      ? `${copyProgress.done} / ${copyProgress.total}...`
+                                      : (i18n.language === 'az' ? 'Məhsullar oxunur...' : 'Чтение товаров...'))
+                                  : (i18n.language === 'az' ? 'Mövcud mallar təkrarlanmayacaq' : 'Дубликаты будут пропущены')}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={Boolean(copyProgress)}
+                                onClick={() => handleCopyProductsToWarehouse(w.id)}
+                                className="px-4 py-2 rounded-lg bg-merkez-blue hover:bg-blue-600 text-white text-xs font-bold disabled:opacity-50 transition-all"
+                              >
+                                {copyProgress
+                                  ? '...'
+                                  : (i18n.language === 'az' ? 'Kopyalamağa başla' : 'Скопировать')}
+                              </button>
+                            </div>
+                          </div>
+                        )}
 
                         {/* Auto-send order toggle for this warehouse */}
                         {isCentralWarehouseName(w.name) ? (
