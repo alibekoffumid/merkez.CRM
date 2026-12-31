@@ -118,13 +118,13 @@ export function calculateCredit(
     : contractTotal;
   const bankSentAmount = isZeroInterest
     ? contractTotal
-    : (bank === 'Kapital Kredit 35'
+    : (bank === 'Kapital Kredit 35' || bank === 'Ideal Kredit'
         ? Math.ceil(base * 1.0575)
         : Math.ceil(contractTotal));
 
   const grossAmount = isZeroInterest
     ? contractTotal
-    : (bank === 'Kapital Kredit 35'
+    : (bank === 'Kapital Kredit 35' || bank === 'Ideal Kredit'
         ? bankSentAmount
         : (bankLower === 'birkart' || bankLower === 'tamkart'
             ? Math.ceil(contractTotal)

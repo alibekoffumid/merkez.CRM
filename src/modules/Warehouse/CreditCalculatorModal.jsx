@@ -91,7 +91,7 @@ export function computeCreditDetails({
 
   const grossAmount = isZeroInterest
     ? netAmount
-    : (bank === 'Kapital Kredit 35'
+    : (bank === 'Kapital Kredit 35' || bank === 'Ideal Kredit'
       ? Math.ceil(netAmount * 1.0575)
       : (bank.toLowerCase() === 'birkart' || bank.toLowerCase() === 'tamkart'
         ? Math.ceil(contractTotal)
@@ -108,7 +108,7 @@ export function computeCreditDetails({
   const interestAmount = Math.max(0, contractTotal - netAmount);
   const commissionRateDisplay = netAmount > 0 ? ((contractTotal - netAmount) / netAmount) * 100 : 0;
 
-  const sentToCreditDept = bank === 'Kapital Kredit 35'
+  const sentToCreditDept = bank === 'Kapital Kredit 35' || bank === 'Ideal Kredit'
     ? (isZeroInterest ? netAmount : Math.ceil(netAmount * 1.0575))
     : Math.ceil(contractTotal);
 

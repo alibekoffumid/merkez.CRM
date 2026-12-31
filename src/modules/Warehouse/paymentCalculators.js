@@ -126,7 +126,7 @@ export function calculateCreditMetrics({
 
   const grossAmount = isZeroInterest
     ? principal
-    : (bankName === 'Kapital Kredit 35'
+    : (bankName === 'Kapital Kredit 35' || bankName === 'Ideal Kredit'
         ? kapital35KreditMebleg
         : (bankLower === 'birkart' || bankLower === 'tamkart'
             ? Math.ceil(contractTotal)

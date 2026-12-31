@@ -885,7 +885,7 @@ const SellProductModal = ({
   const grossAmount = paymentMethod === 'credit'
     ? (isZeroInterest 
         ? netAmount
-        : (selectedBank === 'Kapital Kredit 35' 
+        : (selectedBank === 'Kapital Kredit 35' || selectedBank === 'Ideal Kredit'
             ? kapital35KreditMebleg
             : (selectedBank.toLowerCase() === 'birkart' || selectedBank.toLowerCase() === 'tamkart' 
                 ? Math.ceil(contractTotal) 
@@ -947,7 +947,7 @@ const SellProductModal = ({
 
   const splitGrossAmount = isSplitZeroInterest
     ? numSplitCredit
-    : (splitCreditBank === 'Kapital Kredit 35'
+    : (splitCreditBank === 'Kapital Kredit 35' || splitCreditBank === 'Ideal Kredit'
         ? splitKapital35KreditMebleg
         : (splitCreditBank.toLowerCase() === 'birkart' || splitCreditBank.toLowerCase() === 'tamkart'
             ? Math.ceil(splitCreditContract)
@@ -1802,7 +1802,7 @@ const SellProductModal = ({
                                   </div>
                                   <div className="flex justify-between items-center">
                                     <span className="text-gray-900 font-black text-xs">{i18n.language === 'az' ? 'Kredit şöbəsinə göndərilən məbləğ:' : 'Сумма отправленная в кредит. отдел:'}</span>
-                                    <span className="text-gray-900 font-black text-xs">₼<AnimatedNumber value={splitCreditBank === 'Kapital Kredit 35' ? splitKapital35KreditMebleg : Math.ceil(splitCreditContract)} /></span>
+                                    <span className="text-gray-900 font-black text-xs">₼<AnimatedNumber value={splitKapital35KreditMebleg} /></span>
                                   </div>
                                 </>
                               ) : (
@@ -2059,7 +2059,7 @@ const SellProductModal = ({
                             </div>
                             <div className="flex justify-between items-center">
                               <span className="text-gray-900 font-black text-sm">{i18n.language === 'az' ? 'Kredit şöbəsinə göndərilən məbləğ:' : 'Сумма отправленная в кредит. отдел:'}</span>
-                              <span className="text-gray-900 font-black text-base">₼<AnimatedNumber value={selectedBank === 'Kapital Kredit 35' ? kapital35KreditMebleg : Math.ceil(contractTotal)} /></span>
+                              <span className="text-gray-900 font-black text-base">₼<AnimatedNumber value={kapital35KreditMebleg} /></span>
                             </div>
                           </>
                         ) : (
