@@ -1794,7 +1794,7 @@ const SellProductModal = ({
                                 <span className="text-orange-500 font-black text-xs">₼<AnimatedNumber value={splitCreditContract - numSplitCredit} /></span>
                               </div>
 
-                              {splitCreditBank === 'Kapital Kredit 35' ? (
+                              {splitCreditBank === 'Kapital Kredit 35' || splitCreditBank === 'Ideal Kredit' ? (
                                 <>
                                   <div className="flex justify-between items-center border-t border-gray-100 pt-2">
                                     <span className="text-gray-900 font-black text-xs">{i18n.language === 'az' ? 'Aylıq ödəniş:' : 'Ежемесячный платеж:'}</span>
@@ -1802,7 +1802,7 @@ const SellProductModal = ({
                                   </div>
                                   <div className="flex justify-between items-center">
                                     <span className="text-gray-900 font-black text-xs">{i18n.language === 'az' ? 'Kredit şöbəsinə göndərilən məbləğ:' : 'Сумма отправленная в кредит. отдел:'}</span>
-                                    <span className="text-gray-900 font-black text-xs">₼<AnimatedNumber value={splitKapital35KreditMebleg} /></span>
+                                    <span className="text-gray-900 font-black text-xs">₼<AnimatedNumber value={splitCreditBank === 'Kapital Kredit 35' ? splitKapital35KreditMebleg : Math.ceil(splitCreditContract)} /></span>
                                   </div>
                                 </>
                               ) : (
@@ -2051,7 +2051,7 @@ const SellProductModal = ({
                             ₼<AnimatedNumber value={contractTotal - netAmount} />
                           </span>
                         </div>
-                        {selectedBank === 'Kapital Kredit 35' ? (
+                        {selectedBank === 'Kapital Kredit 35' || selectedBank === 'Ideal Kredit' ? (
                           <>
                             <div className="flex justify-between items-center border-t border-gray-100 pt-2.5">
                               <span className="text-gray-900 font-black text-sm">{i18n.language === 'az' ? 'Aylıq ödəniş:' : 'Ежемесячный платеж:'}</span>
@@ -2059,7 +2059,7 @@ const SellProductModal = ({
                             </div>
                             <div className="flex justify-between items-center">
                               <span className="text-gray-900 font-black text-sm">{i18n.language === 'az' ? 'Kredit şöbəsinə göndərilən məbləğ:' : 'Сумма отправленная в кредит. отдел:'}</span>
-                              <span className="text-gray-900 font-black text-base">₼<AnimatedNumber value={kapital35KreditMebleg} /></span>
+                              <span className="text-gray-900 font-black text-base">₼<AnimatedNumber value={selectedBank === 'Kapital Kredit 35' ? kapital35KreditMebleg : Math.ceil(contractTotal)} /></span>
                             </div>
                           </>
                         ) : (

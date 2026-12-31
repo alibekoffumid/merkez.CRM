@@ -1272,18 +1272,35 @@ export const POSScreen: React.FC<POSScreenProps> = ({
                       {isZeroInterest ? '0.00 ₼' : `+${creditResult.interestAmount.toFixed(2)} ₼`}
                     </Text>
                   </View>
-                  <View style={styles.metricRow}>
-                    <Text style={styles.metricLabel}>Kredit şöbəsinə göndərilən məbləğ:</Text>
-                    <Text style={styles.metricValBold}>{creditResult.bankSentAmount.toFixed(2)} ₼</Text>
-                  </View>
-
-                  {/* Monthly payment highlighted */}
-                  <View style={styles.monthlyHighlightBox}>
-                    <Text style={styles.monthlyHighlightLabel}>Aylıq ödəniş:</Text>
-                    <Text style={styles.monthlyHighlightVal}>
-                      {creditResult.monthlyPayment.toFixed(2)} ₼ / ay
-                    </Text>
-                  </View>
+                  {selectedBank === 'Kapital Kredit 35' || selectedBank === 'Ideal Kredit' ? (
+                    <>
+                      {/* Monthly payment highlighted */}
+                      <View style={styles.monthlyHighlightBox}>
+                        <Text style={styles.monthlyHighlightLabel}>Aylıq ödəniş:</Text>
+                        <Text style={styles.monthlyHighlightVal}>
+                          {creditResult.monthlyPayment.toFixed(2)} ₼ / ay
+                        </Text>
+                      </View>
+                      <View style={styles.metricRow}>
+                        <Text style={styles.metricLabel}>Kredit şöbəsinə göndərilən məbləğ:</Text>
+                        <Text style={styles.metricValBold}>{creditResult.bankSentAmount.toFixed(2)} ₼</Text>
+                      </View>
+                    </>
+                  ) : (
+                    <>
+                      <View style={styles.metricRow}>
+                        <Text style={styles.metricLabel}>Kredit şöbəsinə göndərilən məbləğ:</Text>
+                        <Text style={styles.metricValBold}>{creditResult.bankSentAmount.toFixed(2)} ₼</Text>
+                      </View>
+                      {/* Monthly payment highlighted */}
+                      <View style={styles.monthlyHighlightBox}>
+                        <Text style={styles.monthlyHighlightLabel}>Aylıq ödəniş:</Text>
+                        <Text style={styles.monthlyHighlightVal}>
+                          {creditResult.monthlyPayment.toFixed(2)} ₼ / ay
+                        </Text>
+                      </View>
+                    </>
+                  )}
 
                   <View style={styles.metricRow}>
                     <Text style={styles.metricLabel}>Kassaya vurulan məbləğ:</Text>
@@ -1574,18 +1591,35 @@ export const POSScreen: React.FC<POSScreenProps> = ({
                           {isSplitZeroInterest ? '0.00 ₼' : `+${splitCreditResult.interestAmount.toFixed(2)} ₼`}
                         </Text>
                       </View>
-                      <View style={styles.metricRow}>
-                        <Text style={styles.metricLabel}>Kredit şöbəsinə göndərilən məbləğ:</Text>
-                        <Text style={styles.metricValBold}>{splitCreditResult.bankSentAmount.toFixed(2)} ₼</Text>
-                      </View>
-
-                      {/* Monthly payment highlighted */}
-                      <View style={styles.monthlyHighlightBox}>
-                        <Text style={styles.monthlyHighlightLabel}>Aylıq ödəniş:</Text>
-                        <Text style={styles.monthlyHighlightVal}>
-                          {splitCreditResult.monthlyPayment.toFixed(2)} ₼ / ay
-                        </Text>
-                      </View>
+                      {splitCreditBank === 'Kapital Kredit 35' || splitCreditBank === 'Ideal Kredit' ? (
+                        <>
+                          {/* Monthly payment highlighted */}
+                          <View style={styles.monthlyHighlightBox}>
+                            <Text style={styles.monthlyHighlightLabel}>Aylıq ödəniş:</Text>
+                            <Text style={styles.monthlyHighlightVal}>
+                              {splitCreditResult.monthlyPayment.toFixed(2)} ₼ / ay
+                            </Text>
+                          </View>
+                          <View style={styles.metricRow}>
+                            <Text style={styles.metricLabel}>Kredit şöbəsinə göndərilən məbləğ:</Text>
+                            <Text style={styles.metricValBold}>{splitCreditResult.bankSentAmount.toFixed(2)} ₼</Text>
+                          </View>
+                        </>
+                      ) : (
+                        <>
+                          <View style={styles.metricRow}>
+                            <Text style={styles.metricLabel}>Kredit şöbəsinə göndərilən məbləğ:</Text>
+                            <Text style={styles.metricValBold}>{splitCreditResult.bankSentAmount.toFixed(2)} ₼</Text>
+                          </View>
+                          {/* Monthly payment highlighted */}
+                          <View style={styles.monthlyHighlightBox}>
+                            <Text style={styles.monthlyHighlightLabel}>Aylıq ödəniş:</Text>
+                            <Text style={styles.monthlyHighlightVal}>
+                              {splitCreditResult.monthlyPayment.toFixed(2)} ₼ / ay
+                            </Text>
+                          </View>
+                        </>
+                      )}
 
                       <View style={styles.metricRow}>
                         <Text style={styles.metricLabel}>Kassaya vurulan məbləğ:</Text>
