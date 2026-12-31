@@ -5,7 +5,8 @@ export const BANK_RATES = {
   'Kapital Kredit 35': { 2: 0.04, 3: 0.055, 6: 0.085, 12: 0.155, 18: 0.24, 24: 0.30, 35: 0.46 },
   'Ferrum Standart': { 3: 0.10, 6: 0.15, 9: 0.19, 12: 0.24 },
   'Ferrum Fast': { 3: 0.18, 6: 0.22 },
-  'Ferrum DTI': { 3: 0.08, 6: 0.12, 9: 0.16, 12: 0.19 }
+  'Ferrum DTI': { 3: 0.08, 6: 0.12, 9: 0.16, 12: 0.19 },
+  'Ideal Kredit': { 3: 0.10, 6: 0.15, 9: 0.19, 12: 0.24, 15: 0.27, 18: 0.31 }
 };
 
 export const BANK_LIST = [
@@ -15,7 +16,8 @@ export const BANK_LIST = [
   'Kapital Kredit 35',
   'Ferrum Standart',
   'Ferrum Fast',
-  'Ferrum DTI'
+  'Ferrum DTI',
+  'Ideal Kredit'
 ];
 
 export const MARKUP_RATES = {
@@ -25,7 +27,8 @@ export const MARKUP_RATES = {
   'Kapital Kredit 35': { 2: 0.101, 3: 0.1159, 6: 0.148, 12: 0.222, 18: 0.312, 24: 0.3751, 35: 0.545 },
   'Ferrum Standart': { 3: 0.177, 6: 0.246, 9: 0.308, 12: 0.3935 },
   'Ferrum Fast': { 3: 0.29, 6: 0.36 },
-  'Ferrum DTI': { 3: 0.151, 6: 0.204, 9: 0.261, 12: 0.308 }
+  'Ferrum DTI': { 3: 0.151, 6: 0.204, 9: 0.261, 12: 0.308 },
+  'Ideal Kredit': { 3: 0.175, 6: 0.244, 9: 0.305, 12: 0.392, 15: 0.449, 18: 0.533 }
 };
 
 export function getMergedBankList(bankSettings = []) {

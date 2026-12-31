@@ -6,6 +6,7 @@ export const BANK_RATES: Record<string, Record<number, number>> = {
   'Ferrum Standart': { 3: 0.10, 6: 0.15, 9: 0.19, 12: 0.24 },
   'Ferrum Fast': { 3: 0.18, 6: 0.22 },
   'Ferrum DTI': { 3: 0.08, 6: 0.12, 9: 0.16, 12: 0.19 },
+  'Ideal Kredit': { 3: 0.10, 6: 0.15, 9: 0.19, 12: 0.24, 15: 0.27, 18: 0.31 },
 };
 
 export const MARKUP_RATES: Record<string, Record<number, number>> = {
@@ -16,6 +17,7 @@ export const MARKUP_RATES: Record<string, Record<number, number>> = {
   'Ferrum Standart': { 3: 0.177, 6: 0.246, 9: 0.308, 12: 0.3935 },
   'Ferrum Fast': { 3: 0.29, 6: 0.36 },
   'Ferrum DTI': { 3: 0.151, 6: 0.204, 9: 0.261, 12: 0.308 },
+  'Ideal Kredit': { 3: 0.175, 6: 0.244, 9: 0.305, 12: 0.392, 15: 0.449, 18: 0.533 },
 };
 
 export const CREDIT_BANKS = [
@@ -26,6 +28,7 @@ export const CREDIT_BANKS = [
   'Ferrum Standart',
   'Ferrum Fast',
   'Ferrum DTI',
+  'Ideal Kredit',
 ] as const;
 
 export type CreditBank = string;
