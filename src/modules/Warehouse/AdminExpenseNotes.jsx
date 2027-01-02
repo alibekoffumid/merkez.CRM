@@ -349,7 +349,7 @@ const AdminExpenseNotes = () => {
             <td style="border:1px solid #d1d5db;padding:6px 8px;white-space:nowrap;">${esc(item.expense_date || '')}</td>
             <td style="border:1px solid #d1d5db;padding:6px 8px;font-weight:bold;">${esc(item.title || '')}</td>
             <td style="border:1px solid #d1d5db;padding:6px 8px;">${esc(item.category || '—')}</td>
-            <td style="border:1px solid #d1d5db;padding:6px 8px;">${esc(item.note || '—')}</td>
+            <td style="border:1px solid #d1d5db;padding:6px 8px;">${esc(item.note || '—').replace(/\n/g, '<br/>')}</td>
             <td style="border:1px solid #d1d5db;padding:6px 8px;">${esc(statusText)}</td>
             <td style="border:1px solid #d1d5db;padding:6px 8px;text-align:right;font-weight:bold;white-space:nowrap;">${esc(amountCell)}</td>
           </tr>
@@ -572,7 +572,7 @@ const AdminExpenseNotes = () => {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-3">
               <div>
                 <label className="block text-[11px] font-bold text-gray-500 mb-1">
                   {isAz ? 'Kateqoriya (istəyə bağlı)' : 'Категория (необязательно)'}
@@ -587,14 +587,14 @@ const AdminExpenseNotes = () => {
               </div>
               <div>
                 <label className="block text-[11px] font-bold text-gray-500 mb-1">
-                  {isAz ? 'Əlavə qeyd' : 'Комментарий'}
+                  {isAz ? 'Əlavə qeyd / Əsas mətn' : 'Основной текст / Комментарий'}
                 </label>
-                <input
-                  type="text"
+                <textarea
+                  rows={4}
                   value={noteText}
                   onChange={(e) => setNoteText(e.target.value)}
-                  placeholder={isAz ? 'Qısa xatırlatma...' : 'Короткая заметка...'}
-                  className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm font-medium outline-none focus:ring-2 focus:ring-gray-900"
+                  placeholder={isAz ? 'Ətraflı qeyd və ya xatırlatma yazın...' : 'Введите подробную заметку или текст...'}
+                  className="w-full px-3 py-2.5 rounded-lg border border-gray-200 text-sm font-medium outline-none focus:ring-2 focus:ring-gray-900 resize-y min-h-[100px]"
                 />
               </div>
             </div>
@@ -690,20 +690,20 @@ const AdminExpenseNotes = () => {
                         buttonClassName="w-full px-3 py-1.5 rounded-lg border border-gray-200 bg-white text-xs font-bold"
                       />
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div className="space-y-2">
                       <input
                         type="text"
                         placeholder={isAz ? 'Kateqoriya' : 'Категория'}
                         value={editDraft.category}
                         onChange={(e) => setEditDraft({ ...editDraft, category: e.target.value })}
-                        className="px-3 py-1.5 rounded-lg border border-gray-200 bg-white text-xs font-medium"
+                        className="w-full px-3 py-1.5 rounded-lg border border-gray-200 bg-white text-xs font-medium"
                       />
-                      <input
-                        type="text"
-                        placeholder={isAz ? 'Qeyd' : 'Комментарий'}
+                      <textarea
+                        rows={3}
+                        placeholder={isAz ? 'Əlavə qeyd / Əsas mətn' : 'Основной текст / Комментарий'}
                         value={editDraft.note}
                         onChange={(e) => setEditDraft({ ...editDraft, note: e.target.value })}
-                        className="px-3 py-1.5 rounded-lg border border-gray-200 bg-white text-xs font-medium"
+                        className="w-full px-3 py-2 rounded-lg border border-gray-200 bg-white text-xs font-medium resize-y min-h-[76px]"
                       />
                     </div>
                     <div className="flex justify-end gap-2">
@@ -759,7 +759,7 @@ const AdminExpenseNotes = () => {
                         )}
                       </div>
                       {item.note && (
-                        <p className="text-xs text-gray-500 mt-0.5 break-words">{item.note}</p>
+                        <p className="text-xs text-gray-500 mt-1 break-words whitespace-pre-wrap leading-relaxed">{item.note}</p>
                       )}
                       <div className="flex items-center gap-1.5 text-[11px] text-gray-400 font-medium mt-1">
                         <Calendar className="w-3 h-3" />
