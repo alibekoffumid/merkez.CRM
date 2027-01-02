@@ -41,6 +41,7 @@ export interface ProcessSaleOptions {
   clientName?: string;
   clientPhone?: string;
   salesChannel?: string;
+  sellerStaffId?: string;
   creditDetails?: CreditSaleDetails;
   depositDetails?: {
     advanceAmount: number;
@@ -101,6 +102,7 @@ export const salesService = {
     let splitDetails: SplitSaleDetails | undefined;
     let birmarketDetails: BirmarketSaleDetails | undefined;
     let sellerName: string | undefined;
+    let sellerStaffId: string | undefined;
     let salesChannel = 'Mağaza';
 
     if (typeof discountOrOptions === 'object' && discountOrOptions !== null) {
@@ -113,6 +115,7 @@ export const salesService = {
       splitDetails = discountOrOptions.splitDetails;
       birmarketDetails = discountOrOptions.birmarketDetails;
       sellerName = discountOrOptions.sellerName;
+      sellerStaffId = discountOrOptions.sellerStaffId;
       salesChannel = discountOrOptions.salesChannel || 'Mağaza';
     } else {
       discountAmount = Number(discountOrOptions) || 0;
@@ -363,6 +366,55 @@ export const salesService = {
       discountType,
       total
     );
+
+    // 2.0. Accrue staff product bonuses for any bonus items sold (based on net item revenue)
+    try {
+      const bonusCandidates = items
+        .map((it, idx) => ({
+          item: it,
+          bonusPct: Number(it?.product?.bonus_percent || 0),
+          netTotal: it?.isGift ? 0 : Number(perItemAlloc[idx]?.itNetTotal || 0),
+        }))
+        .filter((b) => !b.item?.isGift && b.bonusPct > 0 && b.netTotal > 0);
+
+      if (userId && bonusCandidates.length > 0) {
+        let resolvedStaffId = sellerStaffId;
+        if (!resolvedStaffId && sellerName && sellerName.trim()) {
+          const { data: stList } = await supabase
+            .from('staff')
+            .select('id, name')
+            .eq('user_id', userId);
+          const cleanSeller = sellerName.trim().toLowerCase();
+          const matched = (stList || []).find(
+            (s: any) => String(s.name || '').trim().toLowerCase() === cleanSeller
+          );
+          if (matched?.id) resolvedStaffId = matched.id;
+        }
+
+        if (resolvedStaffId) {
+          const saleTag = createdSaleId ? ` [SaleID:${createdSaleId}]` : '';
+          const bonusRows = bonusCandidates
+            .map((b) => {
+              const amt = Number(((b.netTotal * b.bonusPct) / 100).toFixed(2));
+              if (amt <= 0) return null;
+              return {
+                staff_id: resolvedStaffId,
+                user_id: userId,
+                type: 'bonus',
+                amount: amt,
+                description: `Məhsul bonusu: ${b.item.product.name} (x${b.item.quantity}, ${b.bonusPct}%)${saleTag}`,
+              };
+            })
+            .filter((r): r is NonNullable<typeof r> => r !== null);
+
+          if (bonusRows.length > 0) {
+            await supabase.from('staff_transactions').insert(bonusRows);
+          }
+        }
+      }
+    } catch (bonusErr) {
+      console.warn('Mobile product bonus accrual error:', bonusErr);
+    }
 
     // 2.1. Persist or link Customer in CRM customers table
     let customerId: string | undefined;

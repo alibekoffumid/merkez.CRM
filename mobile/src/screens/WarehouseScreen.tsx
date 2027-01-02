@@ -71,6 +71,7 @@ export const WarehouseScreen: React.FC<WarehouseScreenProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [showLowStockOnly, setShowLowStockOnly] = useState(false);
+  const [showBonusOnly, setShowBonusOnly] = useState(false);
 
   // Modals state
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
@@ -206,6 +207,10 @@ export const WarehouseScreen: React.FC<WarehouseScreenProps> = ({
       );
     }
 
+    if (showBonusOnly) {
+      result = result.filter((p) => Number(p.bonus_percent || 0) > 0);
+    }
+
     if (selectedCategory !== 'ALL') {
       const descendants = descendantMap[selectedCategory] || [];
       const validCategoryIds = new Set([selectedCategory, ...descendants]);
@@ -228,7 +233,7 @@ export const WarehouseScreen: React.FC<WarehouseScreenProps> = ({
     }
 
     return result;
-  }, [products, activeWarehouseId, searchTerm, selectedCategory, showLowStockOnly, descendantMap]);
+  }, [products, activeWarehouseId, searchTerm, selectedCategory, showLowStockOnly, showBonusOnly, descendantMap]);
 
   // Inventory stats summary
   const stats = useMemo(() => {
@@ -237,7 +242,8 @@ export const WarehouseScreen: React.FC<WarehouseScreenProps> = ({
     const lowStockCount = products.filter(
       (p) => Number(p.stock_quantity || 0) <= (p.critical_stock && p.critical_stock > 0 ? p.critical_stock : 5)
     ).length;
-    return { totalCount, totalQty, lowStockCount };
+    const bonusCount = products.filter((p) => Number(p.bonus_percent || 0) > 0).length;
+    return { totalCount, totalQty, lowStockCount, bonusCount };
   }, [products]);
 
 
@@ -392,11 +398,14 @@ export const WarehouseScreen: React.FC<WarehouseScreenProps> = ({
           </View>
         </View>
 
-        {/* Stats Row: Bütün mallar, Bitmək üzrədir, Çap Etiketlər, Əlavə et (available for all staff) */}
+        {/* Stats Row: Bütün mallar, Bitmək üzrədir, Bonuslu, Çap Etiketlər, Əlavə et */}
         <View style={styles.statsRow}>
           <TouchableOpacity
-            style={[styles.statBox, !showLowStockOnly && styles.statBoxActive]}
-            onPress={() => setShowLowStockOnly(false)}
+            style={[styles.statBox, !showLowStockOnly && !showBonusOnly && styles.statBoxActive]}
+            onPress={() => {
+              setShowLowStockOnly(false);
+              setShowBonusOnly(false);
+            }}
           >
             <Text style={styles.statVal} numberOfLines={1} adjustsFontSizeToFit>{stats.totalCount}</Text>
             <Text style={styles.statLabel} numberOfLines={1}>Bütün mallar</Text>
@@ -404,13 +413,31 @@ export const WarehouseScreen: React.FC<WarehouseScreenProps> = ({
 
           <TouchableOpacity
             style={[styles.statBox, showLowStockOnly && styles.statBoxActiveRed]}
-            onPress={() => setShowLowStockOnly(!showLowStockOnly)}
+            onPress={() => {
+              setShowLowStockOnly(!showLowStockOnly);
+              setShowBonusOnly(false);
+            }}
           >
             <View style={styles.statLabelWithIcon}>
               <AlertTriangle size={12} color="#EF4444" />
               <Text style={styles.statValRed} numberOfLines={1} adjustsFontSizeToFit>{stats.lowStockCount}</Text>
             </View>
             <Text style={styles.statLabel} numberOfLines={1}>Bitmək üzrədir</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.statBox, showBonusOnly && { borderColor: '#F59E0B', backgroundColor: '#FFFBEB' }]}
+            onPress={() => {
+              setShowBonusOnly(!showBonusOnly);
+              setShowLowStockOnly(false);
+            }}
+          >
+            <Text style={[styles.statVal, { color: '#B45309' }]} numberOfLines={1} adjustsFontSizeToFit>
+              🎁 {stats.bonusCount}
+            </Text>
+            <Text style={[styles.statLabel, showBonusOnly && { color: '#92400E', fontWeight: '800' }]} numberOfLines={1}>
+              Bonuslu
+            </Text>
           </TouchableOpacity>
 
           <TouchableOpacity

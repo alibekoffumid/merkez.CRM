@@ -21,6 +21,7 @@ export interface Product {
   discount_value?: number;
   stock_quantity: number;
   critical_stock?: number;
+  bonus_percent?: number;
   unit?: string;
   image_url?: string;
   description?: string;

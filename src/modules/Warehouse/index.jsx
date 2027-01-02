@@ -5,6 +5,7 @@ import { Package, Search, Plus, Filter, AlertTriangle, CheckCircle2, FolderTree,
 import { supabase } from '../../supabaseClient';
 import { requestPersistentStorage, saveScopeSnapshot, loadScopeSnapshot, exportFullBackupFile, dedupeRowsById } from '../../services/warehouseLocalBackup';
 import { adjustProductStockAtomic } from '../../services/stockService';
+import { reverseProductBonusesForSale } from '../../services/bonusService';
 import ProductStickerTemplate from './ProductStickerTemplate';
 import AddProductModal from './AddProductModal';
 import AddCategoryModal from './AddCategoryModal';
@@ -1109,6 +1110,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                   .update({ is_hidden: true })
                   .eq('id', linkedSaleId);
               }
+              await reverseProductBonusesForSale(supabase, pId || profile?.id, linkedSaleId);
             } else {
               const newTotal = remItems.reduce((sum, it) => sum + Number(it.total || 0), 0);
               await supabase
@@ -2022,7 +2024,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
 
       const productSelectCols = canSeeCostAndFactoryPrices
         ? '*, categories(name)'
-        : 'id, user_id, warehouse_id, category_id, supplier_id, name, barcode, price, stock_quantity, critical_stock, unit, image_url, description, is_deleted, created_at, categories(name)';
+        : 'id, user_id, warehouse_id, category_id, supplier_id, name, barcode, price, stock_quantity, critical_stock, unit, image_url, description, bonus_percent, is_deleted, created_at, categories(name)';
 
       while (hasMore) {
         let { data, error } = await supabase
@@ -2448,6 +2450,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
         if (statusFilter === 'in' && stock < min) return false;
         if (statusFilter === 'low' && (stock <= 0 || stock >= min)) return false;
         if (statusFilter === 'out' && stock !== 0) return false;
+        if (statusFilter === 'bonus' && !(Number(p.bonus_percent || 0) > 0)) return false;
       }
 
       // Supplier filter
@@ -4697,7 +4700,8 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                           { id: 'all', label: t('common.all') },
                           { id: 'in', label: t('warehouse.inStock'), color: 'text-merkez-green' },
                           ...(isAdmin ? [{ id: 'low', label: t('warehouse.lowStock'), color: 'text-merkez-yellow' }] : []),
-                          { id: 'out', label: t('warehouse.outOfStock'), color: 'text-merkez-red' }
+                          { id: 'out', label: t('warehouse.outOfStock'), color: 'text-merkez-red' },
+                          { id: 'bonus', label: i18n.language === 'az' ? 'Bonuslu məhsullar' : 'Бонусные товары', color: 'text-amber-600' }
                         ].map(item => (
                           <button
                             key={item.id}
@@ -4705,7 +4709,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                             className={`w-full text-left px-4 py-2 text-sm font-medium hover:bg-gray-50 transition-colors ${statusFilter === item.id ? 'bg-blue-50 text-merkez-blue' : 'text-gray-700'}`}
                           >
                             <div className="flex items-center gap-2">
-                              {item.id !== 'all' && <div className={`w-2 h-2 rounded-full ${item.id === 'in' ? 'bg-merkez-green' : item.id === 'low' ? 'bg-merkez-yellow' : 'bg-merkez-red'}`} />}
+                              {item.id !== 'all' && <div className={`w-2 h-2 rounded-full ${item.id === 'in' ? 'bg-merkez-green' : item.id === 'low' ? 'bg-merkez-yellow' : item.id === 'bonus' ? 'bg-amber-500' : 'bg-merkez-red'}`} />}
                               {item.label}
                             </div>
                           </button>
@@ -5005,6 +5009,24 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                   </div>
                 )}
 
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter(statusFilter === 'bonus' ? 'all' : 'bonus')}
+                  className={`hidden xl:flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold border transition-colors shrink-0 whitespace-nowrap ${
+                    statusFilter === 'bonus'
+                      ? 'bg-amber-500 text-white border-amber-500 shadow-sm'
+                      : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+                  }`}
+                >
+                  <span>🎁</span>
+                  <span>{i18n.language === 'az' ? 'Bonuslu məhsullar' : 'Бонусные товары'}</span>
+                  <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
+                    statusFilter === 'bonus' ? 'bg-white/25 text-white' : 'bg-amber-200/70 text-amber-900'
+                  }`}>
+                    {(products || []).filter(p => (!currentWarehouseId || p.warehouse_id === currentWarehouseId) && Number(p.bonus_percent || 0) > 0).length}
+                  </span>
+                </button>
+
                 <div className="relative shrink-0 hidden xl:block" ref={filterRef}>
                   <button
                     id="tour-filter"
@@ -5021,7 +5043,8 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                         { id: 'all', label: t('common.all') },
                         { id: 'in', label: t('warehouse.inStock'), color: 'text-merkez-green' },
                         ...(isAdmin ? [{ id: 'low', label: t('warehouse.lowStock'), color: 'text-merkez-yellow' }] : []),
-                        { id: 'out', label: t('warehouse.outOfStock'), color: 'text-merkez-red' }
+                        { id: 'out', label: t('warehouse.outOfStock'), color: 'text-merkez-red' },
+                        { id: 'bonus', label: i18n.language === 'az' ? 'Bonuslu məhsullar' : 'Бонусные товары', color: 'text-amber-600' }
                       ].map(item => (
                         <button
                           key={item.id}
@@ -5029,7 +5052,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                           className={`w-full text-left px-4 py-2 text-sm font-medium hover:bg-gray-50 transition-colors ${statusFilter === item.id ? 'bg-blue-50 text-merkez-blue' : 'text-gray-700'}`}
                         >
                           <div className="flex items-center gap-2">
-                            {item.id !== 'all' && <div className={`w-2 h-2 rounded-full ${item.id === 'in' ? 'bg-merkez-green' : item.id === 'low' ? 'bg-merkez-yellow' : 'bg-merkez-red'}`} />}
+                            {item.id !== 'all' && <div className={`w-2 h-2 rounded-full ${item.id === 'in' ? 'bg-merkez-green' : item.id === 'low' ? 'bg-merkez-yellow' : item.id === 'bonus' ? 'bg-amber-500' : 'bg-merkez-red'}`} />}
                             {item.label}
                           </div>
                         </button>
@@ -5240,7 +5263,14 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                               {canSeeCostAndFactoryPrices && (
                                 <td className="px-2 py-4 text-sm text-gray-500">₼{parseFloat(item.purchase_price || 0).toFixed(2)}</td>
                               )}
-                              <td className="px-2 py-4 text-sm font-bold text-gray-900">₼{parseFloat(item.price).toFixed(2)}</td>
+                              <td className="px-2 py-4 text-sm font-bold text-gray-900">
+                                <div>₼{parseFloat(item.price).toFixed(2)}</div>
+                                {Number(item.bonus_percent || 0) > 0 && (
+                                  <span className="inline-flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-[10px] font-extrabold text-amber-800 whitespace-nowrap">
+                                    🎁 {Number(item.bonus_percent)}% (+₼{((parseFloat(item.price || 0) * Number(item.bonus_percent)) / 100).toFixed(2)})
+                                  </span>
+                                )}
+                              </td>
                               <td className="px-2 py-4 text-sm font-bold text-gray-900 whitespace-nowrap">
                                 {parseFloat(item.stock_quantity || 0).toFixed(2)} {formatUnit(item.unit)}
                               </td>
@@ -5427,6 +5457,11 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                               <div className="text-center">
                                 <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest block leading-none mb-1">{t('warehouse.thPrice') || 'Satış'}</span>
                                 <span className="text-xs font-black text-gray-900">₼{parseFloat(item.price).toFixed(2)}</span>
+                                {Number(item.bonus_percent || 0) > 0 && (
+                                  <span className="block mt-0.5 text-[10px] font-extrabold text-amber-700">
+                                    🎁 {Number(item.bonus_percent)}%
+                                  </span>
+                                )}
                               </div>
                               <div className="text-right">
                                 <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest block leading-none mb-1">{t('warehouse.thStock') || 'Stok'}</span>

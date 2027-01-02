@@ -47,6 +47,7 @@ export const NewProductModal: React.FC<NewProductModalProps> = ({
   const [sellerPhone, setSellerPhone] = useState('');
   const [stockQuantity, setStockQuantity] = useState('0');
   const [criticalStock, setCriticalStock] = useState('5');
+  const [bonusPercent, setBonusPercent] = useState('');
   const [categories, setCategories] = useState<Category[]>([]);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('');
   const [categoryPickerVisible, setCategoryPickerVisible] = useState(false);
@@ -129,6 +130,7 @@ export const NewProductModal: React.FC<NewProductModalProps> = ({
         factory_price: isSecondHand ? undefined : (formattedFactoryPrice || undefined),
         stock_quantity: parseFloat(stockQuantity) || 0,
         critical_stock: parseFloat(criticalStock) || 5,
+        bonus_percent: Math.max(0, parseFloat(bonusPercent) || 0),
         unit: 'əd.',
         description: extraDesc.trim() || undefined,
         attributes: cleanAttrs,
@@ -143,6 +145,7 @@ export const NewProductModal: React.FC<NewProductModalProps> = ({
       setArticle('');
       setSalePrice('');
       setPurchasePrice('');
+      setBonusPercent('');
       setFactoryPrice('');
       setStockQuantity('0');
       setAttributes([]);
@@ -387,6 +390,22 @@ export const NewProductModal: React.FC<NewProductModalProps> = ({
                   placeholder="5"
                 />
               </View>
+            </View>
+
+            {/* Staff Bonus (%) */}
+            <View style={styles.group}>
+              <Text style={styles.label}>
+                Heyət Bonusu (%){Number(bonusPercent) > 0 && Number(salePrice) > 0
+                  ? ` (+${((Number(salePrice) * Number(bonusPercent)) / 100).toFixed(2)} ₼)`
+                  : ''}
+              </Text>
+              <TextInput
+                style={styles.input}
+                value={bonusPercent}
+                onChangeText={setBonusPercent}
+                keyboardType="decimal-pad"
+                placeholder="0"
+              />
             </View>
 
             {/* Product Characteristics */}

@@ -282,6 +282,7 @@ export const productService = {
           sale_price: p.price ?? p.sale_price ?? 0,
           purchase_price: p.purchase_price ?? 0,
           stock_quantity: p.stock_quantity ?? 0,
+          bonus_percent: p.bonus_percent ?? 0,
           category: (p.category_id ? catMap.get(p.category_id) : '') || p.category || '',
           supplier_name: p.suppliers?.name || (p.supplier_id ? supMap.get(p.supplier_id) : '') || p.supplier_name || '',
           warehouse_name: p.warehouse_id ? warehouseMap.get(p.warehouse_id) : undefined,
@@ -454,6 +455,9 @@ export const productService = {
     }
     if (!isUpdate || product.critical_stock !== undefined) {
       payload.critical_stock = product.critical_stock ?? 5;
+    }
+    if (!isUpdate || product.bonus_percent !== undefined) {
+      payload.bonus_percent = Math.max(0, Number(product.bonus_percent || 0));
     }
     if (!isUpdate || product.unit !== undefined) {
       payload.unit = product.unit || 'pcs';

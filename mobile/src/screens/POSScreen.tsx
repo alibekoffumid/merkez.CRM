@@ -625,6 +625,7 @@ export const POSScreen: React.FC<POSScreenProps> = ({
           clientPhone: clientPhone.trim() || undefined,
           salesChannel,
           sellerName: currentSeller,
+          sellerStaffId: (currentStaff && currentStaff !== 'owner') ? currentStaff.id : undefined,
           creditDetails,
           depositDetails: paymentMethod === 'DEPOSIT' ? {
             advanceAmount: parseFloat(advanceAmountInput) || 0,

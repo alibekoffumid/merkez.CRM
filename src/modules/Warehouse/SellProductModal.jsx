@@ -19,6 +19,7 @@ import {
 } from '../../services/printJobService';
 import { dedupeRowsById } from '../../services/warehouseLocalBackup';
 import { adjustProductStockAtomic } from '../../services/stockService';
+import { accrueProductBonuses } from '../../services/bonusService';
 import { BANK_RATES, BANK_LIST, MARKUP_RATES, getMergedBankList } from './paymentCalculators';
 
 const getTodayLocalDate = () => {
@@ -373,15 +374,29 @@ const SellProductModal = ({
       let hasMore = true;
 
       while (hasMore) {
-        const { data, error } = await supabase
+        let { data, error } = await supabase
           .from('products')
-          .select('id, name, barcode, stock_quantity, price, category_id')
+          .select('id, name, barcode, stock_quantity, price, category_id, bonus_percent')
           .eq('user_id', profile.id)
           .eq('warehouse_id', warehouseId)
           .eq('is_deleted', false)
           .order('name', { ascending: true })
           .order('id', { ascending: true })
           .range(from, from + step - 1);
+
+        if (error && String(error.message || '').includes('bonus_percent')) {
+          const fb = await supabase
+            .from('products')
+            .select('id, name, barcode, stock_quantity, price, category_id')
+            .eq('user_id', profile.id)
+            .eq('warehouse_id', warehouseId)
+            .eq('is_deleted', false)
+            .order('name', { ascending: true })
+            .order('id', { ascending: true })
+            .range(from, from + step - 1);
+          data = fb.data;
+          error = fb.error;
+        }
 
         if (error) {
           console.error('Error fetching products in SellProductModal:', error);
@@ -668,6 +683,7 @@ const SellProductModal = ({
         discount: 0,
         discountType: 'fixed',
         isGift: false,
+        bonusPercent: Number(product.bonus_percent || 0),
         currentStock: product.stock_quantity
       }]);
     }
@@ -1417,6 +1433,30 @@ const SellProductModal = ({
         printThermalReceipt57mm(receiptData);
       } catch (printErr) {
         console.warn('Auto print notice:', printErr);
+      }
+
+      // Accrue staff product bonuses for any bonus items sold
+      const bonusRes = await accrueProductBonuses(supabase, {
+        userId: profile?.id,
+        staffId: (currentStaff && currentStaff !== 'owner') ? currentStaff.id : null,
+        sellerName: (currentStaff && currentStaff !== 'owner')
+          ? (currentStaff.name || currentStaff.username || '')
+          : '',
+        saleId: createdSaleId,
+        items: cart.map((it, idx) => ({
+          productName: it.productName,
+          quantity: it.quantity,
+          bonusPercent: Number(it.bonusPercent || 0),
+          isGift: Boolean(it.isGift),
+          netTotal: it.isGift ? 0 : Number(cartItemCalculations[idx]?.itFinalTotal ?? 0),
+        })),
+      });
+      if (bonusRes?.accrued > 0) {
+        toast.success(
+          i18n.language === 'az'
+            ? `Heyət bonusu hesablandı: +₼${bonusRes.accrued.toFixed(2)}`
+            : `Начислен бонус сотруднику: +₼${bonusRes.accrued.toFixed(2)}`
+        );
       }
 
       setCompletedSaleReceipt(receiptData);

@@ -69,6 +69,7 @@ export const ProductDetailsModal: React.FC<ProductDetailsModalProps> = ({
   const [stockInput, setStockInput] = useState(String(product?.stock_quantity ?? 0));
   const [priceInput, setPriceInput] = useState(String(product?.sale_price ?? product?.price ?? 0));
   const [costInput, setCostInput] = useState(String(product?.purchase_price ?? 0));
+  const [bonusInput, setBonusInput] = useState(String(product?.bonus_percent ?? 0));
   const [factoryPriceInput, setFactoryPriceInput] = useState(String(product?.factory_price ?? ''));
   const [factoryCurrency, setFactoryCurrency] = useState<'AZN' | 'USD' | 'UAN' | 'TRY'>('USD');
   const [currencyPickerOpen, setCurrencyPickerOpen] = useState(false);
@@ -93,6 +94,7 @@ export const ProductDetailsModal: React.FC<ProductDetailsModalProps> = ({
       setStockInput(String(product.stock_quantity ?? 0));
       setPriceInput(String(product.sale_price ?? product.price ?? 0));
       setCostInput(String(product.purchase_price ?? 0));
+      setBonusInput(String(product.bonus_percent ?? 0));
 
       let initialCatId = product.category_id || null;
       if (!initialCatId && product.category) {
@@ -201,6 +203,7 @@ export const ProductDetailsModal: React.FC<ProductDetailsModalProps> = ({
         stock_quantity: parseFloat(stockInput) || 0,
         sale_price: parseFloat(priceInput) || 0,
         purchase_price: parseFloat(costInput) || 0,
+        bonus_percent: Math.max(0, parseFloat(bonusInput) || 0),
         factory_price: formattedFp,
         description: product.description,
         attributes: cleanAttributesForSave(attributes),
@@ -389,6 +392,27 @@ export const ProductDetailsModal: React.FC<ProductDetailsModalProps> = ({
                 onChangeText={setPriceInput}
                 keyboardType="decimal-pad"
                 placeholder="0.00"
+                editable={canManageProducts}
+              />
+            </View>
+
+            <View style={[styles.priceSingleBox, { backgroundColor: '#FFFBEB', borderColor: '#FDE68A', borderWidth: 1, borderRadius: 12, padding: 10 }]}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                <Text style={{ fontSize: 11, fontWeight: '800', color: '#92400E', textTransform: 'uppercase' }}>
+                  🎁 Heyət Bonusu (%)
+                </Text>
+                {Number(bonusInput) > 0 && Number(priceInput) > 0 && (
+                  <Text style={{ fontSize: 12, fontWeight: '800', color: '#B45309' }}>
+                    +{((Number(priceInput) * Number(bonusInput)) / 100).toFixed(2)} ₼
+                  </Text>
+                )}
+              </View>
+              <TextInput
+                style={[styles.textInput, { backgroundColor: '#FFFFFF', borderColor: '#FCD34D' }]}
+                value={bonusInput}
+                onChangeText={setBonusInput}
+                keyboardType="decimal-pad"
+                placeholder="0"
                 editable={canManageProducts}
               />
             </View>

@@ -52,7 +52,8 @@ const EditProductModal = ({ isOpen, onClose, product, categories, suppliers = []
     critical_stock: '',
     supplier_id: '',
     unit: 'pcs',
-    color: ''
+    color: '',
+    bonus_percent: ''
   });
   const [attributes, setAttributes] = useState([]);
 
@@ -119,7 +120,8 @@ const EditProductModal = ({ isOpen, onClose, product, categories, suppliers = []
         critical_stock: product.critical_stock?.toString() || '5',
         supplier_id: product.supplier_id || '',
         unit: product.unit || 'pcs',
-        color: product.color || ''
+        color: product.color || '',
+        bonus_percent: product.bonus_percent ? String(product.bonus_percent) : ''
       });
       setImagePreview(product.image_url || null);
       setImageFile(null);
@@ -229,6 +231,7 @@ const EditProductModal = ({ isOpen, onClose, product, categories, suppliers = []
       supplier_id: formData.supplier_id || null,
       unit: formData.unit,
       color: formData.color,
+      bonus_percent: Math.max(0, parseFloat(formData.bonus_percent || 0) || 0),
       attributes: cleanAttrs
     };
 
@@ -240,10 +243,11 @@ const EditProductModal = ({ isOpen, onClose, product, categories, suppliers = []
     let data = res.data;
     let error = res.error;
 
-    if (error && (error.message.includes('attributes') || error.message.includes('color') || error.message.includes('unit') || error.message.includes('schema cache'))) {
+    if (error && (error.message.includes('attributes') || error.message.includes('color') || error.message.includes('unit') || error.message.includes('bonus_percent') || error.message.includes('schema cache'))) {
       delete updatePayload.attributes;
       delete updatePayload.unit;
       delete updatePayload.color;
+      delete updatePayload.bonus_percent;
       let fallbackRes = await supabase.from('products').update(updatePayload).eq('id', product.id).select();
       data = fallbackRes.data;
       error = fallbackRes.error;
@@ -559,6 +563,35 @@ const EditProductModal = ({ isOpen, onClose, product, categories, suppliers = []
                         <span className="text-[10px] text-merkez-blue font-bold ml-1 mt-1 block uppercase">
                           {t('warehouse.thPrice')} <span className="text-red-500">*</span>
                         </span>
+                      </div>
+                    </div>
+
+                    {/* Staff Bonus (%) */}
+                    <div className="mt-3 p-3 rounded-xl bg-amber-50/70 border border-amber-200/80">
+                      <div className="flex items-center justify-between mb-1.5">
+                        <span className="text-[10px] text-amber-800 font-black uppercase tracking-wider">
+                          {i18n.language === 'az' ? 'Heyət Bonusu (%)' : i18n.language === 'ru' ? 'Бонус персонала (%)' : 'Staff Bonus (%)'}
+                        </span>
+                        {Number(formData.bonus_percent || 0) > 0 && Number(formData.price || 0) > 0 && (
+                          <span className="text-xs font-extrabold text-amber-700">
+                            +{((Number(formData.price) * Number(formData.bonus_percent)) / 100).toFixed(2)} ₼ / {formData.unit || 'əd'}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center rounded-xl bg-white border border-amber-200 focus-within:border-amber-500 transition-all overflow-hidden">
+                        <span className="flex items-center justify-center px-3 py-2 text-xs font-black text-amber-600 border-r border-amber-200 bg-amber-50 select-none">
+                          %
+                        </span>
+                        <input
+                          type="number"
+                          step="0.1"
+                          min="0"
+                          max="100"
+                          placeholder="0"
+                          className="w-full px-3 py-2 bg-transparent text-sm focus:outline-none font-bold text-gray-900"
+                          value={formData.bonus_percent}
+                          onChange={(e) => setFormData({ ...formData, bonus_percent: e.target.value })}
+                        />
                       </div>
                     </div>
                   </div>

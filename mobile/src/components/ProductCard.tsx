@@ -184,6 +184,14 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
                 </Text>
               </View>
             ) : null}
+
+            {Number(product.bonus_percent || 0) > 0 && (
+              <View style={[styles.pricePill, { backgroundColor: '#FEF3C7', borderColor: '#FDE68A', borderWidth: 1 }]}>
+                <Text style={{ fontSize: 11, fontWeight: '800', color: '#92400E' }}>
+                  🎁 {Number(product.bonus_percent)}%
+                </Text>
+              </View>
+            )}
           </View>
 
           {/* Action Buttons Row */}
@@ -210,9 +218,18 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
       ) : (
         /* Staff / Non-admin layout: Price on left, Cart button on right on same line */
         <View style={styles.staffFooterRow}>
-          <Text style={styles.salePrice}>
-            {Number(product.sale_price || product.price || 0).toFixed(2)} ₼
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Text style={styles.salePrice}>
+              {Number(product.sale_price || product.price || 0).toFixed(2)} ₼
+            </Text>
+            {Number(product.bonus_percent || 0) > 0 && (
+              <View style={{ backgroundColor: '#FEF3C7', borderColor: '#FDE68A', borderWidth: 1, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
+                <Text style={{ fontSize: 10, fontWeight: '800', color: '#92400E' }}>
+                  🎁 {Number(product.bonus_percent)}%
+                </Text>
+              </View>
+            )}
+          </View>
 
           {onAddToCart && (
             <TouchableOpacity

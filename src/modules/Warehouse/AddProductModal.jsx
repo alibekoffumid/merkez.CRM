@@ -45,7 +45,8 @@ const AddProductModal = ({ isOpen, onClose, categories = [], suppliers = [], onP
     stock_quantity: '0',
     critical_stock: '5',
     supplier_id: '',
-    unit: 'pcs'
+    unit: 'pcs',
+    bonus_percent: ''
   });
   const [attributes, setAttributes] = useState([]);
 
@@ -83,7 +84,7 @@ const AddProductModal = ({ isOpen, onClose, categories = [], suppliers = [], onP
     } else {
       setFormData({
         name: '', price: '', purchase_price: '', factory_price: '', barcode: '',
-        category_id: '', stock_quantity: '0', critical_stock: '5', supplier_id: '', unit: 'pcs'
+        category_id: '', stock_quantity: '0', critical_stock: '5', supplier_id: '', unit: 'pcs', bonus_percent: ''
       });
       setAttributes([]);
       setFactoryCurrency('USD');
@@ -206,6 +207,7 @@ const AddProductModal = ({ isOpen, onClose, categories = [], suppliers = [], onP
       user_id: profile?.id,
       warehouse_id: warehouseId,
       unit: formData.unit,
+      bonus_percent: Math.max(0, parseFloat(formData.bonus_percent || 0) || 0),
       attributes: cleanAttrs,
       ...(isSecondHand && trimmedSellerName ? { seller_name: trimmedSellerName } : {}),
       ...(isSecondHand && trimmedSellerPhone ? { seller_phone: trimmedSellerPhone } : {}),
@@ -611,6 +613,33 @@ const AddProductModal = ({ isOpen, onClose, categories = [], suppliers = [], onP
                         className="w-full px-5 py-3 bg-gray-50 border border-gray-100 hover:border-merkez-blue hover:bg-white transition-all rounded-xl text-sm font-semibold focus:outline-none focus:border-merkez-blue focus:bg-white shadow-xs"
                         value={formData.critical_stock}
                         onChange={(e) => setFormData({ ...formData, critical_stock: e.target.value })}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Staff Bonus (%) */}
+                  <div className="p-3.5 rounded-xl bg-amber-50/60 border border-amber-200/70">
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="block text-xs font-black text-amber-800 uppercase tracking-widest">
+                        {i18n.language === 'az' ? 'Heyət Bonusu (%)' : i18n.language === 'ru' ? 'Бонус персонала (%)' : 'Staff Bonus (%)'}
+                      </label>
+                      {Number(formData.bonus_percent || 0) > 0 && Number(formData.price || 0) > 0 && (
+                        <span className="text-xs font-extrabold text-amber-700">
+                          +{((Number(formData.price) * Number(formData.bonus_percent)) / 100).toFixed(2)} ₼ / {formData.unit || 'əd'}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center rounded-xl bg-white border border-amber-200 focus-within:border-amber-500 transition-all overflow-hidden">
+                      <span className="px-3 py-2.5 text-xs font-black text-amber-600 bg-amber-50 border-r border-amber-200 select-none">%</span>
+                      <input
+                        type="number"
+                        step="0.1"
+                        min="0"
+                        max="100"
+                        placeholder="0"
+                        className="w-full px-3 py-2.5 bg-transparent text-sm font-bold text-gray-900 focus:outline-none"
+                        value={formData.bonus_percent}
+                        onChange={(e) => setFormData({ ...formData, bonus_percent: e.target.value })}
                       />
                     </div>
                   </div>
