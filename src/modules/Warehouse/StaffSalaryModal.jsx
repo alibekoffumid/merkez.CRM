@@ -163,7 +163,7 @@ const StaffSalaryModal = ({ isOpen, onClose, staff, onUpdate }) => {
                     }}
                     options={[
                       { value: 'salary', label: i18n.language === 'az' ? 'Maaş əlavə et (+)' : 'Начислить зарплату (+)' },
-                      { value: 'bonus', label: i18n.language === 'az' ? 'Mükafat / Premya (+)' : 'Бонус / Премия (+)' },
+                      { value: 'bonus', label: i18n.language === 'az' ? 'Bonus (+)' : 'Бонус (+)' },
                       { value: 'withdrawal', label: i18n.language === 'az' ? 'Ödəniş / Götürdü (-)' : 'Выплата / Взял (-)' }
                     ]}
                     buttonClassName="w-full px-3 py-2.5 bg-gray-50 border border-gray-100 rounded-lg text-sm font-bold focus:outline-none focus:border-merkez-blue transition-colors cursor-pointer text-left flex justify-between items-center"
@@ -246,7 +246,7 @@ const StaffSalaryModal = ({ isOpen, onClose, staff, onUpdate }) => {
                               'bg-red-50 text-red-500'
                             }`}>
                               {trx.type === 'salary' ? (i18n.language === 'az' ? 'Maaş' : 'Зарплата') :
-                               trx.type === 'bonus' ? (i18n.language === 'az' ? 'Premya' : 'Бонус') :
+                               trx.type === 'bonus' ? (i18n.language === 'az' ? 'Bonus' : 'Бонус') :
                                (i18n.language === 'az' ? 'Ödəniş' : 'Выплата')}
                             </span>
                           </td>
