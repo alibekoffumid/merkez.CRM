@@ -244,6 +244,7 @@ const EditProductModal = ({ isOpen, onClose, product, categories, suppliers = []
     let error = res.error;
 
     if (error && (error.message.includes('attributes') || error.message.includes('color') || error.message.includes('unit') || error.message.includes('bonus_percent') || error.message.includes('schema cache'))) {
+      const hadBonus = Number(updatePayload.bonus_percent || 0) > 0;
       delete updatePayload.attributes;
       delete updatePayload.unit;
       delete updatePayload.color;
@@ -252,7 +253,11 @@ const EditProductModal = ({ isOpen, onClose, product, categories, suppliers = []
       data = fallbackRes.data;
       error = fallbackRes.error;
       if (!error) {
-        toast.success(t('warehouse.productUpdated') || 'Товар обновлен', { icon: '⚠️' });
+        if (hadBonus) {
+          toast.error('Bonus saxlanmadı: Supabase-də bonus_percent SQL miqrasiyasını işə salın!', { duration: 6000 });
+        } else {
+          toast.success(t('warehouse.productUpdated') || 'Товар обновлен', { icon: '⚠️' });
+        }
       }
     }
 
@@ -301,6 +306,9 @@ const EditProductModal = ({ isOpen, onClose, product, categories, suppliers = []
         }
         if (updatePayload.attributes !== undefined) {
           syncPayload.attributes = updatePayload.attributes;
+        }
+        if (updatePayload.bonus_percent !== undefined) {
+          syncPayload.bonus_percent = updatePayload.bonus_percent;
         }
 
         const oldBc = (product.barcode || '').trim();
