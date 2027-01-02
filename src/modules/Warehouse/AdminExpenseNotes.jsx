@@ -309,7 +309,7 @@ const AdminExpenseNotes = () => {
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto p-4 md:p-6">
-      <div className="max-w-5xl mx-auto space-y-5">
+      <div className="w-full space-y-5">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
