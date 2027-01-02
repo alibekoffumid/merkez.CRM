@@ -12,6 +12,7 @@ import {
   Circle,
   Info,
   Calendar,
+  Download,
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { supabase } from '../../supabaseClient';
@@ -307,6 +308,112 @@ const AdminExpenseNotes = () => {
     );
   }, [notes]);
 
+  const handleDownloadWord = () => {
+    const listToExport = filteredNotes.length > 0 ? filteredNotes : notes;
+    if (!listToExport || listToExport.length === 0) {
+      toast.error(isAz ? 'Yükləmək üçün qeyd yoxdur' : 'Нет заметок для скачивания');
+      return;
+    }
+
+    const esc = (val) =>
+      String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
+    const expTotals = listToExport.reduce(
+      (acc, n) => {
+        const val = Number(n.amount) || 0;
+        acc.all += val;
+        if (n.is_paid) acc.paid += val;
+        else acc.pending += val;
+        return acc;
+      },
+      { all: 0, paid: 0, pending: 0 }
+    );
+
+    const rowsHtml = listToExport
+      .map((item, idx) => {
+        const amt = Number(item.amount) || 0;
+        const statusText = item.is_paid
+          ? (isAz ? 'Ödənilib / Tamamlanıb' : 'Оплачено / Выполнено')
+          : (isAz ? 'Gözləyir' : 'Ожидает');
+        const amountCell = amt > 0
+          ? `${amt.toFixed(2)} AZN`
+          : (isAz ? 'Sadə qeyd' : 'Заметка');
+
+        return `
+          <tr>
+            <td style="border:1px solid #d1d5db;padding:6px 8px;text-align:center;">${idx + 1}</td>
+            <td style="border:1px solid #d1d5db;padding:6px 8px;white-space:nowrap;">${esc(item.expense_date || '')}</td>
+            <td style="border:1px solid #d1d5db;padding:6px 8px;font-weight:bold;">${esc(item.title || '')}</td>
+            <td style="border:1px solid #d1d5db;padding:6px 8px;">${esc(item.category || '—')}</td>
+            <td style="border:1px solid #d1d5db;padding:6px 8px;">${esc(item.note || '—')}</td>
+            <td style="border:1px solid #d1d5db;padding:6px 8px;">${esc(statusText)}</td>
+            <td style="border:1px solid #d1d5db;padding:6px 8px;text-align:right;font-weight:bold;white-space:nowrap;">${esc(amountCell)}</td>
+          </tr>
+        `;
+      })
+      .join('');
+
+    const docTitle = isAz ? 'Xərclər və Qeydlər' : 'Расходы и Заметки';
+    const htmlContent = `
+      <html xmlns:o="urn:schemas-microsoft-com:office:office"
+            xmlns:w="urn:schemas-microsoft-com:office:word"
+            xmlns="http://www.w3.org/TR/REC-html40">
+      <head>
+        <meta charset="utf-8" />
+        <title>${esc(docTitle)}</title>
+        <style>
+          body { font-family: Calibri, Arial, sans-serif; color: #111827; font-size: 11pt; }
+          h1 { font-size: 18pt; margin: 0 0 4px 0; }
+          .meta { color: #6b7280; font-size: 10pt; margin-bottom: 14px; }
+          table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+          th { background-color: #f3f4f6; border: 1px solid #d1d5db; padding: 8px; text-align: left; font-size: 10pt; }
+          .summary { margin-top: 16px; border: 1px solid #e5e7eb; background: #f9fafb; padding: 10px 12px; }
+        </style>
+      </head>
+      <body>
+        <h1>${esc(docTitle)}</h1>
+        <div class="meta">${esc(isAz ? 'Tarix:' : 'Дата:')} ${esc(todayISO())} &bull; ${esc(isAz ? 'Cəmi qeyd sayı:' : 'Всего записей:')} ${listToExport.length}</div>
+        <table>
+          <thead>
+            <tr>
+              <th style="width:36px;text-align:center;">№</th>
+              <th>${esc(isAz ? 'Tarix' : 'Дата')}</th>
+              <th>${esc(isAz ? 'Başlıq' : 'Название')}</th>
+              <th>${esc(isAz ? 'Kateqoriya' : 'Категория')}</th>
+              <th>${esc(isAz ? 'Qeyd' : 'Комментарий')}</th>
+              <th>${esc(isAz ? 'Status' : 'Статус')}</th>
+              <th style="text-align:right;">${esc(isAz ? 'Məbləğ' : 'Сумма')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rowsHtml}
+          </tbody>
+        </table>
+        <div class="summary">
+          <strong>${esc(isAz ? 'Ümumi məbləğ:' : 'Общая сумма:')}</strong> ${expTotals.all.toFixed(2)} AZN &nbsp;|&nbsp;
+          <strong>${esc(isAz ? 'Gözləyir:' : 'Ожидает:')}</strong> ${expTotals.pending.toFixed(2)} AZN &nbsp;|&nbsp;
+          <strong>${esc(isAz ? 'Ödənilib:' : 'Оплачено:')}</strong> ${expTotals.paid.toFixed(2)} AZN
+        </div>
+      </body>
+      </html>
+    `;
+
+    const blob = new Blob(['\uFEFF', htmlContent], { type: 'application/msword;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Xercler_ve_Qeydler_${todayISO()}.doc`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    toast.success(isAz ? 'Word faylı yükləndi' : 'Word файл скачан');
+  };
+
   return (
     <div className="flex-1 min-h-0 overflow-y-auto p-4 md:p-6">
       <div className="w-full space-y-5">
@@ -328,14 +435,25 @@ const AdminExpenseNotes = () => {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowForm(!showForm)}
-            className="px-4 py-2.5 rounded-xl bg-gray-900 hover:bg-black text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-all"
-          >
-            <Plus className="w-4 h-4" />
-            {isAz ? 'Yeni qeyd əlavə et' : isRu ? 'Добавить заметку' : 'Add Note'}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleDownloadWord}
+              className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-all"
+            >
+              <Download className="w-4 h-4" />
+              {isAz ? 'Word Yüklə' : isRu ? 'Скачать Word' : 'Download Word'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowForm(!showForm)}
+              className="px-4 py-2.5 rounded-xl bg-gray-900 hover:bg-black text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-all"
+            >
+              <Plus className="w-4 h-4" />
+              {isAz ? 'Yeni qeyd əlavə et' : isRu ? 'Добавить заметку' : 'Add Note'}
+            </button>
+          </div>
         </div>
 
         {/* Isolation Notice */}
