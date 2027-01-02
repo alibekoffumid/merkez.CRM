@@ -42,6 +42,7 @@ const AdminExpenseNotes = () => {
   const [notes, setNotes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [useProfileFallback, setUseProfileFallback] = useState(false);
+  const [entryMode, setEntryMode] = useState('expense'); // 'expense' | 'note'
 
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'pending' | 'paid'
@@ -151,7 +152,7 @@ const AdminExpenseNotes = () => {
     const payload = {
       user_id: ownerId,
       title: cleanTitle,
-      amount: Number(amount) || 0,
+      amount: entryMode === 'note' ? 0 : (Number(amount) || 0),
       category: category.trim(),
       note: noteText.trim(),
       expense_date: expenseDate || todayISO(),
@@ -317,12 +318,12 @@ const AdminExpenseNotes = () => {
             </div>
             <div>
               <h2 className="text-xl font-black text-gray-900">
-                {isAz ? 'Xərclər (Admin Qeydləri)' : isRu ? 'Расходы (Заметки админа)' : 'Expenses (Admin Notes)'}
+                {isAz ? 'Xərclər və Qeydlər' : isRu ? 'Расходы и Заметки' : 'Expenses & Notes'}
               </h2>
               <p className="text-xs text-gray-500 font-medium">
                 {isAz
-                  ? 'Yalnız yadda saxlamaq üçün şəxsi xərc qeydləri'
-                  : 'Личные заметки по расходам — чтобы не забыть'}
+                  ? 'Yalnız yadda saxlamaq üçün şəxsi xərc və sadə qeydlər'
+                  : 'Личные заметки и расходы — чтобы не забыть'}
               </p>
             </div>
           </div>
@@ -372,42 +373,75 @@ const AdminExpenseNotes = () => {
         {/* Add Form */}
         {showForm && (
           <form onSubmit={handleAdd} className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-black text-gray-900">
-                {isAz ? 'Yeni xərc qeydi' : 'Новая заметка о расходе'}
-              </h3>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-black text-gray-900">
+                  {entryMode === 'note'
+                    ? (isAz ? 'Yeni sadə qeyd' : 'Новая заметка')
+                    : (isAz ? 'Yeni xərc qeydi' : 'Новая заметка о расходе')}
+                </h3>
+                <div className="flex items-center gap-1 bg-gray-100 p-1 rounded-lg">
+                  <button
+                    type="button"
+                    onClick={() => setEntryMode('expense')}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all ${
+                      entryMode === 'expense' ? 'bg-gray-900 text-white shadow-xs' : 'text-gray-600 hover:text-gray-900'
+                    }`}
+                  >
+                    {isAz ? 'Xərc qeydi' : 'Расход'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEntryMode('note');
+                      setAmount('');
+                    }}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all ${
+                      entryMode === 'note' ? 'bg-gray-900 text-white shadow-xs' : 'text-gray-600 hover:text-gray-900'
+                    }`}
+                  >
+                    {isAz ? 'Sadə qeyd' : 'Просто заметка'}
+                  </button>
+                </div>
+              </div>
               <button type="button" onClick={() => setShowForm(false)} className="text-gray-400 hover:text-gray-600">
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <div className="sm:col-span-2">
+              <div className={entryMode === 'note' ? 'sm:col-span-2 lg:col-span-3' : 'sm:col-span-2'}>
                 <label className="block text-[11px] font-bold text-gray-500 mb-1">
-                  {isAz ? 'Nə üçün *' : 'Название / За что *'}
+                  {entryMode === 'note'
+                    ? (isAz ? 'Qeyd başlığı *' : 'Заголовок заметки *')
+                    : (isAz ? 'Nə üçün *' : 'Название / За что *')}
                 </label>
                 <input
                   type="text"
                   required
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder={isAz ? 'Məs: İcarə, Kommunal, Şəxsi...' : 'Напр.: Аренда, Коммунальные, Личное...'}
+                  placeholder={entryMode === 'note'
+                    ? (isAz ? 'Məs: Sabah zəng etmək, sifariş yoxlamaq...' : 'Напр.: Позвонить завтра, проверить заказ...')
+                    : (isAz ? 'Məs: İcarə, Kommunal, Şəxsi...' : 'Напр.: Аренда, Коммунальные, Личное...')}
                   className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm font-bold outline-none focus:ring-2 focus:ring-gray-900"
                 />
               </div>
-              <div>
-                <label className="block text-[11px] font-bold text-gray-500 mb-1">
-                  {isAz ? 'Məbləğ (₼)' : 'Сумма (₼)'}
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                  placeholder="0.00"
-                  className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm font-bold outline-none focus:ring-2 focus:ring-gray-900"
-                />
-              </div>
+              {entryMode === 'expense' && (
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-500 mb-1">
+                    {isAz ? 'Məbləğ (₼) — istəyə bağlı' : 'Сумма (₼) — необяз.'}
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={amount}
+                    onChange={(e) => setAmount(e.target.value)}
+                    placeholder="0.00"
+                    className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm font-bold outline-none focus:ring-2 focus:ring-gray-900"
+                  />
+                </div>
+              )}
               <div>
                 <label className="block text-[11px] font-bold text-gray-500 mb-1">
                   {isAz ? 'Tarix' : 'Дата'}
@@ -617,9 +651,15 @@ const AdminExpenseNotes = () => {
                   </div>
 
                   <div className="flex items-center gap-3 shrink-0">
-                    <span className="text-base font-black text-gray-900">
-                      ₼{(Number(item.amount) || 0).toFixed(2)}
-                    </span>
+                    {Number(item.amount || 0) > 0 ? (
+                      <span className="text-base font-black text-gray-900">
+                        ₼{Number(item.amount).toFixed(2)}
+                      </span>
+                    ) : (
+                      <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-100">
+                        {isAz ? 'Qeyd' : isRu ? 'Заметка' : 'Note'}
+                      </span>
+                    )}
 
                     <div className="flex items-center gap-1">
                       <button
