@@ -21,6 +21,7 @@ import {
   Sparkles,
   Maximize2,
 } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Product } from '../types';
 import { labelPrintService, LabelPrintItem } from '../services/labelPrintService';
 import { receiptService, PrinterConfig } from '../services/receiptService';
@@ -45,6 +46,7 @@ export const LabelPrintModal: React.FC<LabelPrintModalProps> = ({
   onClose,
   products,
 }) => {
+  const insets = useSafeAreaInsets();
   const [items, setItems] = useState<LabelPrintItem[]>([]);
   const [printing, setPrinting] = useState(false);
   const [printerSettingsVisible, setPrinterSettingsVisible] = useState(false);
@@ -286,7 +288,7 @@ export const LabelPrintModal: React.FC<LabelPrintModalProps> = ({
           </ScrollView>
 
           {/* Footer Summary & Action */}
-          <View style={styles.footer}>
+          <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
             <View style={styles.footerInfoRow}>
               <Text style={styles.footerLabel}>Çap ediləcək etiketlər:</Text>
               <Text style={styles.footerVal}>{totalLabels} ədəd</Text>
