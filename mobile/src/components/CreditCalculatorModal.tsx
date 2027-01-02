@@ -18,6 +18,7 @@ import {
   Percent,
   Calendar,
 } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   BankTariffSetting,
   CreditBank,
@@ -38,6 +39,7 @@ export const CreditCalculatorModal: React.FC<CreditCalculatorModalProps> = ({
   onClose,
   initialPrice = 500,
 }) => {
+  const insets = useSafeAreaInsets();
   const [priceInput, setPriceInput] = useState<string>(String(initialPrice || 500));
   const [downpaymentInput, setDownpaymentInput] = useState<string>('0');
   const [selectedBank, setSelectedBank] = useState<CreditBank>('Birkart');
@@ -316,7 +318,7 @@ export const CreditCalculatorModal: React.FC<CreditCalculatorModalProps> = ({
           </ScrollView>
 
           {/* Footer Action */}
-          <View style={styles.footer}>
+          <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
             <TouchableOpacity style={styles.closeActionBtn} onPress={onClose} activeOpacity={0.8}>
               <Text style={styles.closeActionBtnText}>Bağla</Text>
             </TouchableOpacity>
