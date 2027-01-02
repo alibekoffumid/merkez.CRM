@@ -43,6 +43,7 @@ import {
   ChevronDown,
   ChevronUp,
   KeyRound,
+  AlertTriangle,
 } from 'lucide-react-native';
 import { POSCartItem } from '../types';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -92,6 +93,15 @@ export const POSScreen: React.FC<POSScreenProps> = ({
 }) => {
   const { profile, currentStaff, permissions, lockAfterSale } = useAuth();
   const lastCompletedSaleRef = useRef<{ signature: string; timestamp: number } | null>(null);
+  const [checkoutConfirmState, setCheckoutConfirmState] = useState<{
+    saleSignature: string;
+    isDuplicate: boolean;
+    itemCount: number;
+    totalQty: number;
+    methodText: string;
+    channelText: string;
+    totalAmount: number;
+  } | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<POSPaymentMethod>('CASH');
   const [selectedBank, setSelectedBank] = useState<CreditBank>('ABB Kredit');
   const [installmentMonths, setInstallmentMonths] = useState<number>(12);
@@ -787,33 +797,15 @@ export const POSScreen: React.FC<POSScreenProps> = ({
 
     const totalQty = cart.reduce((sum, i) => sum + Number(i.quantity || 0), 0);
 
-    if (isRecentDuplicate) {
-      Alert.alert(
-        'Diqqət! Təkrar satış şübhəsi',
-        `Son 10 dəqiqə ərzində eyni ${cart.length} məhsul (${totalQty} əd.) və eyni məbləğlə (₼${total.toFixed(2)}, ${methodText}) satış artıq rəsmiləşdirilib.\n\nYenidən satış etmək istədiyinizə əminsiniz?`,
-        [
-          { text: 'Ləğv et', style: 'cancel' },
-          {
-            text: 'Yenidən rəsmiləşdir',
-            style: 'destructive',
-            onPress: () => executeCheckout(saleSignature),
-          },
-        ]
-      );
-      return;
-    }
-
-    Alert.alert(
-      'Satışı təsdiqlə',
-      `${cart.length} məhsul (${totalQty} əd.)\nÖdəniş: ${methodText}\nYekun məbləğ: ₼${total.toFixed(2)}\n\nSatışı rəsmiləşdirmək istəyirsiniz?`,
-      [
-        { text: 'Ləğv et', style: 'cancel' },
-        {
-          text: 'Təsdiqlə',
-          onPress: () => executeCheckout(saleSignature),
-        },
-      ]
-    );
+    setCheckoutConfirmState({
+      saleSignature,
+      isDuplicate: isRecentDuplicate,
+      itemCount: cart.length,
+      totalQty,
+      methodText,
+      channelText: salesChannel || 'Mağaza',
+      totalAmount: total,
+    });
   };
 
   // Item modal handlers
@@ -2090,6 +2082,118 @@ export const POSScreen: React.FC<POSScreenProps> = ({
         </>
       )}
       </KeyboardAvoidingView>
+
+      {/* Checkout Confirmation / Duplicate Guard Modal */}
+      <Modal
+        visible={checkoutConfirmState !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setCheckoutConfirmState(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.confirmModalCard}>
+            <View style={styles.itemModalHeader}>
+              <View style={styles.itemModalTitleRow}>
+                <View
+                  style={[
+                    styles.confirmIconBadge,
+                    checkoutConfirmState?.isDuplicate
+                      ? styles.confirmIconBadgeWarn
+                      : styles.confirmIconBadgeOk,
+                  ]}
+                >
+                  {checkoutConfirmState?.isDuplicate ? (
+                    <AlertTriangle size={18} color="#D97706" />
+                  ) : (
+                    <CheckCircle2 size={18} color="#059669" />
+                  )}
+                </View>
+                <Text style={styles.itemModalTitle}>
+                  {checkoutConfirmState?.isDuplicate
+                    ? 'Təkrar satış şübhəsi'
+                    : 'Satışı təsdiqlə'}
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => setCheckoutConfirmState(null)}
+                style={styles.modalCloseBtn}
+              >
+                <X size={18} color="#6B7280" />
+              </TouchableOpacity>
+            </View>
+
+            {checkoutConfirmState && (
+              <View style={styles.confirmModalBody}>
+                {checkoutConfirmState.isDuplicate ? (
+                  <View style={styles.confirmWarnBanner}>
+                    <Text style={styles.confirmWarnText}>
+                      Son 10 dəqiqə ərzində eyni məhsullar və məbləğlə satış artıq rəsmiləşdirilib. Yenidən rəsmiləşdirmək istədiyinizə əminsiniz?
+                    </Text>
+                  </View>
+                ) : (
+                  <Text style={styles.confirmSubtitle}>
+                    Zəhmət olmasa satış məlumatlarını yoxlayıb təsdiqləyin:
+                  </Text>
+                )}
+
+                <View style={styles.confirmSummaryBox}>
+                  <View style={styles.confirmSummaryRow}>
+                    <Text style={styles.confirmSummaryLabel}>Məhsul sayı:</Text>
+                    <Text style={styles.confirmSummaryValue}>
+                      {checkoutConfirmState.itemCount} növ ({checkoutConfirmState.totalQty} əd.)
+                    </Text>
+                  </View>
+                  <View style={styles.confirmSummaryRow}>
+                    <Text style={styles.confirmSummaryLabel}>Ödəniş üsulu:</Text>
+                    <Text style={styles.confirmSummaryValue}>
+                      {checkoutConfirmState.methodText}
+                    </Text>
+                  </View>
+                  <View style={styles.confirmSummaryRow}>
+                    <Text style={styles.confirmSummaryLabel}>Satış kanalı:</Text>
+                    <Text style={styles.confirmSummaryValue}>
+                      {checkoutConfirmState.channelText}
+                    </Text>
+                  </View>
+                  <View style={[styles.confirmSummaryRow, styles.confirmSummaryTotalRow]}>
+                    <Text style={styles.confirmSummaryTotalLabel}>Yekun məbləğ:</Text>
+                    <Text style={styles.confirmSummaryTotalValue}>
+                      {checkoutConfirmState.totalAmount.toFixed(2)} ₼
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.confirmBtnRow}>
+                  <TouchableOpacity
+                    style={styles.confirmCancelBtn}
+                    onPress={() => setCheckoutConfirmState(null)}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={styles.confirmCancelBtnText}>Ləğv et</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[
+                      styles.confirmSubmitBtn,
+                      checkoutConfirmState.isDuplicate && styles.confirmSubmitBtnWarn,
+                    ]}
+                    onPress={() => {
+                      const sig = checkoutConfirmState.saleSignature;
+                      setCheckoutConfirmState(null);
+                      executeCheckout(sig);
+                    }}
+                    activeOpacity={0.8}
+                  >
+                    <Check size={16} color="#fff" />
+                    <Text style={styles.confirmSubmitBtnText}>
+                      {checkoutConfirmState.isDuplicate ? 'Yenidən təsdiqlə' : 'Təsdiqlə'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
+          </View>
+        </View>
+      </Modal>
 
       {/* Item Custom Price & Discount Modal */}
       <Modal
@@ -3592,6 +3696,132 @@ const styles = StyleSheet.create({
   },
   itemModalBody: {
     gap: 12,
+  },
+  confirmModalCard: {
+    width: '100%',
+    maxWidth: 380,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.16,
+    shadowRadius: 16,
+    elevation: 10,
+  },
+  confirmIconBadge: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  confirmIconBadgeOk: {
+    backgroundColor: '#ECFDF5',
+  },
+  confirmIconBadgeWarn: {
+    backgroundColor: '#FEF3C7',
+  },
+  confirmModalBody: {
+    gap: 14,
+  },
+  confirmSubtitle: {
+    fontSize: 13,
+    color: '#6B7280',
+    fontWeight: '500',
+    lineHeight: 18,
+  },
+  confirmWarnBanner: {
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    borderRadius: 12,
+    padding: 11,
+  },
+  confirmWarnText: {
+    fontSize: 12.5,
+    color: '#92400E',
+    fontWeight: '600',
+    lineHeight: 18,
+  },
+  confirmSummaryBox: {
+    backgroundColor: '#F9FAFB',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    borderRadius: 14,
+    padding: 12,
+    gap: 8,
+  },
+  confirmSummaryRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  confirmSummaryLabel: {
+    fontSize: 13,
+    color: '#6B7280',
+    fontWeight: '600',
+  },
+  confirmSummaryValue: {
+    fontSize: 13,
+    color: '#111827',
+    fontWeight: '700',
+  },
+  confirmSummaryTotalRow: {
+    borderTopWidth: 1,
+    borderTopColor: '#E5E7EB',
+    paddingTop: 8,
+    marginTop: 2,
+  },
+  confirmSummaryTotalLabel: {
+    fontSize: 14,
+    color: '#111827',
+    fontWeight: '800',
+  },
+  confirmSummaryTotalValue: {
+    fontSize: 17,
+    color: '#059669',
+    fontWeight: '900',
+  },
+  confirmBtnRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 2,
+  },
+  confirmCancelBtn: {
+    flex: 1,
+    height: 46,
+    borderRadius: 12,
+    backgroundColor: '#F3F4F6',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  confirmCancelBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#374151',
+  },
+  confirmSubmitBtn: {
+    flex: 1.3,
+    height: 46,
+    borderRadius: 12,
+    backgroundColor: '#059669',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  confirmSubmitBtnWarn: {
+    backgroundColor: '#D97706',
+  },
+  confirmSubmitBtnText: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#FFFFFF',
   },
   modalProductName: {
     fontSize: 14,
