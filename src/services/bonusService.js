@@ -64,7 +64,6 @@ export async function accrueProductBonuses(
         user_id: userId,
         type: 'bonus',
         amount: bonusAmount,
-        date: new Date().toISOString(),
         description: desc,
       },
       pbRow: {
@@ -91,14 +90,55 @@ export async function accrueProductBonuses(
       return { accrued: 0, error };
     }
 
-    // Also record in staff_penalties_bonuses so Analiz / KPI & Cərimə və Bonuslar reflect it
+    // Also record in staff_penalties_bonuses (or profiles.__staff_penalties_bonuses fallback) so Analiz / KPI & Cərimə və Bonuslar reflect it
     const pbPayload = rows.map((r, idx) => ({
       ...r.pbRow,
       salary_transaction_id: insertedTx?.[idx]?.id || null,
     }));
     const { error: pbErr } = await supabase.from('staff_penalties_bonuses').insert(pbPayload);
     if (pbErr) {
-      console.warn('staff_penalties_bonuses bonus sync warning:', pbErr);
+      const msg = String(pbErr.message || '').toLowerCase();
+      const isMissingTbl =
+        String(pbErr.code || '') === '42P01' ||
+        String(pbErr.code || '') === 'PGRST205' ||
+        pbErr.status === 404 ||
+        msg.includes('does not exist') ||
+        msg.includes('could not find the table');
+
+      if (isMissingTbl) {
+        try {
+          const { data: profRow } = await supabase
+            .from('profiles')
+            .select('role_permissions')
+            .eq('id', userId)
+            .maybeSingle();
+          const currentPerms =
+            profRow?.role_permissions && typeof profRow.role_permissions === 'object'
+              ? profRow.role_permissions
+              : {};
+          const existingList = Array.isArray(currentPerms.__staff_penalties_bonuses)
+            ? currentPerms.__staff_penalties_bonuses
+            : [];
+          const fallbackItems = pbPayload.map((item, i) => ({
+            ...item,
+            id: `${Date.now()}-${i}-${Math.random().toString(36).slice(2, 7)}`,
+            created_at: new Date().toISOString(),
+          }));
+          await supabase
+            .from('profiles')
+            .update({
+              role_permissions: {
+                ...currentPerms,
+                __staff_penalties_bonuses: [...fallbackItems, ...existingList],
+              },
+            })
+            .eq('id', userId);
+        } catch (fbErr) {
+          console.warn('profiles.__staff_penalties_bonuses fallback warning:', fbErr);
+        }
+      } else {
+        console.warn('staff_penalties_bonuses bonus sync warning:', pbErr);
+      }
     }
 
     return { accrued: Number(totalAccrued.toFixed(2)), count: rows.length };

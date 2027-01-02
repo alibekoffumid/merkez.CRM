@@ -283,6 +283,7 @@ const SellProductModal = ({
             discount: 0,
             discountType: 'fixed',
             isGift: false,
+            bonusPercent: Number(p.bonus_percent || 0),
             currentStock: p.stock_quantity
           }));
           setCart(initialCart);
@@ -1446,7 +1447,11 @@ const SellProductModal = ({
         items: cart.map((it, idx) => ({
           productName: it.productName,
           quantity: it.quantity,
-          bonusPercent: Number(it.bonusPercent || 0),
+          bonusPercent: Number(
+            it.bonusPercent ||
+            (products.find((p) => p.id === it.product_id)?.bonus_percent) ||
+            0
+          ),
           isGift: Boolean(it.isGift),
           netTotal: it.isGift ? 0 : Number(cartItemCalculations[idx]?.itFinalTotal ?? 0),
         })),
