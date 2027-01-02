@@ -219,26 +219,34 @@ const AddProductModal = ({ isOpen, onClose, categories = [], suppliers = [], onP
       .insert([productPayload])
       .select('*, categories(name)');
 
-    if (
+    let addAttempts = 0;
+    while (
       error &&
+      addAttempts < 5 &&
       (error.message.includes('attributes') ||
         error.message.includes('seller_fin') ||
         error.message.includes('seller_name') ||
         error.message.includes('seller_phone') ||
-        error.message.includes('schema cache'))
+        error.message.includes('bonus_percent') ||
+        error.message.includes('schema cache') ||
+        error.message.includes('column'))
     ) {
-      if (error.message.includes('attributes') || error.message.includes('schema cache')) {
+      addAttempts += 1;
+      const match = error.message.match(/Could not find the '([^']+)' column/i);
+      if (match && match[1] && productPayload[match[1]] !== undefined) {
+        delete productPayload[match[1]];
+      } else if (productPayload.attributes !== undefined) {
         delete productPayload.attributes;
-      }
-      if (
-        error.message.includes('seller_fin') ||
-        error.message.includes('seller_name') ||
-        error.message.includes('seller_phone') ||
-        error.message.includes('schema cache')
+      } else if (
+        productPayload.seller_name !== undefined ||
+        productPayload.seller_phone !== undefined ||
+        productPayload.seller_fin !== undefined
       ) {
         delete productPayload.seller_name;
         delete productPayload.seller_phone;
         delete productPayload.seller_fin;
+      } else {
+        break;
       }
       const retryRes = await supabase
         .from('products')

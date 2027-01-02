@@ -243,21 +243,45 @@ const EditProductModal = ({ isOpen, onClose, product, categories, suppliers = []
     let data = res.data;
     let error = res.error;
 
-    if (error && (error.message.includes('attributes') || error.message.includes('color') || error.message.includes('unit') || error.message.includes('bonus_percent') || error.message.includes('schema cache'))) {
-      const hadBonus = Number(updatePayload.bonus_percent || 0) > 0;
-      delete updatePayload.attributes;
-      delete updatePayload.unit;
-      delete updatePayload.color;
-      delete updatePayload.bonus_percent;
-      let fallbackRes = await supabase.from('products').update(updatePayload).eq('id', product.id).select();
+    let hadMissingBonusCol = false;
+    let fallbackUsed = false;
+    let attempts = 0;
+    while (
+      error &&
+      attempts < 5 &&
+      (error.message.includes('attributes') ||
+        error.message.includes('color') ||
+        error.message.includes('unit') ||
+        error.message.includes('bonus_percent') ||
+        error.message.includes('schema cache') ||
+        error.message.includes('column'))
+    ) {
+      attempts += 1;
+      fallbackUsed = true;
+      const match = error.message.match(/Could not find the '([^']+)' column/i);
+      if (match && match[1] && updatePayload[match[1]] !== undefined) {
+        if (match[1] === 'bonus_percent' && Number(updatePayload.bonus_percent || 0) > 0) {
+          hadMissingBonusCol = true;
+        }
+        delete updatePayload[match[1]];
+      } else if (updatePayload.color !== undefined) {
+        delete updatePayload.color;
+      } else if (updatePayload.attributes !== undefined) {
+        delete updatePayload.attributes;
+      } else {
+        break;
+      }
+
+      const fallbackRes = await supabase.from('products').update(updatePayload).eq('id', product.id).select();
       data = fallbackRes.data;
       error = fallbackRes.error;
-      if (!error) {
-        if (hadBonus) {
-          toast.error('Bonus saxlanmadı: Supabase-də bonus_percent SQL miqrasiyasını işə salın!', { duration: 6000 });
-        } else {
-          toast.success(t('warehouse.productUpdated') || 'Товар обновлен', { icon: '⚠️' });
-        }
+    }
+
+    if (!error && fallbackUsed) {
+      if (hadMissingBonusCol) {
+        toast.error('Bonus saxlanmadı: Supabase-də bonus_percent SQL miqrasiyasını işə salın!', { duration: 6000 });
+      } else {
+        toast.success(t('warehouse.productUpdated') || 'Товар обновлен');
       }
     }
 
