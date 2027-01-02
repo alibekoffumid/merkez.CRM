@@ -44,6 +44,7 @@ const AdminExpenseNotes = () => {
   const [notes, setNotes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [useProfileFallback, setUseProfileFallback] = useState(false);
+  const [activeSection, setActiveSection] = useState('expenses'); // 'expenses' | 'notes'
   const [entryMode, setEntryMode] = useState('expense'); // 'expense' | 'note'
 
   const [searchTerm, setSearchTerm] = useState('');
@@ -280,10 +281,23 @@ const AdminExpenseNotes = () => {
     }
   };
 
+  const sectionCounts = useMemo(() => {
+    let expenses = 0;
+    let plainNotes = 0;
+    for (const n of notes) {
+      if (Number(n.amount || 0) > 0) expenses += 1;
+      else plainNotes += 1;
+    }
+    return { expenses, notes: plainNotes };
+  }, [notes]);
+
   const filteredNotes = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     return notes
       .filter((n) => {
+        const isExpense = Number(n.amount || 0) > 0;
+        if (activeSection === 'expenses' && !isExpense) return false;
+        if (activeSection === 'notes' && isExpense) return false;
         if (statusFilter === 'pending' && n.is_paid) return false;
         if (statusFilter === 'paid' && !n.is_paid) return false;
         if (!q) return true;
@@ -294,18 +308,24 @@ const AdminExpenseNotes = () => {
         );
       })
       .sort((a, b) => String(b.expense_date || '').localeCompare(String(a.expense_date || '')));
-  }, [notes, searchTerm, statusFilter]);
+  }, [notes, activeSection, searchTerm, statusFilter]);
 
   const totals = useMemo(() => {
     return notes.reduce(
       (acc, n) => {
         const val = Number(n.amount) || 0;
-        acc.all += val;
-        if (n.is_paid) acc.paid += val;
-        else acc.pending += val;
+        if (val > 0) {
+          acc.all += val;
+          if (n.is_paid) acc.paid += val;
+          else acc.pending += val;
+        } else {
+          acc.noteAll += 1;
+          if (n.is_paid) acc.noteDone += 1;
+          else acc.notePending += 1;
+        }
         return acc;
       },
-      { all: 0, paid: 0, pending: 0 }
+      { all: 0, paid: 0, pending: 0, noteAll: 0, noteDone: 0, notePending: 0 }
     );
   }, [notes]);
 
@@ -342,11 +362,64 @@ const AdminExpenseNotes = () => {
 
           <button
             type="button"
-            onClick={() => setShowForm(!showForm)}
+            onClick={() => {
+              const nextOpen = !showForm;
+              if (nextOpen) {
+                const mode = activeSection === 'notes' ? 'note' : 'expense';
+                setEntryMode(mode);
+                if (mode === 'note') setAmount('');
+              }
+              setShowForm(nextOpen);
+            }}
             className="px-4 py-2.5 rounded-xl bg-gray-900 hover:bg-black text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-all"
           >
             <Plus className="w-4 h-4" />
-            {isAz ? 'Yeni qeyd əlavə et' : isRu ? 'Добавить заметку' : 'Add Note'}
+            {activeSection === 'notes'
+              ? (isAz ? 'Yeni qeyd əlavə et' : isRu ? 'Добавить заметку' : 'Add Note')
+              : (isAz ? 'Yeni xərc əlavə et' : isRu ? 'Добавить расход' : 'Add Expense')}
+          </button>
+        </div>
+
+        {/* Section Switcher: Expenses vs Notes */}
+        <div className="flex items-center gap-2 bg-white p-1.5 rounded-xl border border-gray-200 w-fit">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveSection('expenses');
+              setEntryMode('expense');
+            }}
+            className={`px-4 py-2 rounded-lg text-xs font-extrabold transition-all flex items-center gap-2 ${
+              activeSection === 'expenses'
+                ? 'bg-gray-900 text-white shadow-xs'
+                : 'text-gray-600 hover:text-gray-900'
+            }`}
+          >
+            <span>{isAz ? 'Xərclər' : isRu ? 'Расходы' : 'Expenses'}</span>
+            <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
+              activeSection === 'expenses' ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-600'
+            }`}>
+              {sectionCounts.expenses}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveSection('notes');
+              setEntryMode('note');
+              setAmount('');
+            }}
+            className={`px-4 py-2 rounded-lg text-xs font-extrabold transition-all flex items-center gap-2 ${
+              activeSection === 'notes'
+                ? 'bg-blue-600 text-white shadow-xs'
+                : 'text-gray-600 hover:text-gray-900'
+            }`}
+          >
+            <span>{isAz ? 'Qeydlər' : isRu ? 'Заметки' : 'Notes'}</span>
+            <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
+              activeSection === 'notes' ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-600'
+            }`}>
+              {sectionCounts.notes}
+            </span>
           </button>
         </div>
 
@@ -361,26 +434,49 @@ const AdminExpenseNotes = () => {
         </div>
 
         {/* Summary Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="bg-white p-4 rounded-xl border border-gray-100 shadow-xs">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-1">
-              {isAz ? 'Ümumi qeydlər' : 'Всего по заметкам'}
+        {activeSection === 'expenses' ? (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="bg-white p-4 rounded-xl border border-gray-100 shadow-xs">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-1">
+                {isAz ? 'Ümumi xərclər' : 'Всего по расходам'}
+              </div>
+              <div className="text-2xl font-black text-gray-900">₼{totals.all.toFixed(2)}</div>
             </div>
-            <div className="text-2xl font-black text-gray-900">₼{totals.all.toFixed(2)}</div>
-          </div>
-          <div className="bg-white p-4 rounded-xl border border-gray-100 shadow-xs">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-amber-500 mb-1">
-              {isAz ? 'Gözləyir / Ödənilməyib' : 'Ожидает / Не оплачено'}
+            <div className="bg-white p-4 rounded-xl border border-gray-100 shadow-xs">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-amber-500 mb-1">
+                {isAz ? 'Gözləyir / Ödənilməyib' : 'Ожидает / Не оплачено'}
+              </div>
+              <div className="text-2xl font-black text-amber-600">₼{totals.pending.toFixed(2)}</div>
             </div>
-            <div className="text-2xl font-black text-amber-600">₼{totals.pending.toFixed(2)}</div>
-          </div>
-          <div className="bg-white p-4 rounded-xl border border-gray-100 shadow-xs">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-500 mb-1">
-              {isAz ? 'Tamamlanıb / Ödənilib' : 'Выполнено / Оплачено'}
+            <div className="bg-white p-4 rounded-xl border border-gray-100 shadow-xs">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-500 mb-1">
+                {isAz ? 'Tamamlanıb / Ödənilib' : 'Выполнено / Оплачено'}
+              </div>
+              <div className="text-2xl font-black text-emerald-600">₼{totals.paid.toFixed(2)}</div>
             </div>
-            <div className="text-2xl font-black text-emerald-600">₼{totals.paid.toFixed(2)}</div>
           </div>
-        </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="bg-white p-4 rounded-xl border border-gray-100 shadow-xs">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-1">
+                {isAz ? 'Ümumi qeydlər' : 'Всего заметок'}
+              </div>
+              <div className="text-2xl font-black text-gray-900">{totals.noteAll} {isAz ? 'ədəd' : 'шт.'}</div>
+            </div>
+            <div className="bg-white p-4 rounded-xl border border-gray-100 shadow-xs">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-amber-500 mb-1">
+                {isAz ? 'Aktiv / Gözləyir' : 'Активные'}
+              </div>
+              <div className="text-2xl font-black text-amber-600">{totals.notePending} {isAz ? 'ədəd' : 'шт.'}</div>
+            </div>
+            <div className="bg-white p-4 rounded-xl border border-gray-100 shadow-xs">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-500 mb-1">
+                {isAz ? 'Tamamlanıb' : 'Выполнено'}
+              </div>
+              <div className="text-2xl font-black text-emerald-600">{totals.noteDone} {isAz ? 'ədəd' : 'шт.'}</div>
+            </div>
+          </div>
+        )}
 
         {/* Add Form */}
         {showForm && (
@@ -529,7 +625,7 @@ const AdminExpenseNotes = () => {
             {[
               { id: 'all', label: isAz ? 'Hamısı' : 'Все' },
               { id: 'pending', label: isAz ? 'Gözləyir' : 'Ожидает' },
-              { id: 'paid', label: isAz ? 'Ödənilib' : 'Оплачено' },
+              { id: 'paid', label: activeSection === 'notes' ? (isAz ? 'Tamamlanıb' : 'Выполнено') : (isAz ? 'Ödənilib' : 'Оплачено') },
             ].map((tab) => (
               <button
                 key={tab.id}
