@@ -98,8 +98,46 @@ export const POSScreen: React.FC<POSScreenProps> = ({
     isDuplicate: boolean;
     itemCount: number;
     totalQty: number;
+    items: Array<{
+      name: string;
+      quantity: number;
+      unitPrice: number;
+      total: number;
+      isGift: boolean;
+    }>;
+    subtotalAmount: number;
+    discountAmount: number;
     methodText: string;
     channelText: string;
+    sellerName: string;
+    clientText: string;
+    creditSummary?: {
+      bank: string;
+      months: number;
+      isZeroInterest: boolean;
+      monthlyPayment: number;
+      contractTotal: number;
+      bankSentAmount: number;
+      grossAmount: number;
+    };
+    splitSummary?: {
+      cash: number;
+      card: number;
+      terminal: number;
+      credit: number;
+      creditBank?: string;
+      creditMonths?: number;
+    };
+    depositSummary?: {
+      advanceAmount: number;
+      advanceRecipient: string;
+      remainingBalance: number;
+    };
+    birmarketSummary?: {
+      category: string;
+      noCommission: boolean;
+      grossAmount: number;
+    };
     totalAmount: number;
   } | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<POSPaymentMethod>('CASH');
@@ -796,14 +834,61 @@ export const POSScreen: React.FC<POSScreenProps> = ({
         : 'Köçürmə';
 
     const totalQty = cart.reduce((sum, i) => sum + Number(i.quantity || 0), 0);
+    const currentSeller = currentStaff === 'owner'
+      ? (profile?.full_name || 'Sahib')
+      : (currentStaff ? currentStaff.name : (profile?.full_name || 'Kassir'));
+    const clientText = clientPhone.trim()
+      ? `${clientName.trim() || 'Müştəri'} (${clientPhone.trim()})`
+      : clientName.trim();
 
     setCheckoutConfirmState({
       saleSignature,
       isDuplicate: isRecentDuplicate,
       itemCount: cart.length,
       totalQty,
+      items: cart.map((i) => {
+        const eff = getItemEffectivePrice(i);
+        return {
+          name: i.product.name,
+          quantity: i.quantity,
+          unitPrice: eff,
+          total: eff * i.quantity,
+          isGift: Boolean(i.isGift),
+        };
+      }),
+      subtotalAmount: subtotal,
+      discountAmount,
       methodText,
       channelText: salesChannel || 'Mağaza',
+      sellerName: currentSeller,
+      clientText,
+      creditSummary: paymentMethod === 'CREDIT' ? {
+        bank: selectedBank,
+        months: installmentMonths,
+        isZeroInterest,
+        monthlyPayment: creditResult.monthlyPayment,
+        contractTotal: creditResult.contractTotal,
+        bankSentAmount: creditResult.bankSentAmount,
+        grossAmount: creditResult.grossAmount,
+      } : undefined,
+      splitSummary: paymentMethod === 'SPLIT' ? {
+        cash: numSplitCash,
+        card: numSplitCard,
+        terminal: numSplitTerminal,
+        credit: numSplitCredit,
+        creditBank: numSplitCredit > 0 ? splitCreditBank : undefined,
+        creditMonths: numSplitCredit > 0 ? splitCreditMonths : undefined,
+      } : undefined,
+      depositSummary: paymentMethod === 'DEPOSIT' ? {
+        advanceAmount: parseFloat(advanceAmountInput) || 0,
+        advanceRecipient: advanceRecipientInput.trim(),
+        remainingBalance: Math.max(0, total - (parseFloat(advanceAmountInput) || 0)),
+      } : undefined,
+      birmarketSummary: paymentMethod === 'BIRMARKET' ? {
+        category: birmarketCategory,
+        noCommission: birmarketNoCommission,
+        grossAmount: birmarketResult.gross,
+      } : undefined,
       totalAmount: total,
     });
   };
@@ -2136,32 +2221,207 @@ export const POSScreen: React.FC<POSScreenProps> = ({
                   </Text>
                 )}
 
-                <View style={styles.confirmSummaryBox}>
-                  <View style={styles.confirmSummaryRow}>
-                    <Text style={styles.confirmSummaryLabel}>Məhsul sayı:</Text>
-                    <Text style={styles.confirmSummaryValue}>
-                      {checkoutConfirmState.itemCount} növ ({checkoutConfirmState.totalQty} əd.)
+                <ScrollView
+                  style={styles.confirmScrollArea}
+                  contentContainerStyle={{ gap: 10 }}
+                  showsVerticalScrollIndicator={false}
+                >
+                  {/* Products List */}
+                  <View style={styles.confirmItemsBox}>
+                    <Text style={styles.confirmSectionTitle}>
+                      Məhsullar ({checkoutConfirmState.itemCount} növ, {checkoutConfirmState.totalQty} əd.)
                     </Text>
+                    {checkoutConfirmState.items.map((it, idx) => (
+                      <View
+                        key={`${it.name}-${idx}`}
+                        style={[
+                          styles.confirmItemRow,
+                          idx > 0 && styles.confirmItemRowBorder,
+                        ]}
+                      >
+                        <View style={{ flex: 1, paddingRight: 8 }}>
+                          <Text style={styles.confirmItemName} numberOfLines={2}>
+                            {it.name}
+                          </Text>
+                          <Text style={styles.confirmItemMeta}>
+                            {it.isGift
+                              ? `${it.quantity} əd. • HƏDİYYƏ`
+                              : `${it.quantity} əd. × ${it.unitPrice.toFixed(2)} ₼`}
+                          </Text>
+                        </View>
+                        <Text
+                          style={[
+                            styles.confirmItemTotal,
+                            it.isGift && { color: '#7C3AED' },
+                          ]}
+                        >
+                          {it.isGift ? '0.00 ₼' : `${it.total.toFixed(2)} ₼`}
+                        </Text>
+                      </View>
+                    ))}
                   </View>
-                  <View style={styles.confirmSummaryRow}>
-                    <Text style={styles.confirmSummaryLabel}>Ödəniş üsulu:</Text>
-                    <Text style={styles.confirmSummaryValue}>
-                      {checkoutConfirmState.methodText}
-                    </Text>
+
+                  {/* General & Payment Summary */}
+                  <View style={styles.confirmSummaryBox}>
+                    <View style={styles.confirmSummaryRow}>
+                      <Text style={styles.confirmSummaryLabel}>Ödəniş üsulu:</Text>
+                      <Text style={styles.confirmSummaryValue}>
+                        {checkoutConfirmState.methodText}
+                      </Text>
+                    </View>
+                    <View style={styles.confirmSummaryRow}>
+                      <Text style={styles.confirmSummaryLabel}>Satış kanalı:</Text>
+                      <Text style={styles.confirmSummaryValue}>
+                        {checkoutConfirmState.channelText}
+                      </Text>
+                    </View>
+                    <View style={styles.confirmSummaryRow}>
+                      <Text style={styles.confirmSummaryLabel}>Satıcı:</Text>
+                      <Text style={styles.confirmSummaryValue}>
+                        {checkoutConfirmState.sellerName}
+                      </Text>
+                    </View>
+                    {checkoutConfirmState.clientText ? (
+                      <View style={styles.confirmSummaryRow}>
+                        <Text style={styles.confirmSummaryLabel}>Müştəri:</Text>
+                        <Text style={styles.confirmSummaryValue} numberOfLines={1}>
+                          {checkoutConfirmState.clientText}
+                        </Text>
+                      </View>
+                    ) : null}
+                    <View style={styles.confirmSummaryRow}>
+                      <Text style={styles.confirmSummaryLabel}>Məhsul cəmi:</Text>
+                      <Text style={styles.confirmSummaryValue}>
+                        {checkoutConfirmState.subtotalAmount.toFixed(2)} ₼
+                      </Text>
+                    </View>
+                    {checkoutConfirmState.discountAmount > 0 ? (
+                      <View style={styles.confirmSummaryRow}>
+                        <Text style={[styles.confirmSummaryLabel, { color: '#059669' }]}>
+                          Endirim:
+                        </Text>
+                        <Text style={[styles.confirmSummaryValue, { color: '#059669' }]}>
+                          -{checkoutConfirmState.discountAmount.toFixed(2)} ₼
+                        </Text>
+                      </View>
+                    ) : null}
+
+                    {/* Credit details */}
+                    {checkoutConfirmState.creditSummary && (
+                      <View style={styles.confirmSubBlock}>
+                        <View style={styles.confirmSummaryRow}>
+                          <Text style={styles.confirmSummaryLabel}>Müddət:</Text>
+                          <Text style={styles.confirmSummaryValue}>
+                            {checkoutConfirmState.creditSummary.months} ay
+                            {checkoutConfirmState.creditSummary.isZeroInterest ? ' (0% Faizsiz)' : ''}
+                          </Text>
+                        </View>
+                        <View style={styles.confirmSummaryRow}>
+                          <Text style={styles.confirmSummaryLabel}>Aylıq ödəniş:</Text>
+                          <Text style={[styles.confirmSummaryValue, { color: '#2563EB' }]}>
+                            {checkoutConfirmState.creditSummary.monthlyPayment.toFixed(2)} ₼ / ay
+                          </Text>
+                        </View>
+                        <View style={styles.confirmSummaryRow}>
+                          <Text style={styles.confirmSummaryLabel}>Kredit şöbəsinə:</Text>
+                          <Text style={styles.confirmSummaryValue}>
+                            {checkoutConfirmState.creditSummary.bankSentAmount.toFixed(2)} ₼
+                          </Text>
+                        </View>
+                        <View style={styles.confirmSummaryRow}>
+                          <Text style={styles.confirmSummaryLabel}>Kassaya vurulan:</Text>
+                          <Text style={styles.confirmSummaryValue}>
+                            {checkoutConfirmState.creditSummary.grossAmount.toFixed(2)} ₼
+                          </Text>
+                        </View>
+                      </View>
+                    )}
+
+                    {/* Split details */}
+                    {checkoutConfirmState.splitSummary && (
+                      <View style={styles.confirmSubBlock}>
+                        {checkoutConfirmState.splitSummary.cash > 0 && (
+                          <View style={styles.confirmSummaryRow}>
+                            <Text style={styles.confirmSummaryLabel}>Nağd:</Text>
+                            <Text style={styles.confirmSummaryValue}>
+                              {checkoutConfirmState.splitSummary.cash.toFixed(2)} ₼
+                            </Text>
+                          </View>
+                        )}
+                        {checkoutConfirmState.splitSummary.card > 0 && (
+                          <View style={styles.confirmSummaryRow}>
+                            <Text style={styles.confirmSummaryLabel}>Kartdan karta:</Text>
+                            <Text style={styles.confirmSummaryValue}>
+                              {checkoutConfirmState.splitSummary.card.toFixed(2)} ₼
+                            </Text>
+                          </View>
+                        )}
+                        {checkoutConfirmState.splitSummary.terminal > 0 && (
+                          <View style={styles.confirmSummaryRow}>
+                            <Text style={styles.confirmSummaryLabel}>POS Terminal:</Text>
+                            <Text style={styles.confirmSummaryValue}>
+                              {checkoutConfirmState.splitSummary.terminal.toFixed(2)} ₼
+                            </Text>
+                          </View>
+                        )}
+                        {checkoutConfirmState.splitSummary.credit > 0 && (
+                          <View style={styles.confirmSummaryRow}>
+                            <Text style={styles.confirmSummaryLabel}>
+                              Kredit ({checkoutConfirmState.splitSummary.creditBank} - {checkoutConfirmState.splitSummary.creditMonths} ay):
+                            </Text>
+                            <Text style={styles.confirmSummaryValue}>
+                              {checkoutConfirmState.splitSummary.credit.toFixed(2)} ₼
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+                    )}
+
+                    {/* Deposit details */}
+                    {checkoutConfirmState.depositSummary && (
+                      <View style={styles.confirmSubBlock}>
+                        <View style={styles.confirmSummaryRow}>
+                          <Text style={styles.confirmSummaryLabel}>Ödənilən avans:</Text>
+                          <Text style={styles.confirmSummaryValue}>
+                            {checkoutConfirmState.depositSummary.advanceAmount.toFixed(2)} ₼
+                          </Text>
+                        </View>
+                        <View style={styles.confirmSummaryRow}>
+                          <Text style={styles.confirmSummaryLabel}>Avans alan:</Text>
+                          <Text style={styles.confirmSummaryValue}>
+                            {checkoutConfirmState.depositSummary.advanceRecipient}
+                          </Text>
+                        </View>
+                        <View style={styles.confirmSummaryRow}>
+                          <Text style={styles.confirmSummaryLabel}>Qalıq borc:</Text>
+                          <Text style={styles.confirmSummaryValue}>
+                            {checkoutConfirmState.depositSummary.remainingBalance.toFixed(2)} ₼
+                          </Text>
+                        </View>
+                      </View>
+                    )}
+
+                    {/* Birmarket details */}
+                    {checkoutConfirmState.birmarketSummary && (
+                      <View style={styles.confirmSubBlock}>
+                        <View style={styles.confirmSummaryRow}>
+                          <Text style={styles.confirmSummaryLabel}>Kateqoriya:</Text>
+                          <Text style={styles.confirmSummaryValue}>
+                            {checkoutConfirmState.birmarketSummary.category}
+                            {checkoutConfirmState.birmarketSummary.noCommission ? ' (Komissiyasız)' : ''}
+                          </Text>
+                        </View>
+                      </View>
+                    )}
+
+                    <View style={[styles.confirmSummaryRow, styles.confirmSummaryTotalRow]}>
+                      <Text style={styles.confirmSummaryTotalLabel}>Yekun məbləğ:</Text>
+                      <Text style={styles.confirmSummaryTotalValue}>
+                        {checkoutConfirmState.totalAmount.toFixed(2)} ₼
+                      </Text>
+                    </View>
                   </View>
-                  <View style={styles.confirmSummaryRow}>
-                    <Text style={styles.confirmSummaryLabel}>Satış kanalı:</Text>
-                    <Text style={styles.confirmSummaryValue}>
-                      {checkoutConfirmState.channelText}
-                    </Text>
-                  </View>
-                  <View style={[styles.confirmSummaryRow, styles.confirmSummaryTotalRow]}>
-                    <Text style={styles.confirmSummaryTotalLabel}>Yekun məbləğ:</Text>
-                    <Text style={styles.confirmSummaryTotalValue}>
-                      {checkoutConfirmState.totalAmount.toFixed(2)} ₼
-                    </Text>
-                  </View>
-                </View>
+                </ScrollView>
 
                 <View style={styles.confirmBtnRow}>
                   <TouchableOpacity
@@ -3725,7 +3985,58 @@ const styles = StyleSheet.create({
     backgroundColor: '#FEF3C7',
   },
   confirmModalBody: {
-    gap: 14,
+    gap: 12,
+  },
+  confirmScrollArea: {
+    maxHeight: 380,
+  },
+  confirmItemsBox: {
+    backgroundColor: '#F9FAFB',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    borderRadius: 14,
+    padding: 11,
+  },
+  confirmSectionTitle: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#6B7280',
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+    marginBottom: 6,
+  },
+  confirmItemRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 6,
+  },
+  confirmItemRowBorder: {
+    borderTopWidth: 1,
+    borderTopColor: '#E5E7EB',
+  },
+  confirmItemName: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#111827',
+  },
+  confirmItemMeta: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#6B7280',
+    marginTop: 1,
+  },
+  confirmItemTotal: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#111827',
+  },
+  confirmSubBlock: {
+    borderTopWidth: 1,
+    borderTopColor: '#E5E7EB',
+    paddingTop: 6,
+    marginTop: 2,
+    gap: 6,
   },
   confirmSubtitle: {
     fontSize: 13,
