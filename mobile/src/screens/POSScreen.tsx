@@ -91,6 +91,7 @@ export const POSScreen: React.FC<POSScreenProps> = ({
   onToggleItemGift,
 }) => {
   const { profile, currentStaff, permissions, lockAfterSale } = useAuth();
+  const lastCompletedSaleRef = useRef<{ signature: string; timestamp: number } | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<POSPaymentMethod>('CASH');
   const [selectedBank, setSelectedBank] = useState<CreditBank>('ABB Kredit');
   const [installmentMonths, setInstallmentMonths] = useState<number>(12);
@@ -525,55 +526,18 @@ export const POSScreen: React.FC<POSScreenProps> = ({
       ? birmarketResult.gross
       : discountedBase;
 
-  // Checkout Handler
-  const handleCheckout = async () => {
+  // Build deterministic cart signature for duplicate-sale detection
+  const buildSaleSignature = () => {
+    const itemKeys = cart
+      .map((i) => `${i.product.id}:${i.quantity}:${getItemEffectivePrice(i).toFixed(2)}:${i.isGift ? 1 : 0}`)
+      .sort()
+      .join('|');
+    return `${paymentMethod}::${total.toFixed(2)}::${itemKeys}`;
+  };
+
+  // Execute Sale after confirmation
+  const executeCheckout = async (saleSignature: string) => {
     if (processing) return;
-    if (cart.length === 0) {
-      Alert.alert('Səbət boşdur', 'Skanerlə və ya kataloqdan çəkə məhsul əlavə edin');
-      return;
-    }
-
-    if (paymentMethod === 'CREDIT' && !clientName.trim()) {
-      Alert.alert(
-        'Müştəri məlumatı vacibdir',
-        'Kredit satışı üçün zəhmət olmasa müştərinin adını və əlaqə nömrəsini qeyd edin'
-      );
-      return;
-    }
-
-    if (paymentMethod === 'SPLIT') {
-      if (Math.abs(remainingSplit) >= 0.01) {
-        Alert.alert(
-          'Məbləğ tam bölünməyib',
-          `Qarışıq ödəniş məbləğləri yekun məbləğə (₼${discountedBase.toFixed(2)}) bərabər olmalıdır. Qalıq: ₼${remainingSplit.toFixed(2)}`
-        );
-        return;
-      }
-      if (numSplitCredit > 0 && !clientName.trim()) {
-        Alert.alert(
-          'Müştəri məlumatı vacibdir',
-          'Kredit hissəsi üçün zəhmət olmasa müştərinin adını və əlaqə nömrəsini qeyd edin'
-        );
-        return;
-      }
-    }
-
-    if (paymentMethod === 'DEPOSIT') {
-      const advNum = parseFloat(advanceAmountInput);
-      if (!advanceAmountInput || isNaN(advNum) || advNum <= 0) {
-        Alert.alert('Avans məbləği daxil edilməlidir', 'Zəhmət olmasa ödənilən avans məbləğini qeyd edin');
-        return;
-      }
-      if (advNum > total) {
-        Alert.alert('Xəta', 'Avans məbləği ümumi satış məbləğindən çox ola bilməz');
-        return;
-      }
-      if (!advanceRecipientInput.trim()) {
-        Alert.alert('Avans alan şəxs qeyd edilməlidir', 'Avansın kimə verildiyini (işçi və ya usta) qeyd edin');
-        return;
-      }
-    }
-
     try {
       setProcessing(true);
       const creditDetails =
@@ -723,6 +687,10 @@ export const POSScreen: React.FC<POSScreenProps> = ({
         salesChannel,
       };
 
+      lastCompletedSaleRef.current = {
+        signature: saleSignature,
+        timestamp: Date.now(),
+      };
       setCompletedReceiptData(receiptData);
       setSuccessModalVisible(true);
       onClearCart();
@@ -741,6 +709,111 @@ export const POSScreen: React.FC<POSScreenProps> = ({
     } finally {
       setProcessing(false);
     }
+  };
+
+  // Checkout Handler with confirmation + 10-minute duplicate guard
+  const handleCheckout = () => {
+    if (processing) return;
+    if (cart.length === 0) {
+      Alert.alert('Səbət boşdur', 'Skanerlə və ya kataloqdan çəkə məhsul əlavə edin');
+      return;
+    }
+
+    if (paymentMethod === 'CREDIT' && !clientName.trim()) {
+      Alert.alert(
+        'Müştəri məlumatı vacibdir',
+        'Kredit satışı üçün zəhmət olmasa müştərinin adını və əlaqə nömrəsini qeyd edin'
+      );
+      return;
+    }
+
+    if (paymentMethod === 'SPLIT') {
+      if (Math.abs(remainingSplit) >= 0.01) {
+        Alert.alert(
+          'Məbləğ tam bölünməyib',
+          `Qarışıq ödəniş məbləğləri yekun məbləğə (₼${discountedBase.toFixed(2)}) bərabər olmalıdır. Qalıq: ₼${remainingSplit.toFixed(2)}`
+        );
+        return;
+      }
+      if (numSplitCredit > 0 && !clientName.trim()) {
+        Alert.alert(
+          'Müştəri məlumatı vacibdir',
+          'Kredit hissəsi üçün zəhmət olmasa müştərinin adını və əlaqə nömrəsini qeyd edin'
+        );
+        return;
+      }
+    }
+
+    if (paymentMethod === 'DEPOSIT') {
+      const advNum = parseFloat(advanceAmountInput);
+      if (!advanceAmountInput || isNaN(advNum) || advNum <= 0) {
+        Alert.alert('Avans məbləği daxil edilməlidir', 'Zəhmət olmasa ödənilən avans məbləğini qeyd edin');
+        return;
+      }
+      if (advNum > total) {
+        Alert.alert('Xəta', 'Avans məbləği ümumi satış məbləğindən çox ola bilməz');
+        return;
+      }
+      if (!advanceRecipientInput.trim()) {
+        Alert.alert('Avans alan şəxs qeyd edilməlidir', 'Avansın kimə verildiyini (işçi və ya usta) qeyd edin');
+        return;
+      }
+    }
+
+    const saleSignature = buildSaleSignature();
+    const lastSale = lastCompletedSaleRef.current;
+    const isRecentDuplicate = Boolean(
+      lastSale &&
+      lastSale.signature === saleSignature &&
+      Date.now() - lastSale.timestamp < 10 * 60 * 1000
+    );
+
+    const methodText =
+      paymentMethod === 'CASH'
+        ? 'Nağd'
+        : paymentMethod === 'CARD'
+        ? 'Kartdan karta'
+        : paymentMethod === 'TERMINAL'
+        ? 'POS Terminal'
+        : paymentMethod === 'SPLIT'
+        ? 'Qarışıq'
+        : paymentMethod === 'CREDIT'
+        ? `Kredit (${selectedBank})`
+        : paymentMethod === 'BIRMARKET'
+        ? 'Birmarket'
+        : paymentMethod === 'DEPOSIT'
+        ? 'Beh'
+        : 'Köçürmə';
+
+    const totalQty = cart.reduce((sum, i) => sum + Number(i.quantity || 0), 0);
+
+    if (isRecentDuplicate) {
+      Alert.alert(
+        'Diqqət! Təkrar satış şübhəsi',
+        `Son 10 dəqiqə ərzində eyni ${cart.length} məhsul (${totalQty} əd.) və eyni məbləğlə (₼${total.toFixed(2)}, ${methodText}) satış artıq rəsmiləşdirilib.\n\nYenidən satış etmək istədiyinizə əminsiniz?`,
+        [
+          { text: 'Ləğv et', style: 'cancel' },
+          {
+            text: 'Yenidən rəsmiləşdir',
+            style: 'destructive',
+            onPress: () => executeCheckout(saleSignature),
+          },
+        ]
+      );
+      return;
+    }
+
+    Alert.alert(
+      'Satışı təsdiqlə',
+      `${cart.length} məhsul (${totalQty} əd.)\nÖdəniş: ${methodText}\nYekun məbləğ: ₼${total.toFixed(2)}\n\nSatışı rəsmiləşdirmək istəyirsiniz?`,
+      [
+        { text: 'Ləğv et', style: 'cancel' },
+        {
+          text: 'Təsdiqlə',
+          onPress: () => executeCheckout(saleSignature),
+        },
+      ]
+    );
   };
 
   // Item modal handlers
