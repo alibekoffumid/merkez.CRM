@@ -140,6 +140,10 @@ export const POSScreen: React.FC<POSScreenProps> = ({
     };
     totalAmount: number;
   } | null>(null);
+  const [infoAlertState, setInfoAlertState] = useState<{
+    title: string;
+    message: string;
+  } | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<POSPaymentMethod>('CASH');
   const [selectedBank, setSelectedBank] = useState<CreditBank>('ABB Kredit');
   const [installmentMonths, setInstallmentMonths] = useState<number>(12);
@@ -254,7 +258,10 @@ export const POSScreen: React.FC<POSScreenProps> = ({
 
   const handleOpenRentModal = () => {
     if (cart.length === 0) {
-      Alert.alert('Səbət boşdur', 'İcarəyə vermək üçün əvvəlcə səbətə məhsul əlavə edin');
+      setInfoAlertState({
+        title: 'Səbət boşdur',
+        message: 'İcarəyə vermək üçün əvvəlcə səbətə məhsul əlavə edin',
+      });
       return;
     }
     setRentModalVisible(true);
@@ -753,7 +760,10 @@ export const POSScreen: React.FC<POSScreenProps> = ({
       setSplitCredit('');
       setBirmarketCustomPrice('');
     } catch (e: any) {
-      Alert.alert('Rəsmiləşdirmə xətası', e.message);
+      setInfoAlertState({
+        title: 'Rəsmiləşdirmə xətası',
+        message: e?.message || 'Satış rəsmiləşdirilə bilmədi',
+      });
     } finally {
       setProcessing(false);
     }
@@ -763,31 +773,34 @@ export const POSScreen: React.FC<POSScreenProps> = ({
   const handleCheckout = () => {
     if (processing) return;
     if (cart.length === 0) {
-      Alert.alert('Səbət boşdur', 'Skanerlə və ya kataloqdan çəkə məhsul əlavə edin');
+      setInfoAlertState({
+        title: 'Səbət boşdur',
+        message: 'Skanerlə və ya kataloqdan çəkə məhsul əlavə edin',
+      });
       return;
     }
 
     if (paymentMethod === 'CREDIT' && !clientName.trim()) {
-      Alert.alert(
-        'Müştəri məlumatı vacibdir',
-        'Kredit satışı üçün zəhmət olmasa müştərinin adını və əlaqə nömrəsini qeyd edin'
-      );
+      setInfoAlertState({
+        title: 'Müştəri məlumatı vacibdir',
+        message: 'Kredit satışı üçün zəhmət olmasa müştərinin adını və əlaqə nömrəsini qeyd edin',
+      });
       return;
     }
 
     if (paymentMethod === 'SPLIT') {
       if (Math.abs(remainingSplit) >= 0.01) {
-        Alert.alert(
-          'Məbləğ tam bölünməyib',
-          `Qarışıq ödəniş məbləğləri yekun məbləğə (₼${discountedBase.toFixed(2)}) bərabər olmalıdır. Qalıq: ₼${remainingSplit.toFixed(2)}`
-        );
+        setInfoAlertState({
+          title: 'Məbləğ tam bölünməyib',
+          message: `Qarışıq ödəniş məbləğləri yekun məbləğə (₼${discountedBase.toFixed(2)}) bərabər olmalıdır. Qalıq: ₼${remainingSplit.toFixed(2)}`,
+        });
         return;
       }
       if (numSplitCredit > 0 && !clientName.trim()) {
-        Alert.alert(
-          'Müştəri məlumatı vacibdir',
-          'Kredit hissəsi üçün zəhmət olmasa müştərinin adını və əlaqə nömrəsini qeyd edin'
-        );
+        setInfoAlertState({
+          title: 'Müştəri məlumatı vacibdir',
+          message: 'Kredit hissəsi üçün zəhmət olmasa müştərinin adını və əlaqə nömrəsini qeyd edin',
+        });
         return;
       }
     }
@@ -795,15 +808,24 @@ export const POSScreen: React.FC<POSScreenProps> = ({
     if (paymentMethod === 'DEPOSIT') {
       const advNum = parseFloat(advanceAmountInput);
       if (!advanceAmountInput || isNaN(advNum) || advNum <= 0) {
-        Alert.alert('Avans məbləği daxil edilməlidir', 'Zəhmət olmasa ödənilən avans məbləğini qeyd edin');
+        setInfoAlertState({
+          title: 'Avans məbləği daxil edilməlidir',
+          message: 'Zəhmət olmasa ödənilən avans məbləğini qeyd edin',
+        });
         return;
       }
       if (advNum > total) {
-        Alert.alert('Xəta', 'Avans məbləği ümumi satış məbləğindən çox ola bilməz');
+        setInfoAlertState({
+          title: 'Xəta',
+          message: 'Avans məbləği ümumi satış məbləğindən çox ola bilməz',
+        });
         return;
       }
       if (!advanceRecipientInput.trim()) {
-        Alert.alert('Avans alan şəxs qeyd edilməlidir', 'Avansın kimə verildiyini (işçi və ya usta) qeyd edin');
+        setInfoAlertState({
+          title: 'Avans alan şəxs qeyd edilməlidir',
+          message: 'Avansın kimə verildiyini (işçi və ya usta) qeyd edin',
+        });
         return;
       }
     }
@@ -2167,6 +2189,52 @@ export const POSScreen: React.FC<POSScreenProps> = ({
         </>
       )}
       </KeyboardAvoidingView>
+
+      {/* Platform-styled Validation / Error Modal */}
+      <Modal
+        visible={infoAlertState !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setInfoAlertState(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.confirmModalCard}>
+            <View style={styles.itemModalHeader}>
+              <View style={styles.itemModalTitleRow}>
+                <View style={[styles.confirmIconBadge, styles.confirmIconBadgeWarn]}>
+                  <AlertTriangle size={18} color="#D97706" />
+                </View>
+                <Text style={styles.itemModalTitle}>
+                  {infoAlertState?.title || 'Diqqət'}
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => setInfoAlertState(null)}
+                style={styles.modalCloseBtn}
+              >
+                <X size={18} color="#6B7280" />
+              </TouchableOpacity>
+            </View>
+
+            {infoAlertState && (
+              <View style={{ gap: 16 }}>
+                <View style={styles.confirmWarnBanner}>
+                  <Text style={styles.confirmWarnText}>
+                    {infoAlertState.message}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  style={styles.infoModalOkBtn}
+                  onPress={() => setInfoAlertState(null)}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.infoModalOkBtnText}>Anladım</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
+        </View>
+      </Modal>
 
       {/* Checkout Confirmation / Duplicate Guard Modal */}
       <Modal
@@ -4130,6 +4198,18 @@ const styles = StyleSheet.create({
     backgroundColor: '#D97706',
   },
   confirmSubmitBtnText: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  infoModalOkBtn: {
+    height: 46,
+    borderRadius: 12,
+    backgroundColor: '#111827',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  infoModalOkBtnText: {
     fontSize: 14,
     fontWeight: '800',
     color: '#FFFFFF',
