@@ -46,6 +46,7 @@ export async function accrueProductBonuses(
   if (!resolvedStaffId) return { accrued: 0 };
 
   const saleTag = saleId ? ` [SaleID:${saleId}]` : '';
+  const todayDate = new Date().toISOString().slice(0, 10);
   const rows = [];
   let totalAccrued = 0;
 
@@ -56,23 +57,50 @@ export async function accrueProductBonuses(
     if (bonusAmount <= 0) continue;
 
     totalAccrued += bonusAmount;
+    const desc = `Məhsul bonusu: ${it.productName || 'Məhsul'} (x${it.quantity || 1}, ${pct}%)${saleTag}`;
     rows.push({
-      staff_id: resolvedStaffId,
-      user_id: userId,
-      type: 'bonus',
-      amount: bonusAmount,
-      description: `Məhsul bonusu: ${it.productName || 'Məhsul'} (x${it.quantity || 1}, ${pct}%)${saleTag}`,
+      txRow: {
+        staff_id: resolvedStaffId,
+        user_id: userId,
+        type: 'bonus',
+        amount: bonusAmount,
+        date: new Date().toISOString(),
+        description: desc,
+      },
+      pbRow: {
+        user_id: userId,
+        staff_id: resolvedStaffId,
+        type: 'bonus',
+        amount: bonusAmount,
+        reason: desc,
+        event_date: todayDate,
+        synced_to_salary: true,
+      },
     });
   }
 
   if (rows.length === 0) return { accrued: 0 };
 
   try {
-    const { error } = await supabase.from('staff_transactions').insert(rows);
+    const { data: insertedTx, error } = await supabase
+      .from('staff_transactions')
+      .insert(rows.map((r) => r.txRow))
+      .select('id');
     if (error) {
       console.warn('Product bonus insert error:', error);
       return { accrued: 0, error };
     }
+
+    // Also record in staff_penalties_bonuses so Analiz / KPI & Cərimə və Bonuslar reflect it
+    const pbPayload = rows.map((r, idx) => ({
+      ...r.pbRow,
+      salary_transaction_id: insertedTx?.[idx]?.id || null,
+    }));
+    const { error: pbErr } = await supabase.from('staff_penalties_bonuses').insert(pbPayload);
+    if (pbErr) {
+      console.warn('staff_penalties_bonuses bonus sync warning:', pbErr);
+    }
+
     return { accrued: Number(totalAccrued.toFixed(2)), count: rows.length };
   } catch (err) {
     console.warn('Product bonus accrual exception:', err);
@@ -83,12 +111,20 @@ export async function accrueProductBonuses(
 export async function reverseProductBonusesForSale(supabase, userId, saleId) {
   if (!supabase || !userId || !saleId) return;
   try {
-    await supabase
-      .from('staff_transactions')
-      .delete()
-      .eq('user_id', userId)
-      .eq('type', 'bonus')
-      .ilike('description', `%[SaleID:${saleId}]%`);
+    await Promise.all([
+      supabase
+        .from('staff_transactions')
+        .delete()
+        .eq('user_id', userId)
+        .eq('type', 'bonus')
+        .ilike('description', `%[SaleID:${saleId}]%`),
+      supabase
+        .from('staff_penalties_bonuses')
+        .delete()
+        .eq('user_id', userId)
+        .eq('type', 'bonus')
+        .ilike('reason', `%[SaleID:${saleId}]%`),
+    ]);
   } catch (err) {
     console.warn('Failed to reverse product bonuses for sale:', saleId, err);
   }

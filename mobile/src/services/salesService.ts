@@ -408,7 +408,23 @@ export const salesService = {
             .filter((r): r is NonNullable<typeof r> => r !== null);
 
           if (bonusRows.length > 0) {
-            await supabase.from('staff_transactions').insert(bonusRows);
+            const { data: insertedTx } = await supabase
+              .from('staff_transactions')
+              .insert(bonusRows)
+              .select('id');
+
+            const todayDate = new Date().toISOString().slice(0, 10);
+            const pbRows = bonusRows.map((br, idx) => ({
+              user_id: userId,
+              staff_id: br.staff_id,
+              type: 'bonus',
+              amount: br.amount,
+              reason: br.description,
+              event_date: todayDate,
+              synced_to_salary: true,
+              salary_transaction_id: insertedTx?.[idx]?.id || null,
+            }));
+            await supabase.from('staff_penalties_bonuses').insert(pbRows);
           }
         }
       }
