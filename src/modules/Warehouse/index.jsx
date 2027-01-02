@@ -3060,7 +3060,7 @@ const WarehouseModule = ({ activeTab: propActiveTab, setActiveTab: propSetActive
                         }`}
                     >
                       <FileText className="w-3.5 h-3.5" />
-                      {i18n.language === 'az' ? 'Xərclər' : i18n.language === 'ru' ? 'Расходы' : 'Expenses'}
+                      {i18n.language === 'az' ? 'Xərclər və Qeydlər' : i18n.language === 'ru' ? 'Расходы и Заметки' : 'Expenses & Notes'}
                     </button>
                   )}
                 </div>

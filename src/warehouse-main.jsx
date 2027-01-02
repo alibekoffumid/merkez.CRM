@@ -456,7 +456,7 @@ const WarehouseAppContent = () => {
       { id: 'settings', icon: Settings, label: t('common.settings') || 'Настройки' }
     ] : []),
     ...((!currentStaff || currentStaff === 'owner' || ['owner', 'admin'].includes(String(currentStaff?.role || '').toLowerCase())) ? [
-      { id: 'expense_notes', icon: FileText, label: i18n.language === 'az' ? 'Xərclər' : i18n.language === 'ru' ? 'Расходы' : 'Expenses' }
+      { id: 'expense_notes', icon: FileText, label: i18n.language === 'az' ? 'Xərclər və Qeydlər' : i18n.language === 'ru' ? 'Расходы и Заметки' : 'Expenses & Notes' }
     ] : [])
   ];
 
